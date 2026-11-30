@@ -923,14 +923,22 @@ function saveSettings(){ noteChange(); const body = {...S.settings}; debounce("s
 
 // ===== クラウド版：Firebase（Firestore ＋ メールとパスワードでのログイン）にデータを置く =====
 // 設定は、下の FIREBASE_CONFIG に貼るか、初回の画面で貼り付ける（その端末に保存される）
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyABvhmRYU7WQxxfg3Dhnew5KmPWnAfzKPQ",
+  authDomain: "storckreview.firebaseapp.com",
+  projectId: "storckreview",
+  storageBucket: "storckreview.firebasestorage.app",
+  messagingSenderId: "1038588017454",
+  appId: "1:1038588017454:web:5ff2214cb968f94f1c58bf"
+};
 const LS_CFG = "haitou.fbconfig";
 function fbConfig(){
   if (FIREBASE_CONFIG) return FIREBASE_CONFIG;
   try { const t = localStorage.getItem(LS_CFG); return t ? JSON.parse(t) : null; } catch(e) { return null; }
 }
 function parseCfg(text){
-  const m = String(text).match(/\{[\s\S]*\}/); if (!m) throw new Error("no");
+  const t = String(text).replace(/[“”„‟″]/g, '"').replace(/[‘’‚‛′]/g, "'"), m = t.match(/firebaseConfig\s*=\s*(\{[\s\S]*?\})/) || t.match(/\{[\s\S]*\}/); if (!m) throw new Error("no");
+  m[0] = m[1] || m[0];
   let o; try { o = JSON.parse(m[0]); } catch(e) { o = new Function("return (" + m[0] + ")")(); }
   if (!o || !o.apiKey || !o.projectId) throw new Error("no"); return o;
 }
