@@ -366,11 +366,45 @@ details.howto[open] summary{margin-bottom:4px}
 .empty{padding:20px;text-align:center;color:var(--muted)}
 @media (max-width:640px){nav.tabs{margin-left:0;width:100%}.dhead,.dbody{padding-left:16px;padding-right:16px}}
 @media (prefers-reduced-motion:no-preference){aside.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}}
+
+/* ===== スマホ向け（幅640px以下）：上のバーを小さく、表はカード型に ===== */
+a.btn{text-decoration:none} .sgl{display:none}
+@media (max-width:640px){
+  header.top{position:static}
+  header.top .wrap{gap:6px 10px;padding-block:8px}
+  .brand{font-size:15px;flex-wrap:wrap;gap:6px;width:100%}
+  .brand{flex-wrap:nowrap;align-items:center}
+  .brand #savestate{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .brand .btn.sm{padding:3px 8px;font-size:12px;flex:none}
+  .brand #undoBtn{margin-left:auto}
+  .brand .lgl{display:none} .brand .sgl{display:inline}
+  #yearbox{width:100%;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;overflow-x:auto}
+  #yearbox > *{flex:none} #yearbox > label{display:none}
+  nav.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -16px;padding:0 12px;width:calc(100% + 32px)}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{flex:none;padding:8px 12px}
+  .tablewrap{overflow:visible;border:0;background:none}
+  .tablewrap table, .tablewrap tbody{display:block;width:100%}
+  .tablewrap thead{display:none}
+  .tablewrap tr{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 8px}
+  .tablewrap tr.qg{background:none;border:0;padding:6px 2px 0;margin:4px 0 2px}
+  .tablewrap td{display:block;border:0;padding:4px 0;text-align:right;white-space:normal;min-width:0;overflow:hidden}
+  .tablewrap td::before{content:attr(data-label);float:left;max-width:50%;margin-right:12px;text-align:left;font-size:12px;color:var(--muted);font-weight:400;line-height:1.9}
+  .tablewrap td[data-label=""]::before{display:none}
+  .tablewrap td:first-child{display:block;text-align:left;padding-top:0;font-size:15px}
+  .tablewrap td:first-child::before, .tablewrap td[colspan]::before{display:none}
+  .tablewrap td[colspan]{display:block;text-align:left}
+  .tablewrap td.lt:not(:first-child){text-align:left}
+  .tablewrap td.lt:not(:first-child)::before{float:none;display:block;max-width:none;margin:0 0 2px;line-height:1.5}
+  .tablewrap td:empty{display:none}
+  table.qsheet td small{font-size:12px}
+  .qrescell:empty{display:none}
+}
 </style>
 
 <header class="top">
   <div class="wrap">
-    <div class="brand">配当株レビュー帳 <small id="savestate">読み込み中…</small> <button class="btn sm iconbtn" type="button" id="undoBtn" disabled title="1つ前に戻す（Ctrl+Z）" aria-label="1つ前に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button> <a class="btn sm" href="guide.html" title="決算の読み方ガイドを開く">決算の読み方</a> <button class="btn sm" type="button" id="logoutBtn" title="この端末からログアウト">ログアウト</button></div>
+    <div class="brand">配当株レビュー帳 <small id="savestate">読み込み中…</small> <button class="btn sm iconbtn" type="button" id="undoBtn" disabled title="1つ前に戻す（Ctrl+Z）" aria-label="1つ前に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button> <a class="btn sm" href="guide.html" title="決算の読み方ガイドを開く"><span class="lgl">決算の読み方</span><span class="sgl">ガイド</span></a> <button class="btn sm" type="button" id="logoutBtn" title="この端末からログアウト">ログアウト</button></div>
     <div class="yearbox" id="yearbox">
     </div>
     <nav class="tabs" role="tablist">
@@ -495,7 +529,16 @@ function markAbbr(root){
     if (i < t.length) f.append(t.slice(i)); n.replaceWith(f); }
 }
 let abbrQ = false;
-new MutationObserver(() => { if (abbrQ) return; abbrQ = true; requestAnimationFrame(() => { abbrQ = false; markAbbr(document.body); }); }).observe(document.body, {childList:true, subtree:true});
+// スマホで表をカード型に並べ替えるため、各セルに列の見出しを持たせる
+function labelCells(root){
+  root.querySelectorAll("table").forEach(t => {
+    const hr = t.tHead && t.tHead.rows[t.tHead.rows.length - 1]; if (!hr) return;
+    const labs = []; for (const th of hr.cells){ const n = th.colSpan || 1; for (let i = 0; i < n; i++) labs.push(th.textContent.trim()); }
+    for (const tb of t.tBodies) for (const tr of tb.rows){ let k = 0; for (const td of tr.cells){ const l = labs[k] || ""; if (td.dataset.label !== l) td.dataset.label = l; k += td.colSpan || 1;
+      const long = td.textContent.trim().length > 22 || !!td.querySelector("input,select,textarea,.seg,.stseg,details"); if (td.classList.contains("lt") !== long) td.classList.toggle("lt", long); } }
+  });
+}
+new MutationObserver(() => { if (abbrQ) return; abbrQ = true; requestAnimationFrame(() => { abbrQ = false; markAbbr(document.body); labelCells(document.body); }); }).observe(document.body, {childList:true, subtree:true});
 const term = (k, label) => `<span class="term" data-tip="${esc(TERMS[k][0] + "：" + TERMS[k][1])}">${esc(label || TERMS[k][0])}</span>`;
 // 景気敏感 / ディフェンシブ：業種ごとの初期設定（ルールタブで変更できる）
 const SECTORS = ["水産・農林業","鉱業","建設業","食料品","繊維製品","パルプ・紙","化学","医薬品","石油・石炭製品","ゴム製品","ガラス・土石製品","鉄鋼","非鉄金属","金属製品","機械","電気機器","輸送用機器","精密機器","その他製品","電気・ガス業","陸運業","海運業","空運業","倉庫・運輸関連業","情報・通信業","卸売業","小売業","銀行業","証券業","保険業","その他金融業","不動産業","サービス業"];
