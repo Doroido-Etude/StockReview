@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1d5d8f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<a href="./" style="position:fixed;top:10px;right:10px;z-index:50;background:#1d5d8f;color:#fff;text-decoration:none;font:600 13px/1 sans-serif;padding:8px 12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.2)">← レビュー帳へ</a>
+<title>決算の読み方ガイド</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* layout: one reading column. Pattern switcher on top; six waterfall charts that follow the order of the 決算短信, each with live verdicts and a table of rules of thumb */
+:root{
+  --bg:#f6f8fb; --panel:#ffffff; --fg:#1d2733; --muted:#5d6b7a; --line:#dde3ea;
+  --plus:#2c6aa3; --minus:#c08a10; --total:#3f4b59; --grp:#c9d3de; --hl:#eef4fb;
+  --ok:#1f7a4d; --okbg:#e5f3eb; --warn:#9a6a00; --warnbg:#fbf1d9; --bad:#b3362c; --badbg:#f9e4e1;
+  --sans:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
+  --num:"Inter","Noto Sans JP",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171d; --panel:#1a2129; --fg:#e6ebf0; --muted:#9aa7b4; --line:#2c3642;
+  --plus:#5b9bd8; --minus:#d6a531; --total:#aab6c2; --grp:#3a4654; --hl:#1d2a38;
+  --ok:#6fcf9b; --okbg:#18302a; --warn:#e2b54e; --warnbg:#33290f; --bad:#f08a80; --badbg:#3a1d1b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171d; --panel:#1a2129; --fg:#e6ebf0; --muted:#9aa7b4; --line:#2c3642;
+  --plus:#5b9bd8; --minus:#d6a531; --total:#aab6c2; --grp:#3a4654; --hl:#1d2a38;
+  --ok:#6fcf9b; --okbg:#18302a; --warn:#e2b54e; --warnbg:#33290f; --bad:#f08a80; --badbg:#3a1d1b; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.75;font-size:15px}
+.wrap{max-width:900px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+h1{font-size:1.45rem;margin:0;text-wrap:balance;line-height:1.4}
+h2{font-size:1.1rem;margin:0;text-wrap:balance;line-height:1.5}
+p{margin:0}
+.lead{color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.sticky{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;margin-block:-8px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:inherit;font-size:.88rem;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:6px 14px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--total);color:var(--panel);border-color:var(--total)}
+.seg button:focus-visible{outline:2px solid var(--plus);outline-offset:2px}
+.pdesc{font-size:.9rem;color:var(--muted)}
+.toc{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem}
+.toc a{color:var(--plus);text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:2px;display:inline-block}
+.sw.g{background:var(--grp);outline:1px dashed var(--total);outline-offset:-1px}
+.chart{position:relative}
+svg{display:block;width:100%;height:auto;font-family:var(--sans)}
+svg .lbl{fill:var(--fg);font-size:13px}
+svg .glbl{fill:var(--muted);font-size:12px}
+svg .sub{fill:var(--muted);font-size:11px}
+svg .val{fill:var(--fg);font-size:12px;font-family:var(--num);font-variant-numeric:tabular-nums}
+svg .gval{fill:var(--muted);font-size:12px;font-family:var(--num);font-variant-numeric:tabular-nums}
+svg .axis{stroke:var(--muted);stroke-width:1}
+svg .grid{stroke:var(--line);stroke-width:1}
+svg .link{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 3}
+svg .sep{stroke:var(--line);stroke-width:1}
+svg .row:hover .hit,svg .row:focus .hit{fill:var(--hl)}
+svg .row:focus{outline:none}
+.tip{position:fixed;z-index:20;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.82rem;max-width:300px;box-shadow:0 4px 14px rgb(0 0 0 / .12);line-height:1.6}
+.tip .w{color:var(--muted);margin-top:2px}
+.verdicts{display:flex;flex-direction:column;gap:6px}
+.v{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:.9rem;padding:8px 10px;border-radius:8px;background:var(--hl)}
+.v .chip{font-size:.75rem;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap;margin-top:2px}
+.v.ok .chip{background:var(--okbg);color:var(--ok)}
+.v.warn .chip{background:var(--warnbg);color:var(--warn)}
+.v.bad .chip{background:var(--badbg);color:var(--bad)}
+.v.na .chip{background:var(--line);color:var(--muted)}
+.v b{font-family:var(--num);font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+body{word-break:auto-phrase}
+p,li,td,.v span{text-wrap:pretty}
+.t3 td:nth-child(1){width:9.5em}
+.t3 td:nth-child(2){width:14em}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:.8rem}
+td:first-child{font-weight:500}
+.g-ok{color:var(--ok);font-weight:700}.g-warn{color:var(--warn);font-weight:700}.g-bad{color:var(--bad);font-weight:700}
+details summary{cursor:pointer;font-weight:500;font-size:.92rem}
+details[open] summary{margin-bottom:8px}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.pat{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.86rem;display:flex;flex-direction:column;gap:4px;min-width:0}
+.pat b{font-size:.92rem}
+.note{font-size:.8rem;color:var(--muted)}
+html[data-std="i"] .jonly{display:none!important}
+html:not([data-std="i"]) .ionly{display:none!important}
+.stdseg button[aria-pressed="true"]{background:var(--plus);border-color:var(--plus);color:var(--panel)}
+.stdrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.stdrow .lab{font-size:.82rem;color:var(--muted)}
+ul.plain{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:.9rem}
+@media (max-width:640px){
+  .t4 td:nth-child(2)::before{content:"動くはずの行：";color:var(--muted)}
+  .t4 td:nth-child(3)::before{content:"確かめ方：";color:var(--muted)}
+  .t4b td:nth-child(2)::before{content:"言えること：";color:var(--muted)}
+  .t4b td:nth-child(3)::before{content:"次にやること：";color:var(--muted)}
+  thead{display:none}
+  tr{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--line)}
+  td{border:none;padding:0}
+  td:first-child{font-weight:700}
+  .t3 td:nth-child(2){color:var(--muted);font-size:.82rem}
+  .t3 td:nth-child(2)::before{content:"計算："}
+  .t2 td:nth-child(2)::before{content:"→ "}
+  .card{padding:14px 12px}
+  .sticky{position:static;margin-block:0;padding-block:0}
+}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>決算の読み方ガイド：利益とお金の流れ</h1>
+    <p class="lead">決算短信の「損益計算書」「キャッシュ・フロー計算書」「貸借対照表（国際会計基準では財政状態計算書）」に出てくる項目を、決算短信と同じ順番・同じ名前で並べ、上から足し引きする図にしました。日本基準と国際会計基準（IFRS）で項目の名前と区切りが違うので、下の「会計基準」で切り替えて、読む決算短信と同じ方を選んでください。数字は説明用の架空の会社（売上1,000億円、単位は億円）です。</p>
+    <p class="note">棒にカーソルを当てる（タップする）と、その項目の意味と見方が出ます。点線で囲んだ薄い棒は「◯◯合計」の行で、すぐ上の項目をまとめたものです。</p>
+    <nav class="toc" aria-label="目次"><a href="#s9"><b>どっちの会計基準か見分ける</b></a><a href="#s0"><b>説明と数字の対応表</b></a><a href="#s1">① 売上〜営業利益</a><a href="#s2">② 営業利益〜当期純利益</a><a href="#s3">③ 営業CF</a><a href="#s4">④ 投資CF・財務CF</a><a href="#s5">⑤ 資産</a><a href="#s6">⑥ 負債・純資産</a><a href="#s7">日本基準と国際会計基準の違い</a><a href="#s8">図に入れていない表</a></nav>
+  </header>
+
+  <section class="card" id="s9" aria-labelledby="t9">
+    <h2 id="t9">日本基準か国際会計基準（IFRS）か、どこを見れば分かる？</h2>
+    <table class="t2"><thead><tr><th>見る場所</th><th>見分け方</th></tr></thead><tbody>
+      <tr><td>決算短信の1ページ目のタイトル</td><td>一番確実。「2026年3月期 決算短信〔日本基準〕（連結）」なら日本基準、「〔IFRS〕」なら国際会計基準。ほかに「〔米国基準〕」の会社もわずかにある</td></tr>
+      <tr><td>1ページ目の業績の表の項目</td><td>「売上高」「経常利益」があれば日本基準。「売上収益」「税引前利益」「親会社の所有者に帰属する当期利益」があり、経常利益がなければ国際会計基準</td></tr>
+      <tr><td>財務諸表の表の名前</td><td>「連結貸借対照表」なら日本基準、「連結財政状態計算書」なら国際会計基準</td></tr>
+      <tr><td>自己資本の比率の名前</td><td>「自己資本比率」なら日本基準、「親会社所有者帰属持分比率」なら国際会計基準</td></tr>
+    </tbody></table>
+    <p class="note">保有銘柄では、中外製薬・JT・第一三共などが国際会計基準です。迷ったら決算短信1ページ目の〔　〕の中を見てください。</p>
+  </section>
+
+  <section class="card" id="s0" aria-labelledby="t0" style="border-color:var(--plus)">
+    <h2 id="t0">会社の説明を数字で確かめる：対応表</h2>
+    <p class="lead" style="font-size:.88rem">決算短信の「経営成績等の概況」や決算説明資料に書いてある理由は、どれも「この行の数字が動きました」という主張です。説明を読んだら、次の順に確かめます。</p>
+    <ol class="plain" style="padding-left:1.4em">
+      <li><b>その説明が本当なら、どの行が動くはず？</b>（下の表で探す）</li>
+      <li><b>その行は本当に動いている？</b>（前の年と比べる）</li>
+      <li><b>動いた量は、説明に見合っている？</b></li>
+    </ol>
+    <label class="small" for="mapq" style="display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)">説明の言葉で探す（例：原材料、人件費、円安）<input id="mapq" type="search" placeholder="ここに入力すると表を絞り込みます" style="font:inherit;font-size:.92rem;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)"></label>
+    <table class="t4" id="maptbl"><thead><tr><th>会社の説明</th><th>動くはずの行</th><th>確かめ方</th></tr></thead><tbody>
+      <tr><td>原材料・エネルギー価格の高騰</td><td>売上原価</td><td>売上総利益率（売上総利益 ÷ 売上高）が下がっているか。営業利益率ではなく売上総利益率を見るのは、原材料は売上原価にしか入らないから</td></tr>
+      <tr><td>値上げ（価格改定）の効果</td><td>売上高・売上原価</td><td>売上総利益率が上がっているか</td></tr>
+      <tr><td>販売数量の減少</td><td>売上高</td><td>減収か。工場の費用は減りにくいので、売上総利益率も下がりやすい</td></tr>
+      <tr><td>前期の特需の反動</td><td>売上高</td><td>減収でも売上総利益率・営業利益率が保てていれば、本業は無事</td></tr>
+      <tr><td>円安の影響（輸出が多い会社）</td><td>売上高、営業外収益の為替差益</td><td>地域別のセグメント情報で海外の売上が増えているか。為替差益の行が大きいか</td></tr>
+      <tr><td>円高の影響（輸出が多い会社）</td><td>売上高、営業外費用の為替差損</td><td>地域別のセグメント情報で海外の売上が減っているか。為替差損の行が大きいか</td></tr>
+      <tr><td>人件費の増加・賃上げ</td><td>販売費及び一般管理費（工場の人の分は売上原価）</td><td>販管費率（販管費 ÷ 売上高）が上がっているか</td></tr>
+      <tr><td>広告宣伝費・販売促進費の増加</td><td>販売費及び一般管理費</td><td>販管費率が上がっているか。そのぶん売上が伸びているか</td></tr>
+      <tr><td>研究開発費の増加</td><td>販売費及び一般管理費（医薬品などは別の行）</td><td>研究開発費の行、または販管費率</td></tr>
+      <tr><td>新工場の稼働・設備投資</td><td>減価償却費</td><td>キャッシュ・フロー計算書の減価償却費が増えているか。前の年の投資CFが大きかったか</td></tr>
+      <tr><td>在庫の評価損</td><td>売上原価</td><td>売上総利益率が下がっているか。前の年に棚卸資産が増えていたか</td></tr>
+      <tr><td>会社を買収した（新規連結）</td><td>売上高・販管費・のれん</td><td>投資CFに「子会社株式の取得による支出」があるか。貸借対照表ののれんが増えているか。増収のうち買収で増えた分はいくらか</td></tr>
+      <tr><td>借入金の増加</td><td>支払利息</td><td>営業外費用の支払利息が増えているか。貸借対照表の有利子負債が増えているか</td></tr>
+      <tr><td>構造改革費用・事業の整理</td><td>特別損失</td><td>特別損失の行。来年も続くかを会社の説明で確認</td></tr>
+      <tr><td>減損損失</td><td>特別損失、キャッシュ・フロー計算書</td><td>特別損失の行。キャッシュ・フロー計算書で同じ額が足し戻されているか</td></tr>
+      <tr><td>政策保有株式（持ち合い株）の売却</td><td>特別利益、投資CF</td><td>特別利益の「投資有価証券売却益」と、投資CFの「投資有価証券の売却による収入」</td></tr>
+      <tr><td>一過性の収益・費用（国際会計基準の会社）</td><td>その他の収益・その他の費用（営業利益の中）</td><td>会社が出している「コア営業利益」と営業利益の差が一過性の分。決算説明資料に内訳（株式の譲渡益、損失の補償など）が載っている</td></tr>
+      <tr><td>子会社・事業の売却益（譲渡益）</td><td>日本基準：特別利益／国際会計基準：その他の収益</td><td>売ったお金は投資CFの「子会社株式の売却による収入」に入る。営業CFでは利益を取り消している。来年はないので、翌年はその分の反動で減益に見える</td></tr>
+      <tr><td>耐用年数の変更</td><td>減価償却費</td><td>「会計上の見積りの変更」の注記に利益への影響額が書いてある。その分は本業の実力が伸びたわけではない</td></tr>
+    </tbody></table>
+    <p class="note ionly">国際会計基準の会社では、行の名前を読み替えてください：特別利益 → その他の収益、特別損失 → その他の費用（どちらも営業利益の中）、営業外収益・費用 → 金融収益・金融費用、売上高 → 売上収益、売上債権 → 営業債権及びその他の債権。</p>
+    <p class="note" id="mapnone" hidden>当てはまる説明が見つかりません。言葉を短くして探してみてください（例：「原材料」）。</p>
+    <h3 style="font-size:.95rem;margin:6px 0 0">確かめたあとの判断</h3>
+    <table class="t4b"><thead><tr><th>結果</th><th>言えること</th><th>次にやること</th></tr></thead><tbody>
+      <tr><td>説明どおり動いている</td><td>説明は本当</td><td>「続くか」を考える（原材料の値段は今後どうなりそうか、値上げで取り返せそうか）</td></tr>
+      <tr><td>動いていない</td><td>その説明は主な理由ではない。値上げで打ち消せたか、別の理由がある</td><td>他に大きく動いた行を探す（販管費率など）</td></tr>
+      <tr><td>説明以上に動いている</td><td>書いていない理由も隠れている</td><td>決算説明資料やセグメント情報で、どの事業が悪いかを探す</td></tr>
+    </tbody></table>
+    <p class="note">例：売上高が両年とも1,000億円で、売上原価が650億円 → 700億円なら、売上総利益率は35% → 30%。5ポイント下がっているので「原材料高」の説明は数字と合っている。今年も35%のままなら「原材料は上がったが、値上げで打ち消せた」と分かる。</p>
+  </section>
+
+  <div class="sticky">
+    <div class="card" style="gap:8px;padding:12px 14px">
+      <div class="stdrow"><span class="lab">会計基準</span><div class="seg stdseg" role="group" aria-label="会計基準" id="stdseg"></div></div>
+      <div class="stdrow"><span class="lab">パターン</span><div class="seg" role="group" aria-label="パターン" id="seg"></div></div>
+      <p class="pdesc" id="pdesc"></p>
+    </div>
+  </div>
+
+  <section class="card" id="s1" aria-labelledby="t1">
+    <h2 id="t1">① 売上から本業のもうけ（営業利益）まで</h2>
+    <p class="lead" style="font-size:.88rem">決算短信の「連結損益計算書」の上の部分。<span class="ionly">国際会計基準では「特別利益・特別損失」がないので、固定資産の売却益や減損損失などの一時的な損益も「その他の収益」「その他の費用」として営業利益の中に入ります。</span></p>
+    <div class="legend"><span><i class="sw" style="background:var(--total)"></i>段階ごとの利益</span><span><i class="sw" style="background:var(--plus)"></i>足されたもの</span><span><i class="sw" style="background:var(--minus)"></i>引かれたもの</span></div>
+    <div class="chart" id="c1"></div>
+    <div class="verdicts" id="v1"></div>
+    <details open><summary>この段階で見ること・判断の目安</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr><td>営業利益率</td><td>営業利益 ÷ 売上高</td><td><span class="g-ok">10%以上</span>：稼ぐ力が強い（レビュー帳の標準の基準）／<span class="g-warn">5〜10%</span>：業種しだい。卸売・小売は低いのが普通／<span class="g-bad">マイナス</span>：本業が赤字。一番警戒すべき状態</td></tr>
+        <tr class="ionly"><td>コア営業利益</td><td>営業利益 − その他の収益 − その他の費用（会社が決算説明資料で公表していることが多い）</td><td>一時的な損益を除いた本業のもうけ。毎年の比較や営業利益率は、コア営業利益で見ると実力が分かる。営業利益とコア営業利益の差が大きい年は、決算説明資料で一時的な項目の中身を確認</td></tr>
+        <tr><td>売上総利益率（粗利率）</td><td>売上総利益 ÷ 売上高 を前年と比べる</td><td>下がった：原材料高や値下げで、作る段階のもうけが減った。価格に転嫁できているかを決算短信の文章で確認</td></tr>
+        <tr><td>販管費率</td><td>販売費及び一般管理費 ÷ 売上高 を前年と比べる</td><td>上がった：人件費・広告費・研究開発費が増えた。将来のための投資なら許容、売上が伸びないのに増えているなら要注意</td></tr>
+        <tr><td>売上高の増減</td><td>前年比</td><td>減収でも利益率が保てていればまだ大丈夫。減収かつ利益率も下がっていたら、需要そのものが落ちている可能性</td></tr>
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card" id="s2" aria-labelledby="t2">
+    <h2 id="t2">② 営業利益から最終利益（<span class="jonly">親会社株主に帰属する当期純利益</span><span class="ionly">親会社の所有者に帰属する当期利益</span>）まで</h2>
+    <p class="lead" style="font-size:.88rem">「連結損益計算書」の下の部分。<span class="jonly">EPS・ROE・配当性向は、一番下の「親会社株主に帰属する当期純利益」から計算します。</span><span class="ionly">国際会計基準には経常利益と特別損益がなく、営業利益の下は金融収益・金融費用（利息・配当・為替）と持分法による投資損益だけです。EPS・ROE・配当性向は、一番下の「親会社の所有者に帰属する当期利益」から計算します。</span></p>
+    <div class="legend"><span><i class="sw" style="background:var(--total)"></i>段階ごとの利益</span><span><i class="sw" style="background:var(--plus)"></i>足されたもの</span><span><i class="sw" style="background:var(--minus)"></i>引かれたもの</span><span><i class="sw g"></i>◯◯合計</span></div>
+    <div class="chart" id="c2"></div>
+    <div class="verdicts" id="v2"></div>
+    <details open class="jonly"><summary>この段階で見ること・判断の目安</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr><td>営業利益と経常利益の差</td><td>経常利益 − 営業利益</td><td><span class="g-ok">差が小さい</span>：普通／<span class="g-warn">経常が大きく下</span>：借金の利息が重い、または為替の損。⑥で有利子負債を確認／<span class="g-warn">経常が大きく上</span>：本業以外（受取配当金・持分法・為替の得）で稼いでいる。来年も続くとは限らない</td></tr>
+        <tr><td>特別損失</td><td>特別損失合計 ÷ 経常利益</td><td><span class="g-ok">小さい</span>：普通／<span class="g-warn">2割以上</span>：中身を確認（減損・リストラ・災害・訴訟など）。1回きりなら配当を払う力への影響は小さい／<span class="g-bad">毎年のように出る</span>：「特別」ではなく実質的な経費。経営の判断ミスが続いている</td></tr>
+        <tr><td>特別利益</td><td>特別利益合計 ÷ 経常利益</td><td>大きい：土地・株の売却益など。来年はないので、この年の最終利益は実力より良く見えている。配当の原資として当てにしない</td></tr>
+        <tr><td>税率</td><td>法人税等合計 ÷ 税金等調整前当期純利益</td><td><span class="g-ok">25〜35%</span>：普通／大きく外れる：法人税等調整額（税金の前払い・後払いの調整）など一時的な要因が多い</td></tr>
+        <tr><td>最終赤字の原因</td><td>どの段階でマイナスになったか</td><td>営業利益から赤字＝本業の問題（重い）／特別損失で赤字＝一時的な可能性（③で現金を確認）</td></tr>
+        <tr><td>非支配株主の取り分</td><td>非支配株主に帰属する当期純利益 ÷ 当期純利益</td><td>大きい：子会社の一部しか持っていない。その子会社がもうけても、自分たち（親会社の株主）の取り分は一部だけ</td></tr>
+      </tbody></table>
+    </details>
+    <details open class="ionly"><summary>この段階で見ること・判断の目安（国際会計基準）</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr><td>その他の費用</td><td>その他の費用 ÷ 営業利益（①で確認）</td><td>大きい：減損・リストラなど一時的な損失。日本基準の特別損失にあたる。1回きりなら配当を払う力への影響は小さい。毎年のように出るなら実質的な経費</td></tr>
+        <tr><td>金融収益と金融費用の差</td><td>金融収益 ＋ 金融費用</td><td><span class="g-ok">差が小さい</span>：普通／<span class="g-warn">金融費用が大きい</span>：借金の利息が重いか、為替の損。⑥で社債及び借入金を確認</td></tr>
+        <tr><td>持分法による投資損益</td><td>大きさ</td><td>20〜50%持っている関連会社の利益の持ち分。お金はまだ入っていない。会社によって営業利益の上に置くか下に置くかが違う</td></tr>
+        <tr><td>税率</td><td>法人所得税費用 ÷ 税引前利益</td><td><span class="g-ok">25〜35%</span>：普通／大きく外れる：一時的な要因が多い</td></tr>
+        <tr><td>株を売ったもうけ</td><td>損益計算書に出てこないことがある</td><td>国際会計基準では、持ち合い株などの売却益を損益に入れず「その他の包括利益」に入れる会社が多い。そのため最終利益は、日本基準の会社より持ち合い株の売却益でかさ上げされにくい</td></tr>
+        <tr><td>非支配持分の取り分</td><td>非支配持分に帰属する当期利益 ÷ 当期利益</td><td>大きい：子会社の一部しか持っていない。自分たち（親会社の株主）の取り分は一部だけ</td></tr>
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card" id="s3" aria-labelledby="t3">
+    <h2 id="t3">③ 利益から、本業で実際に入ってきたお金（営業活動によるキャッシュ・フロー）まで</h2>
+    <p class="lead" style="font-size:.88rem">「連結キャッシュ・フロー計算書」の一番上の部分。<span class="ionly">国際会計基準では、借りている店舗・事務所などの家賃（リース）も「使用権資産の減価償却費」として足し戻され、支払いは④の財務CFに入ります。そのため営業CFが日本基準より大きく見えます。</span>税金等調整前当期純利益からスタートし、(a) お金が動いていない費用・利益を取り消し、(b) 本業以外の損益を下の段に移し、(c) 売掛金・在庫・買掛金の増減を足し引きして「小計」。そのあと利息・配当・税金を実際に受け払いした額で足し引きします。</p>
+    <div class="legend"><span><i class="sw" style="background:var(--total)"></i>スタート・小計・ゴール</span><span><i class="sw" style="background:var(--plus)"></i>お金が増える方向</span><span><i class="sw" style="background:var(--minus)"></i>お金が減る方向</span><span>★＝お金が動いていない費用・利益の取り消し</span></div>
+    <div class="chart" id="c3"></div>
+    <div class="verdicts" id="v3"></div>
+    <details open><summary>この段階で見ること・判断の目安</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr><td>営業CFの符号</td><td>プラスかマイナスか</td><td><span class="g-ok">プラス</span>：本業でお金が入っている／<span class="g-bad">マイナス</span>：本業でお金が出ていっている。理由が売掛金・在庫の一時的な増加か、本業の赤字かを分けて見る</td></tr>
+        <tr><td>利益の現金の裏付け</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益どおりお金が入っている（減価償却費があるので普通は1倍を超える）／<span class="g-warn">0.7〜1倍</span>：やや少ない／<span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
+        <tr class="jonly"><td>★の項目</td><td>減価償却費・減損損失・のれん償却額など</td><td>減価償却費が大きい：設備をたくさん持つ業種。毎年の設備投資が必要なので④の投資CFとセットで見る／減損損失の取り消し：その年にお金は出ていない</td></tr>
+        <tr class="ionly"><td>★の項目</td><td>減価償却費及び償却費・減損損失など</td><td>国際会計基準の減価償却費には、リースで借りている物（使用権資産）の分も入る。のれんは償却しないので、のれん償却額の行はない</td></tr>
+        <tr><td>売上債権の増減額</td><td>売上の伸びと比べる</td><td>売上の伸び以上にマイナス（＝売掛金が増加）：代金の回収が遅れている。押し込み販売や粉飾でよく出る形。翌年に回収されたかを確認</td></tr>
+        <tr><td>棚卸資産の増減額</td><td>売上の伸びと比べる</td><td>売上の伸び以上にマイナス（＝在庫が増加）：売れ残り、または増産の準備。売れ残りなら将来の値引き・評価損の種</td></tr>
+        <tr><td>法人税等の支払額</td><td>②の法人税等と比べる</td><td>前年の利益にかかる分も含むので年によってずれる。多くは一時的</td></tr>
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card" id="s4" aria-labelledby="t4">
+    <h2 id="t4">④ 投資と財務のお金の動き、現金の残高まで</h2>
+    <p class="lead" style="font-size:.88rem">「連結キャッシュ・フロー計算書」の後半。営業CFに、投資活動によるキャッシュ・フロー（設備・株・会社を買った・売った）と、財務活動によるキャッシュ・フロー（借りた・返した・配当・自社株買い）を足し引きすると、1年間の現金の増減になります。最後に期首の残高に足すと期末の残高です。</p>
+    <div class="legend"><span><i class="sw" style="background:var(--total)"></i>段階ごとの合計・残高</span><span><i class="sw" style="background:var(--plus)"></i>入ってきたお金</span><span><i class="sw" style="background:var(--minus)"></i>出ていったお金</span><span><i class="sw g"></i>◯◯合計</span></div>
+    <div class="chart" id="c4"></div>
+    <div class="verdicts" id="v4"></div>
+    <details open><summary>この段階で見ること・判断の目安</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr><td>フリーキャッシュフロー（FCF）</td><td>営業CF ＋ 投資CF（決算短信には載っていないので自分で計算）</td><td><span class="g-ok">プラス</span>：本業で稼いだお金で投資もまかなえている／<span class="g-warn">1年だけマイナス</span>：大きな工場・買収の年。何に使ったかを確認／<span class="g-bad">何年も続けてマイナス</span>：お金が足りない状態が続いている</td></tr>
+        <tr class="ionly"><td>リース返済後のFCF</td><td>営業CF ＋ 投資CF ＋ リース負債の返済による支出</td><td>国際会計基準では家賃の支払いが財務CFに移るので、普通のFCFは日本基準より大きく見える。配当を払えるかは、リースの返済も引いたこちらで見る</td></tr>
+        <tr><td>現金での配当性向</td><td>配当金の支払額 ÷ FCF</td><td><span class="g-ok">100%未満</span>：配当を稼いだお金から払えている／<span class="g-bad">100%超え、またはFCFがマイナス</span>：借金か貯金を取り崩して配当している。続くなら減配の予兆</td></tr>
+        <tr><td>株主への還元の合計</td><td>配当金の支払額 ＋ 自己株式の取得による支出</td><td>FCFの範囲内なら無理のない還元。超えているなら借金や貯金で還元している</td></tr>
+        <tr><td>借入金の増減</td><td>借入れ・社債発行の収入 − 返済・償還の支出</td><td>借りた額が大きい年：何に使ったか（設備・買収・赤字の穴埋め）を確認。赤字の穴埋めと配当のために借りているなら危険</td></tr>
+        <tr><td>子会社株式の取得による支出</td><td>大きいかどうか</td><td>大きい：会社を買った。のれんが増えるので、将来の減損の種になる（⑤ののれんを確認）</td></tr>
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card" id="s5" aria-labelledby="t5">
+    <h2 id="t5">⑤ <span class="jonly">貸借対照表</span><span class="ionly">財政状態計算書</span>：資産（会社が持っているもの）</h2>
+    <p class="lead" style="font-size:.88rem">決算短信の「連結貸借対照表」の左側（または上半分）。期末の時点で会社が持っているものを、1年以内に現金になるもの（流動資産）と、長く使うもの（固定資産）に分けて並べています。①〜④は1年間の「流れ」、⑤⑥は期末の「残高」です。</p>
+    <div class="legend"><span><i class="sw" style="background:var(--total)"></i>資産合計</span><span><i class="sw" style="background:var(--plus)"></i>各項目</span><span><i class="sw g"></i>◯◯合計</span></div>
+    <div class="chart" id="c5"></div>
+    <div class="verdicts" id="v5"></div>
+    <details open><summary>この段階で見ること・判断の目安</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr class="jonly"><td>現金及び預金</td><td>⑥の有利子負債と比べる</td><td>現金 − 有利子負債がプラスなら「実質無借金」。不況でも配当を続けやすい</td></tr>
+        <tr class="ionly"><td>現金及び現金同等物</td><td>⑥の社債及び借入金と比べる</td><td>現金 − 社債及び借入金がプラスなら「実質無借金」。リース負債は含めないことが多い</td></tr>
+        <tr class="ionly"><td>使用権資産</td><td>大きさ</td><td>リースで借りている店舗・設備など。国際会計基準ではこれが資産に載るので、日本基準より総資産が大きく見える（同じ額のリース負債が⑥に載る）</td></tr>
+        <tr><td>売掛金の回収日数</td><td>受取手形、売掛金及び契約資産（国際会計基準では営業債権及びその他の債権）÷ 売上高 × 365</td><td>前年より長くなった：代金の回収が遅れている。目安として90日を超えたら理由を確認</td></tr>
+        <tr><td>在庫の日数</td><td>棚卸資産 ÷ 売上原価 × 365</td><td>前年より長くなった：在庫がたまっている。業種で普通の水準が大きく違うので、同じ会社の過去と比べる</td></tr>
+        <tr><td>のれん</td><td>のれん ÷ 自己資本</td><td>2割を超えると、減損が出たときの最終利益への影響が大きい。買収を多くしている会社ほど大きくなる</td></tr>
+        <tr><td>投資有価証券</td><td>大きさ</td><td>大きい：他社の株（持ち合い株など）を多く持っている。株価で価値が変わる</td></tr>
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card" id="s6" aria-labelledby="t6">
+    <h2 id="t6">⑥ <span class="jonly">貸借対照表：負債の部・純資産の部</span><span class="ionly">財政状態計算書：負債・資本</span>（お金の出どころ）</h2>
+    <p class="lead" style="font-size:.88rem">「連結貸借対照表」の右側（または下半分）。⑤の資産を、誰のお金で持っているかを表します。返さないといけないお金が負債、株主のお金が<span class="jonly">純資産。負債純資産合計</span><span class="ionly">資本。負債及び資本合計</span>は⑤の資産合計と必ず同じ金額になります。</p>
+    <div class="legend"><span><i class="sw" style="background:var(--total)"></i>負債合計・負債純資産合計</span><span><i class="sw" style="background:var(--plus)"></i>各項目</span><span><i class="sw" style="background:var(--minus)"></i>マイナスの項目（自己株式）</span><span><i class="sw g"></i>◯◯合計</span></div>
+    <div class="chart" id="c6"></div>
+    <div class="verdicts" id="v6"></div>
+    <details open><summary>この段階で見ること・判断の目安</summary>
+      <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
+        <tr class="jonly"><td>自己資本比率</td><td>自己資本（株主資本＋その他の包括利益累計額）÷ 資産合計</td><td><span class="g-ok">40%以上</span>：レビュー帳の標準の基準／<span class="g-warn">30〜40%</span>：業種しだい（電力・不動産・卸売は低いのが普通）／<span class="g-bad">30%未満</span>：借金に頼っている。不況に弱い</td></tr>
+        <tr class="jonly"><td>有利子負債</td><td>短期借入金 ＋ 1年内返済予定の長期借入金 ＋ 社債 ＋ 長期借入金（リース債務を含めることもある）</td><td>⑤の現金より少なければ実質無借金。前年より大きく増えていたら、④で何に使ったかを確認</td></tr>
+        <tr class="ionly"><td>親会社所有者帰属持分比率</td><td>親会社の所有者に帰属する持分合計 ÷ 資産合計</td><td>日本基準の自己資本比率にあたる。<span class="g-ok">40%以上</span>：レビュー帳の標準の基準。リースが資産と負債に両方載るので、同じ会社でも日本基準より数ポイント低く出る</td></tr>
+        <tr class="ionly"><td>有利子負債</td><td>社債及び借入金（流動＋非流動）。リース負債を含めることもある</td><td>⑤の現金より少なければ実質無借金。前年より大きく増えていたら、④で何に使ったかを確認</td></tr>
+        <tr><td>流動比率</td><td>流動資産合計 ÷ 流動負債合計</td><td><span class="g-ok">150%以上</span>：1年以内に払うお金に余裕がある／<span class="g-warn">100〜150%</span>：普通／<span class="g-bad">100%未満</span>：1年以内に払うお金が足りなくなるおそれ</td></tr>
+        <tr><td>利益剰余金</td><td>前年と比べる</td><td>毎年の利益から配当を払った残りが積み上がったもの。増え続けていれば、利益の範囲で配当している</td></tr>
+        <tr><td>ROE</td><td>親会社株主に帰属する当期純利益 ÷ 自己資本</td><td><span class="g-ok">8%以上</span>：レビュー帳の新規購入の基準。株主のお金で効率よく稼いでいる</td></tr>
+      </tbody></table>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="t7x">
+    <h2 id="t7x">4つのパターンの見分け方</h2>
+    <div class="summary" id="sumgrid"></div>
+    <p class="note">目安の数字（営業利益率10%、自己資本比率40%、営業CF÷純利益0.7倍、ROE8%）は、レビュー帳の基準と同じ値にしています。業種によって普通の水準は違うので、同業と比べるときは業種平均も見てください。</p>
+  </section>
+
+  <section class="card" id="s7" aria-labelledby="t7">
+    <h2 id="t7">日本基準と国際会計基準（IFRS）の違い</h2>
+    <p class="lead" style="font-size:.88rem">同じ取引でも、名前と入る場所が違います。上の「会計基準」を切り替えると、図も国際会計基準の並びで見られます。</p>
+    <table class="t2"><thead><tr><th>日本基準（この図）</th><th>IFRSでの名前・扱い</th></tr></thead><tbody>
+      <tr><td>売上高</td><td>売上収益</td></tr>
+      <tr><td>販売費及び一般管理費</td><td>販売費及び一般管理費（医薬品などは研究開発費を別の行に分けることが多い）</td></tr>
+      <tr><td>営業外収益・営業外費用</td><td>金融収益・金融費用（利息・配当金・為替）と、持分法による投資損益。営業利益の下に来る</td></tr>
+      <tr><td>経常利益</td><td>ない</td></tr>
+      <tr><td>特別利益・特別損失</td><td>ない。固定資産の売却益・減損損失などは「その他の収益」「その他の費用」として営業利益の中に入る。そのため営業利益に一時的な損益が混ざる</td></tr>
+      <tr><td>税金等調整前当期純利益</td><td>税引前利益</td></tr>
+      <tr><td>当期純利益</td><td>当期利益</td></tr>
+      <tr><td>親会社株主に帰属する当期純利益</td><td>親会社の所有者に帰属する当期利益</td></tr>
+      <tr><td>のれん償却額</td><td>ない（のれんは毎年償却せず、価値が下がったときに減損だけする）。そのぶん利益は日本基準より大きく出やすい</td></tr>
+      <tr><td>リース（借りている店舗・設備）</td><td>使用権資産とリース負債として財政状態計算書に載る。支払いは財務CF。営業CFと総資産が大きく見え、持分比率は低く出る</td></tr>
+      <tr><td>持ち合い株などの売却益</td><td>損益に入れず「その他の包括利益」に入れる会社が多い</td></tr>
+      <tr><td>純資産・自己資本</td><td>資本・親会社の所有者に帰属する持分</td></tr>
+      <tr><td>自己資本比率</td><td>親会社所有者帰属持分比率</td></tr>
+      <tr><td>貸借対照表</td><td>連結財政状態計算書（並び順が逆で、固定資産から先に書く会社も多い）</td></tr>
+    </tbody></table>
+    <p class="note">IFRSの営業利益には一時的な損益が入るので、会社によっては一時的な項目を除いた「コア営業利益」を別に公表しています（中外製薬など）。その場合は、毎年の比較にはコア営業利益を使うと実力が見やすくなります。</p>
+  </section>
+
+  <section class="card" id="s8" aria-labelledby="t8">
+    <h2 id="t8">この図に入れていない表</h2>
+    <ul class="plain">
+      <li><b>連結包括利益計算書：</b>当期純利益に、持っている株の値上がり・値下がりや、為替で海外子会社の価値が変わった分を足したもの。お金の出入りではなく、高配当株の判断で使うことはほとんどありません。その累計が⑥の「その他の包括利益累計額」です。</li>
+      <li><b>連結株主資本等変動計算書：</b>⑥の純資産が1年間でどう変わったか（利益で増えた・配当で減った・自社株買いで減った）の明細。配当の総額を確かめたいときに使えます。</li>
+      <li><b>注記（セグメント情報など）：</b>事業ごとの売上・利益。「どの事業が伸びた・落ちたか」はここで分かります。決算短信の後ろの方にあります。</li>
+      <li><b>会社ごとの独自の項目：</b>工事損失引当金、契約負債など、業種や会社によって行が増えます。小さい項目は「その他」にまとめて書かれることも多いです。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+// ---- 項目の定義（決算短信・日本基準の並び順）----
+// 行の種類：i=項目（値はパターンのデータ）、s=段階の合計（0から数えた合計）、r=ここからスタート（前の図の合計）、g=直前のn個の項目の合計（グループ）
+const NOTE = {
+  sales:"本業で売れた金額の合計。不動産会社が土地を売ればここ、メーカーが土地を売れば特別利益",
+  cogs:"作る・仕入れるのにかかった費用（材料費・工場の人件費・工場の減価償却費など）",
+  gross:"粗利（あらり）。作る段階のもうけ",
+  sga:"売る・会社を回す費用（営業の人件費・広告費・本社費・研究開発費・のれん償却額など）",
+  op:"本業のもうけ",
+  noi_int:"預金や貸したお金の利息",
+  noi_div:"持っている他社の株からの配当",
+  noi_eq:"20〜50%持っている関連会社の利益のうち、自分の持ち分。お金はまだ入っていない",
+  noi_fx:"外貨の資産・負債が円に直して増えた分。円安・円高で毎年変わる",
+  noi_oth:"その他の小さな収益（受取賃貸料など）",
+  noe_int:"借金の利息。借金が多いほど大きい",
+  noe_eq:"関連会社が赤字のときの持ち分",
+  noe_fx:"外貨の資産・負債が円に直して減った分",
+  noe_oth:"その他の小さな費用",
+  ord:"毎年ふつうに起きることを全部入れたもうけ。日本の会社が一番よく使う利益",
+  spi_fa:"土地・建物・設備を帳簿の値段より高く売れた分",
+  spi_sec:"持っていた他社の株を売ってもうかった分（持ち合い株の売却など）",
+  spi_oth:"その他の特別利益（補助金の受け取りなど）",
+  spl_fa:"古い設備を捨てた・安く売った損",
+  spl_imp:"工場・のれんなどの価値が下がったと判断して、帳簿の金額を下げたもの。お金は出ていない",
+  spl_sec:"持っている他社の株が大きく値下がりした分",
+  spl_oth:"その他の特別損失（災害・事業整理・訴訟など）",
+  pre:"税金を引く前の利益",
+  tax_cur:"その年の利益にかかる税金",
+  tax_def:"会計と税法のずれを調整する額。プラスにもマイナスにもなる。お金は動いていない",
+  ni_all:"会社グループ全体の最終利益。100%は持っていない子会社の利益も、他の株主の分まで丸ごと入っている",
+  nci:"100%持っていない子会社の利益のうち、他の株主の取り分",
+  ni:"自分たち株主の取り分の最終利益。EPS・ROE・配当性向はここから計算",
+  c_pre:"②の、税金を引く前の利益からスタート",
+  c_dep:"昔買った設備の費用を毎年分けて計上したもの。この年にお金は出ていないので足し戻す",
+  c_imp:"②で引いた減損を取り消す。お金は出ていない",
+  c_gw:"買収の上乗せ分を毎年少しずつ費用にしたもの。お金は出ていない",
+  c_allow:"売掛金が回収できない場合に備えて計上した費用。お金は出ていない",
+  c_ret:"将来払う退職金の積み立て分。まだ払っていない",
+  c_intrev:"②で足した分をいったん取り消し、下の「利息及び配当金の受取額」で実際に受け取った額を足し直す",
+  c_intexp:"②で引いた分をいったん取り消し、下の「利息の支払額」で実際に払った額を引き直す",
+  c_fx:"お金が動いていない為替の損益を取り消す",
+  c_eq:"関連会社の利益はまだ入っていないので取り消す",
+  c_fa:"設備を売ったお金は④の投資CFに入れるので、ここでは利益・損失を取り消す",
+  c_sec:"株を売ったお金は④の投資CFに入れるので、ここでは取り消す",
+  c_recv:"売ったけれど代金をまだもらっていない分（売掛金）が増えるとマイナス、回収できて減るとプラス",
+  c_inv:"在庫が増えるとマイナス（お金が在庫に変わった）、減るとプラス",
+  c_pay:"まだ払っていない仕入代金（買掛金）が増えるとプラス（支払いを待ってもらっている）、減るとマイナス",
+  c_oth:"未払金・前受金などの増減をまとめたもの",
+  sub:"本業の動きだけで生まれたお金",
+  c_rcvint:"実際に受け取った利息と配当（関連会社からの配当を含む）",
+  c_payint:"実際に払った借金の利息",
+  c_tax:"実際に払った税金（前の年の利益にかかる分も含む）",
+  ocf:"略して営業CF。本業で実際に入ってきたお金",
+  i_ppe:"工場・設備・店舗などを買ったお金。毎年の設備投資",
+  i_ppes:"設備・土地を売って入ったお金",
+  i_int:"ソフトウェアなどを買ったお金",
+  i_sec:"他社の株や債券を買ったお金",
+  i_secs:"他社の株や債券を売って入ったお金",
+  i_sub:"会社を買収したお金。大きいとのれんが増える",
+  i_dep:"預けた額と引き出した額の差。3か月を超える長い定期預金は「現金」に数えないので、ここで出し入れを記録する",
+  i_oth:"その他の投資のお金",
+  icf:"略して投資CF。設備・株・会社を買うとマイナス、売るとプラス。ふつうはマイナス",
+  fcf:"営業CF＋投資CF。決算短信には載っていないので自分で計算する。配当はここから払えているのが理想",
+  f_st:"1年以内に返す借金を増やした（プラス）・減らした（マイナス）",
+  f_lt:"長く借りたお金",
+  f_ltr:"長く借りたお金を返した額",
+  f_bond:"社債でお金を借りた",
+  f_bondr:"社債を返した",
+  f_tsy:"自社株買い。配当と並ぶ株主への還元",
+  f_div:"株主に払った配当の総額",
+  f_ncidiv:"子会社の他の株主に払った配当",
+  f_lease:"リースで借りている設備の支払い",
+  f_oth:"その他の財務のお金",
+  ffin:"略して財務CF。借りた・返した・株主に払ったお金の合計",
+  fx_cash:"海外子会社の現金が為替で増減した分",
+  chg:"1年間で現金がどれだけ増えたか・減ったか",
+  cash0:"1年の始めの現金",
+  chg2:"上の行と同じ金額。期首の残高に足すと期末の残高になる",
+  cash1:"1年の終わりの現金。⑤の「現金及び預金」とは、長い定期預金の分だけずれることがある",
+  b_cash:"手元のお金と預金",
+  b_recv:"売ったけれど代金をまだもらっていない分",
+  b_inv:"在庫（商品・製品・材料・作りかけのもの）",
+  b_caoth:"その他の流動資産（前払費用など）",
+  b_ca:"1年以内に現金になる（使う）もの",
+  b_ppe:"土地・建物・機械など形のあるもの",
+  b_gw:"会社を買ったときに、相手の純資産より多く払った分。価値が下がると減損になる",
+  b_intan:"ソフトウェア・特許・顧客との関係など",
+  b_sec:"長く持つつもりの他社の株・債券",
+  b_dta:"将来払う税金が減る見込みの分。利益が出なくなると取り崩され、損失になる",
+  b_iooth:"投資その他の資産のその他（差入保証金など）",
+  b_nca:"長く使うもの",
+  b_ta:"会社が持っているものの合計。総資産とも呼ぶ",
+  l_pay:"仕入れたけれどまだ払っていない代金",
+  l_st:"1年以内に返す借金（有利子負債）",
+  l_cltd:"長期の借金のうち、1年以内に返す分（有利子負債）",
+  l_tax:"まだ払っていない税金",
+  l_cloth:"その他の流動負債（未払金・契約負債・賞与引当金など）",
+  l_cl:"1年以内に払うもの",
+  l_bond:"投資家から借りたお金（有利子負債）",
+  l_lt:"銀行から長く借りたお金（有利子負債）",
+  l_ret:"将来払う退職金のうち、まだ積み立てていない分",
+  l_ncloth:"その他の固定負債（リース債務・繰延税金負債など）",
+  l_ncl:"1年より先に払うもの",
+  l_tl:"返さないといけないお金",
+  e_cap:"株主が出資したお金",
+  e_csur:"株主が出資したお金のうち、資本金にしなかった分",
+  e_re:"毎年の利益から配当を払った残りの積み上げ。会社が自分で稼いでためたお金",
+  e_tsy:"自社株買いで買い戻した自分の株。純資産からマイナスする",
+  e_sh:"資本金・資本剰余金・利益剰余金から自己株式を引いたもの。株主のお金の中心",
+  e_oci:"持っている株の含み益、為替で海外子会社の価値が変わった分など",
+  e_own:"株主資本＋その他の包括利益累計額。自己資本比率とROEの計算に使う",
+  e_nci:"100%持っていない子会社の、他の株主の持ち分",
+  e_na:"株主のお金の合計。子会社の他の株主の分（非支配株主持分）も含む",
+  b_tlna:"返すお金と株主のお金の合計。⑤の資産合計と必ず同じ"
+};
+const LABEL = {
+  sales:"売上高", cogs:"売上原価", gross:"売上総利益", sga:"販売費及び一般管理費", op:"営業利益",
+  noi_int:"受取利息", noi_div:"受取配当金", noi_eq:"持分法による投資利益", noi_fx:"為替差益", noi_oth:"その他", noi:"営業外収益合計",
+  noe_int:"支払利息", noe_eq:"持分法による投資損失", noe_fx:"為替差損", noe_oth:"その他", noe:"営業外費用合計", ord:"経常利益",
+  spi_fa:"固定資産売却益", spi_sec:"投資有価証券売却益", spi_oth:"その他", spi:"特別利益合計",
+  spl_fa:"固定資産除売却損", spl_imp:"減損損失", spl_sec:"投資有価証券評価損", spl_oth:"その他", spl:"特別損失合計",
+  pre:"税金等調整前当期純利益", tax_cur:"法人税、住民税及び事業税", tax_def:"法人税等調整額", tax:"法人税等合計", ni_all:"当期純利益", nci:"非支配株主に帰属する当期純利益", ni:"親会社株主に帰属する当期純利益",
+  c_pre:"税金等調整前当期純利益", c_dep:"減価償却費 ★", c_imp:"減損損失 ★", c_gw:"のれん償却額 ★", c_allow:"貸倒引当金の増減額 ★", c_ret:"退職給付に係る負債の増減額 ★", c_intrev:"受取利息及び受取配当金", c_intexp:"支払利息", c_fx:"為替差損益 ★", c_eq:"持分法による投資損益 ★", c_fa:"固定資産売却損益", c_sec:"投資有価証券売却損益",
+  c_recv:"売上債権の増減額", c_inv:"棚卸資産の増減額", c_pay:"仕入債務の増減額", c_oth:"その他", sub:"小計", c_rcvint:"利息及び配当金の受取額", c_payint:"利息の支払額", c_tax:"法人税等の支払額", ocf:"営業活動によるキャッシュ・フロー",
+  ocf2:"営業活動によるキャッシュ・フロー",
+  i_ppe:"有形固定資産の取得による支出", i_ppes:"有形固定資産の売却による収入", i_int:"無形固定資産の取得による支出", i_sec:"投資有価証券の取得による支出", i_secs:"投資有価証券の売却による収入", i_sub:"子会社株式の取得による支出", i_dep:"定期預金の預入・払戻", i_oth:"その他", icf:"投資活動によるキャッシュ・フロー", fcf:"（参考）フリーキャッシュフロー",
+  f_st:"短期借入金の純増減額", f_lt:"長期借入れによる収入", f_ltr:"長期借入金の返済による支出", f_bond:"社債の発行による収入", f_bondr:"社債の償還による支出", f_tsy:"自己株式の取得による支出", f_div:"配当金の支払額", f_ncidiv:"非支配株主への配当金の支払額", f_lease:"リース債務の返済による支出", f_oth:"その他", ffin:"財務活動によるキャッシュ・フロー",
+  fx_cash:"現金及び現金同等物に係る換算差額", chg:"現金及び現金同等物の増減額", cash0:"現金及び現金同等物の期首残高", chg2:"現金及び現金同等物の増減額", cash1:"現金及び現金同等物の期末残高",
+  b_cash:"現金及び預金", b_recv:"受取手形、売掛金及び契約資産", b_inv:"棚卸資産", b_caoth:"その他", b_ca:"流動資産合計", b_ppe:"有形固定資産", b_gw:"のれん", b_intan:"その他の無形固定資産", b_sec:"投資有価証券", b_dta:"繰延税金資産", b_iooth:"その他", b_nca:"固定資産合計", b_ta:"資産合計",
+  l_pay:"支払手形及び買掛金", l_st:"短期借入金", l_cltd:"1年内返済予定の長期借入金", l_tax:"未払法人税等", l_cloth:"その他", l_cl:"流動負債合計", l_bond:"社債", l_lt:"長期借入金", l_ret:"退職給付に係る負債", l_ncloth:"その他", l_ncl:"固定負債合計", l_tl:"負債合計",
+  e_cap:"資本金", e_csur:"資本剰余金", e_re:"利益剰余金", e_tsy:"自己株式", e_sh:"株主資本合計", e_oci:"その他の包括利益累計額", e_own:"（参考）自己資本", e_nci:"非支配株主持分", e_na:"純資産合計", b_tlna:"負債純資産合計"
+};
+const HEAD = {noi:"営業外収益", noe:"営業外費用", spi:"特別利益", spl:"特別損失", icf:"投資活動", ffin:"財務活動", b_ca:"流動資産", b_nca:"固定資産", l_cl:"流動負債", l_ncl:"固定負債", e_sh:"純資産"};
+const CH = {
+  c1:[["sales","s"],["cogs","i"],["gross","s"],["sga","i"],["op","s"]],
+  c2:[["op","r"],["noi_int","i"],["noi_div","i"],["noi_eq","i"],["noi_fx","i"],["noi_oth","i"],["noi","g",5],["noe_int","i"],["noe_eq","i"],["noe_fx","i"],["noe_oth","i"],["noe","g",4],["ord","s"],
+      ["spi_fa","i"],["spi_sec","i"],["spi_oth","i"],["spi","g",3],["spl_fa","i"],["spl_imp","i"],["spl_sec","i"],["spl_oth","i"],["spl","g",4],["pre","s"],["tax_cur","i"],["tax_def","i"],["tax","g",2],["ni_all","s"],["nci","i"],["ni","s"]],
+  c3:[["c_pre","r"],["c_dep","i"],["c_imp","i"],["c_gw","i"],["c_allow","i"],["c_ret","i"],["c_intrev","i"],["c_intexp","i"],["c_fx","i"],["c_eq","i"],["c_fa","i"],["c_sec","i"],["c_recv","i"],["c_inv","i"],["c_pay","i"],["c_oth","i"],["sub","s"],["c_rcvint","i"],["c_payint","i"],["c_tax","i"],["ocf","s"]],
+  c4:[["ocf2","r"],["i_ppe","i"],["i_ppes","i"],["i_int","i"],["i_sec","i"],["i_secs","i"],["i_sub","i"],["i_dep","i"],["i_oth","i"],["icf","g",8],["fcf","s"],
+      ["f_st","i"],["f_lt","i"],["f_ltr","i"],["f_bond","i"],["f_bondr","i"],["f_tsy","i"],["f_div","i"],["f_ncidiv","i"],["f_lease","i"],["f_oth","i"],["ffin","g",10],["fx_cash","i"],["chg","s"],["cash0","r"],["chg2","i"],["cash1","s"]],
+  c5:[["b_cash","i"],["b_recv","i"],["b_inv","i"],["b_caoth","i"],["b_ca","g",4],["b_ppe","i"],["b_gw","i"],["b_intan","i"],["b_sec","i"],["b_dta","i"],["b_iooth","i"],["b_nca","g",6],["b_ta","s"]],
+  c6:[["l_pay","i"],["l_st","i"],["l_cltd","i"],["l_tax","i"],["l_cloth","i"],["l_cl","g",5],["l_bond","i"],["l_lt","i"],["l_ret","i"],["l_ncloth","i"],["l_ncl","g",4],["l_tl","s"],
+      ["e_cap","i"],["e_csur","i"],["e_re","i"],["e_tsy","i"],["e_sh","g",4],["e_oci","i"],["e_own","g",5],["e_nci","i"],["e_na","g",6],["b_tlna","s"]]
+};
+const NONCASH = new Set(["c_dep","c_imp","c_gw","c_allow","c_ret","c_fx","c_eq","c_depi"]);
+// ---- 国際会計基準（IFRS）の並び ----
+let STD = "j";
+try { const v = localStorage.getItem("kf_std"); if (v === "i" || v === "j") STD = v; } catch(e) {}
+const CH_I = {
+  c1:[["sales","s"],["cogs","i"],["gross","s"],["sgai","i"],["core","s"],["oinc","i"],["oexp","i"],["opi","s"]],
+  c2:[["opi","r"],["finc","i"],["fcost","i"],["eqi","i"],["prei","s"],["taxi","i"],["nialli","s"],["nci","i"],["nii","s"]],
+  c3:[["c_prei","r"],["c_depi","i"],["c_imp","i"],["c_allow","i"],["c_ret","i"],["c_fin","i"],["c_eq","i"],["c_fa","i"],["c_recv","i"],["c_inv","i"],["c_pay","i"],["c_oth","i"],["subi","s"],["c_rcvint","i"],["c_payint","i"],["c_tax","i"],["ocfi","s"]],
+  c4:[["ocfi2","r"],["i_ppe","i"],["i_ppes","i"],["i_int","i"],["i_sec","i"],["i_secs","i"],["i_sub","i"],["i_dep","i"],["i_oth","i"],["icf","g",8],["fcfi","s"],
+      ["f_st","i"],["f_lt","i"],["f_ltr","i"],["f_bond","i"],["f_bondr","i"],["f_tsy","i"],["f_div","i"],["f_ncidiv","i"],["f_leasei","i"],["f_oth","i"],["ffini","g",10],["fx_cash","i"],["chg","s"],["cash0","r"],["chg2","i"],["cash1","s"]],
+  c5:[["bi_cash","i"],["bi_recv","i"],["b_inv","i"],["bi_ofac","i"],["b_caoth","i"],["bi_ca","g",5],["b_ppe","i"],["bi_rou","i"],["bi_gw","i"],["bi_intan","i"],["bi_eqinv","i"],["bi_ofan","i"],["b_dta","i"],["b_iooth","i"],["bi_nca","g",8],["bi_ta","s"]],
+  c6:[["li_pay","i"],["li_debtc","i"],["li_leasec","i"],["li_tax","i"],["l_cloth","i"],["li_cl","g",5],["li_debtn","i"],["li_leasen","i"],["l_ret","i"],["l_ncloth","i"],["li_ncl","g",4],["li_tl","s"],
+      ["e_cap","i"],["e_csur","i"],["e_tsy","i"],["ei_oci","i"],["ei_re","i"],["ei_own","g",5],["ei_nci","i"],["ei_na","g",6],["bi_tlna","s"]]
+};
+const LABEL_I = {
+  sales:"売上収益", core:"（参考）コア営業利益", sgai:"販売費及び一般管理費", oinc:"その他の収益", oexp:"その他の費用", opi:"営業利益",
+  finc:"金融収益", fcost:"金融費用", eqi:"持分法による投資損益", prei:"税引前利益", taxi:"法人所得税費用", nialli:"当期利益", nci:"非支配持分に帰属する当期利益", nii:"親会社の所有者に帰属する当期利益",
+  c_prei:"税引前利益", c_depi:"減価償却費及び償却費 ★", c_allow:"引当金の増減額 ★", c_fin:"金融収益及び金融費用", c_fa:"固定資産売却損益",
+  c_recv:"営業債権及びその他の債権の増減額", c_pay:"営業債務及びその他の債務の増減額", subi:"小計", c_tax:"法人所得税の支払額", ocfi:"営業活動によるキャッシュ・フロー", ocfi2:"営業活動によるキャッシュ・フロー",
+  i_sub:"子会社の取得による支出", i_ppe:"有形固定資産の取得による支出", i_int:"無形資産の取得による支出", i_sec:"投資の取得による支出", i_secs:"投資の売却による収入",
+  fcfi:"（参考）フリーキャッシュフロー", f_leasei:"リース負債の返済による支出", ffini:"財務活動によるキャッシュ・フロー",
+  bi_cash:"現金及び現金同等物", bi_recv:"営業債権及びその他の債権", b_inv:"棚卸資産", bi_ofac:"その他の金融資産", b_caoth:"その他の流動資産", bi_ca:"流動資産合計",
+  b_ppe:"有形固定資産", bi_rou:"使用権資産", bi_gw:"のれん", bi_intan:"無形資産", bi_eqinv:"持分法で会計処理されている投資", bi_ofan:"その他の金融資産", b_dta:"繰延税金資産", b_iooth:"その他の非流動資産", bi_nca:"非流動資産合計", bi_ta:"資産合計",
+  li_pay:"営業債務及びその他の債務", li_debtc:"社債及び借入金", li_leasec:"リース負債", li_tax:"未払法人所得税", l_cloth:"その他の流動負債", li_cl:"流動負債合計",
+  li_debtn:"社債及び借入金", li_leasen:"リース負債", l_ret:"退職給付に係る負債", l_ncloth:"その他の非流動負債", li_ncl:"非流動負債合計", li_tl:"負債合計",
+  e_cap:"資本金", e_csur:"資本剰余金", e_tsy:"自己株式", ei_oci:"その他の資本の構成要素", ei_re:"利益剰余金", ei_own:"親会社の所有者に帰属する持分合計", ei_nci:"非支配持分", ei_na:"資本合計", bi_tlna:"負債及び資本合計"
+};
+const NOTE_I = {
+  sales:"本業で売れた金額の合計。日本基準の売上高と同じもの",
+  sgai:"売る・会社を回す費用。国際会計基準ではのれんを毎年償却しないので、のれん償却額は入らない。医薬品などは研究開発費を別の行に分けることが多い",
+  core:"売上総利益から販管費を引いた、一時的な損益を含まない本業のもうけ。損益計算書には載らず、会社が決算説明資料などで公表する数字（会社によって定義が少し違う）。ここに一時的な「その他の収益・費用」を足し引きしたものが、下の営業利益",
+  oinc:"固定資産の売却益・子会社株式の譲渡益など、本業以外のたまにしか起きない利益。日本基準なら特別利益に入るものが多いが、ここでは営業利益の中に入る",
+  oexp:"減損損失・固定資産の除却損・構造改革費用など。日本基準なら特別損失に入るものが多いが、ここでは営業利益の中に入る",
+  opi:"国際会計基準の営業利益。一時的な損益（その他の収益・費用）も入っているので、本業の実力は会社が出す「コア営業利益」で見る",
+  finc:"受取利息・受取配当金・為替の得など。日本基準の営業外収益にあたる",
+  fcost:"支払利息・為替の損など。日本基準の営業外費用にあたる",
+  eqi:"20〜50%持っている関連会社の利益の持ち分。お金はまだ入っていない。営業利益の上に置く会社もある",
+  prei:"税金を引く前の利益。日本基準の税金等調整前当期純利益にあたる",
+  taxi:"税金。日本基準の法人税等合計にあたる（法人税等調整額も含む）",
+  nialli:"会社グループ全体の最終利益",
+  nci:"100%は持っていない子会社の利益のうち、他の株主の取り分",
+  nii:"自分たち株主の取り分の最終利益。EPS・ROE・配当性向はここから計算",
+  c_prei:"②の税引前利益からスタート",
+  c_depi:"設備の減価償却費に加えて、リースで借りている物（使用権資産）の減価償却費も入る。お金は出ていないので足し戻す。日本基準より大きくなる",
+  c_allow:"将来の支払いに備えて計上した費用。お金はまだ出ていない",
+  c_fin:"②の金融収益・金融費用をいったん取り消し、下の段で実際に受け払いした利息・配当を足し引きし直す",
+  c_fa:"設備を売ったお金は④の投資CFに入れるので、ここでは利益・損失を取り消す",
+  c_recv:"売ったけれど代金をまだもらっていない分（営業債権）が増えるとマイナス、回収できて減るとプラス",
+  c_pay:"まだ払っていない仕入代金など（営業債務）が増えるとプラス、減るとマイナス",
+  subi:"本業の動きだけで生まれたお金",
+  c_tax:"実際に払った税金",
+  ocfi:"略して営業CF。家賃（リース）の支払いが④の財務CFに移っているので、日本基準の会社より大きく見える",
+  ocfi2:"③のゴール",
+  i_sub:"会社を買収したお金。大きいとのれんが増える",
+  fcfi:"営業CF＋投資CF。国際会計基準では家賃の支払いが財務CFに入るので、配当を払えるかは、下のリース負債の返済も引いて考える",
+  f_leasei:"借りている店舗・事務所・設備の家賃にあたる支払い。日本基準では多くが営業CFに入るが、国際会計基準ではここに入る",
+  ffini:"略して財務CF。借りた・返した・株主に払ったお金の合計",
+  bi_cash:"手元のお金と、すぐ現金にできる短い預金",
+  bi_recv:"売ったけれど代金をまだもらっていない分など",
+  bi_ofac:"3か月を超える定期預金など",
+  bi_rou:"リースで借りている店舗・事務所・設備。国際会計基準では借りている物も資産に載る（同じ額のリース負債が負債に載る）",
+  bi_gw:"会社を買ったときに、相手の純資産より多く払った分。国際会計基準では毎年は減らさず、価値が下がったときに減損する",
+  bi_intan:"ソフトウェア・特許・販売権など",
+  bi_eqinv:"20〜50%持っている関連会社への投資",
+  bi_ofan:"長く持つつもりの他社の株・債券など",
+  bi_nca:"長く使うもの。日本基準の固定資産にあたる",
+  bi_ta:"会社が持っているものの合計",
+  li_pay:"仕入れたけれどまだ払っていない代金など",
+  li_debtc:"1年以内に返す借金・社債（有利子負債）",
+  li_leasec:"1年以内に払うリースの残り",
+  li_tax:"まだ払っていない税金",
+  li_debtn:"1年より先に返す借金・社債（有利子負債）",
+  li_leasen:"1年より先に払うリースの残り。有利子負債に含めて考える人もいる",
+  li_ncl:"1年より先に払うもの。日本基準の固定負債にあたる",
+  ei_oci:"持っている株の含み益、為替で海外子会社の価値が変わった分など。日本基準のその他の包括利益累計額にあたる",
+  ei_re:"毎年の利益から配当を払った残りの積み上げ",
+  ei_own:"株主のお金。日本基準の自己資本にあたり、親会社所有者帰属持分比率とROEの計算に使う",
+  ei_nci:"100%は持っていない子会社の、他の株主の持ち分",
+  ei_na:"株主のお金の合計（非支配持分を含む）",
+  bi_tlna:"⑤の資産合計と必ず同じ"
+};
+const LB = k => (STD === "i" && LABEL_I[k]) || LABEL[k];
+const NT = k => (STD === "i" && NOTE_I[k]) || NOTE[k];
+const CHS = () => STD === "i" ? CH_I : CH;
+
+
+// ---- 4つのパターン（入力する項目だけ。合計は計算する）----
+const BASE = {
+  sales:1000, cogs:-650, sga:-230,
+  noi_int:2, noi_div:3, noi_eq:2, noi_fx:0, noi_oth:1, noe_int:-3, noe_eq:0, noe_fx:0, noe_oth:-1,
+  spi_fa:1, spi_sec:1, spi_oth:0, spl_fa:-2, spl_imp:-4, spl_sec:0, spl_oth:0, tax_cur:-38, tax_def:2, nci:-2,
+  c_dep:50, c_gw:3, c_allow:0, c_ret:1, c_fx:0, c_recv:-10, c_inv:-8, c_pay:5, c_oth:2, c_rcvint:6, c_payint:-3, c_tax:-35,
+  i_ppe:-55, i_ppes:3, i_int:-8, i_sec:-5, i_secs:4, i_sub:0, i_dep:0, i_oth:-1,
+  f_st:0, f_lt:20, f_ltr:-25, f_bond:0, f_bondr:0, f_tsy:-10, f_div:-33, f_ncidiv:-1, f_lease:-3, f_oth:0, fx_cash:1, cash0:150,
+  b_cash:175, b_recv:180, b_inv:140, b_caoth:25, b_ppe:480, b_gw:40, b_intan:30, b_sec:120, b_dta:20, b_iooth:20,
+  l_pay:110, l_st:20, l_cltd:25, l_tax:20, l_cloth:85, l_bond:0, l_lt:60, l_ret:40, l_ncloth:20,
+  e_cap:60, e_csur:70, e_re:690, e_tsy:-30, e_oci:40, e_nci:20
+};
+const P = {
+  healthy:{name:"健全な会社", desc:"本業でしっかり稼ぎ、利益どおりにお金が入り、配当も稼いだお金から払えている。借金も現金より少ない。高配当株で探したい形。", d:{}},
+  oneoff:{name:"特別損失で赤字", nameI:"一時的な損失で赤字", desc:"本業は健全だが、買収した会社ののれんを減損したため最終赤字。旭化成の2023年3月期と同じ形。", d:{spl_imp:-200}, impair:true},
+  core:{name:"本業が赤字", desc:"売上が落ち、原価や人件費をまかなえず本業から赤字。営業CFもマイナスで、配当と投資のために借金を増やしている。",
+    d:{sales:900, cogs:-680, sga:-240, noi_int:1, noi_eq:0, noe_int:-8, spi_fa:0, spi_sec:0, spl_imp:-2, tax_cur:-8, tax_def:3, nci:-1,
+       c_allow:1, c_recv:15, c_inv:-20, c_pay:-10, c_oth:-2, c_rcvint:4, c_payint:-8, c_tax:-30,
+       i_ppe:-45, i_ppes:2, i_int:-6, i_sec:-2, i_secs:1, i_oth:0, f_st:60, f_lt:40, f_tsy:0, fx_cash:0,
+       b_cash:129, b_recv:150, b_inv:170, b_dta:30, l_pay:90, l_st:80, l_tax:5, l_cloth:80, l_lt:115, e_re:579}},
+  paper:{name:"利益は出ているのにお金が入らない", desc:"売上も利益も伸びて好調に見えるが、売った代金が回収できず在庫も膨らんで、お金が入ってきていない。押し込み販売や粉飾で出やすい形。",
+    d:{sales:1100, cogs:-720, sga:-240, spi_fa:0, spi_sec:0, spl_fa:0, spl_imp:0, tax_cur:-45, c_recv:-90, c_inv:-70, c_tax:-36,
+       f_st:50, f_tsy:0, f_div:-40, b_cash:105, b_recv:290, b_inv:210, l_pay:115, l_st:70, l_tax:25, e_re:740}, salesUp:.1}
+};
+const ORDER = ["healthy","oneoff","core","paper"];
+function compute(id){
+  const v = {...BASE, ...P[id].d}, S = a => a.reduce((x, k) => x + v[k], 0);
+  v.gross = v.sales + v.cogs; v.op = v.gross + v.sga;
+  v.noi = S(["noi_int","noi_div","noi_eq","noi_fx","noi_oth"]); v.noe = S(["noe_int","noe_eq","noe_fx","noe_oth"]); v.ord = v.op + v.noi + v.noe;
+  v.spi = S(["spi_fa","spi_sec","spi_oth"]); v.spl = S(["spl_fa","spl_imp","spl_sec","spl_oth"]); v.pre = v.ord + v.spi + v.spl;
+  v.tax = v.tax_cur + v.tax_def; v.ni_all = v.pre + v.tax; v.ni = v.ni_all + v.nci;
+  // 営業CFの取り消し項目は損益計算書から作る（矛盾しないように）
+  v.c_pre = v.pre; v.c_imp = -v.spl_imp; v.c_intrev = -(v.noi_int + v.noi_div); v.c_intexp = -v.noe_int; v.c_eq = -(v.noi_eq + v.noe_eq);
+  v.c_fx = -(v.noi_fx + v.noe_fx); v.c_fa = -(v.spi_fa + v.spl_fa); v.c_sec = -(v.spi_sec + v.spl_sec);
+  v.sub = S(["c_pre","c_dep","c_imp","c_gw","c_allow","c_ret","c_intrev","c_intexp","c_fx","c_eq","c_fa","c_sec","c_recv","c_inv","c_pay","c_oth"]);
+  v.ocf = v.sub + v.c_rcvint + v.c_payint + v.c_tax; v.ocf2 = v.ocf;
+  v.icf = S(["i_ppe","i_ppes","i_int","i_sec","i_secs","i_sub","i_dep","i_oth"]); v.fcf = v.ocf + v.icf;
+  v.ffin = S(["f_st","f_lt","f_ltr","f_bond","f_bondr","f_tsy","f_div","f_ncidiv","f_lease","f_oth"]);
+  v.chg = v.ocf + v.icf + v.ffin + v.fx_cash; v.chg2 = v.chg; v.cash1 = v.cash0 + v.chg;
+  v.b_ca = S(["b_cash","b_recv","b_inv","b_caoth"]); v.b_nca = S(["b_ppe","b_gw","b_intan","b_sec","b_dta","b_iooth"]); v.b_ta = v.b_ca + v.b_nca;
+  v.l_cl = S(["l_pay","l_st","l_cltd","l_tax","l_cloth"]); v.l_ncl = S(["l_bond","l_lt","l_ret","l_ncloth"]); v.l_tl = v.l_cl + v.l_ncl;
+  v.e_sh = S(["e_cap","e_csur","e_re","e_tsy"]); v.e_own = v.e_sh + v.e_oci; v.e_na = v.e_own + v.e_nci; v.b_tlna = v.l_tl + v.e_na;
+  v.debt = v.l_st + v.l_cltd + v.l_bond + v.l_lt;
+  // 国際会計基準：のれんを償却しない（+のれん償却額）、持ち合い株の売却損益は損益に入れない、借りている物（リース30億円）を資産と負債に載せる
+  v.sgai = v.sga + v.c_gw; v.oinc = v.spi_fa + v.spi_oth; v.oexp = v.spl_fa + v.spl_imp + v.spl_oth;
+  v.opi = v.gross + v.sgai + v.oinc + v.oexp; v.core = v.opi - v.oinc - v.oexp;
+  v.finc = v.noi_int + v.noi_div + v.noi_fx + v.noi_oth; v.fcost = v.noe_int + v.noe_fx + v.noe_oth; v.eqi = v.noi_eq + v.noe_eq;
+  v.prei = v.opi + v.finc + v.fcost + v.eqi; v.taxi = v.tax; v.nialli = v.prei + v.taxi; v.nii = v.nialli + v.nci;
+  const LEASE = 30, LDEP = 3;
+  v.c_prei = v.prei; v.c_depi = v.c_dep + LDEP; v.c_fin = -(v.finc + v.fcost);
+  v.subi = S(["c_prei","c_depi","c_imp","c_allow","c_ret","c_fin","c_eq","c_fa","c_recv","c_inv","c_pay","c_oth"]);
+  v.ocfi = v.subi + v.c_rcvint + v.c_payint + v.c_tax; v.ocfi2 = v.ocfi; v.fcfi = v.ocfi + v.icf;
+  v.f_leasei = v.f_lease - LDEP; v.ffini = v.ffin - LDEP;
+  v.bi_cash = v.cash1; v.bi_ofac = v.b_cash - v.cash1; v.bi_recv = v.b_recv; v.bi_ca = S(["bi_cash","bi_recv","b_inv","bi_ofac","b_caoth"]);
+  v.bi_rou = LEASE; v.bi_gw = v.b_gw + v.c_gw; v.bi_intan = v.b_intan; v.bi_eqinv = 30; v.bi_ofan = v.b_sec - 30;
+  v.bi_nca = S(["b_ppe","bi_rou","bi_gw","bi_intan","bi_eqinv","bi_ofan","b_dta","b_iooth"]); v.bi_ta = v.bi_ca + v.bi_nca;
+  v.li_pay = v.l_pay; v.li_debtc = v.l_st + v.l_cltd; v.li_leasec = LDEP; v.li_tax = v.l_tax; v.li_cl = S(["li_pay","li_debtc","li_leasec","li_tax","l_cloth"]);
+  v.li_debtn = v.l_bond + v.l_lt; v.li_leasen = LEASE - LDEP; v.li_ncl = S(["li_debtn","li_leasen","l_ret","l_ncloth"]); v.li_tl = v.li_cl + v.li_ncl;
+  v.ei_oci = v.e_oci; v.ei_re = v.e_re + v.c_gw; v.ei_own = S(["e_cap","e_csur","e_tsy","ei_oci","ei_re"]); v.ei_nci = v.e_nci; v.ei_na = v.ei_own + v.ei_nci; v.bi_tlna = v.li_tl + v.ei_na;
+  v.debti = v.li_debtc + v.li_debtn;
+  return v;
+}
+let cur = "healthy";
+try { const s = localStorage.getItem("kf_pat"); if (P[s]) cur = s; } catch(e) {}
+
+const fmt = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toLocaleString("ja-JP");
+const fmtT = v => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("ja-JP");
+const pct = v => (v * 100).toFixed(1) + "%";
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent){ const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function niceStep(x){ const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+function getTip(){ let t = document.getElementById("tip"); if (!t){ t = document.createElement("div"); t.id = "tip"; t.className = "tip"; t.hidden = true; document.body.appendChild(t); } return t; }
+
+function draw(id, V){
+  const box = document.getElementById(id), spec = CHS()[id];
+  box.innerHTML = "";
+  // 位置を計算
+  let run = 0; const itemRuns = []; const rows = spec.map(([k, t, n]) => {
+    const val = V[k];
+    if (t === "s" || t === "r"){ run = val; return {k, t, val, a:0, b:val}; }
+    if (t === "g"){ const start = itemRuns.length >= n ? itemRuns[itemRuns.length - n] : 0; return {k, t, val, a:start, b:run}; }
+    const a = run; itemRuns.push(a); run += val; return {k, t, val, a, b:run};
+  });
+  const W = Math.max(box.clientWidth, 240), narrow = W < 520;
+  const labelW = narrow ? 0 : 236, valW = narrow ? 0 : 56, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
+  const H = top + rows.length * rowH + 8;
+  const vals = rows.flatMap(r => [r.a, r.b]); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const span = hi - lo || 1; lo -= span * .03; hi += span * .03;
+  const x0 = narrow ? pad : labelW + pad, x1 = W - valW - pad, X = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+  const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":rows.map(r => LB(r.k) + " " + fmtT(r.val) + "億円").join("、")}, box);
+  const step = niceStep((hi - lo) / (narrow ? 3 : 5));
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step){
+    el("line", {x1:X(t), x2:X(t), y1:top - 6, y2:H - 6, class: t === 0 ? "axis" : "grid"}, svg);
+    const tx = el("text", {x:X(t), y:top - 10, "text-anchor":"middle", class:"sub"}, svg); tx.textContent = fmtT(t);
+  }
+  const tip = getTip();
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, isT = r.t === "s" || r.t === "r", isG = r.t === "g";
+    const g = el("g", {class:"row", tabindex:0}, svg);
+    el("rect", {x:0, y, width:W, height:rowH, fill:"transparent", class:"hit"}, g);
+    if (isT && i > 0) el("line", {x1:0, x2:W, y1:y, y2:y, class:"sep"}, g);
+    const name = LB(r.k);
+    const lb = el("text", narrow ? {x:pad + (isG ? 10 : 0), y:y + 15, class: isG ? "glbl" : "lbl", "font-weight": isT ? 700 : 400}
+                                 : {x:labelW, y:y + rowH / 2 + 4, "text-anchor":"end", class: isG ? "glbl" : "lbl", "font-weight": isT ? 700 : 400}, g);
+    lb.textContent = name;
+    const a = Math.min(X(r.a), X(r.b)), b = Math.max(X(r.a), X(r.b));
+    if (isG) el("rect", {x:a, y:y + barY + 2, width:Math.max(2, b - a), height:bh - 4, rx:2, fill:"var(--grp)", stroke:"var(--total)", "stroke-dasharray":"3 2", "stroke-width":1}, g);
+    else el("rect", {x:a, y:y + barY, width:r.val === 0 ? 1.5 : Math.max(2, b - a), height:bh, rx:3, fill: isT ? "var(--total)" : r.val >= 0 ? "var(--plus)" : "var(--minus)", opacity: r.val === 0 ? .5 : 1}, g);
+    const next = rows[i + 1];
+    if (next && !isG && next.t !== "r" && !(r.t === "r" && next.t === "s")) el("line", {x1:X(r.b), x2:X(r.b), y1:y + barY + bh, y2:y + rowH + barY, class:"link"}, g);
+    const vt = el("text", {x:W - pad, y:narrow ? y + 15 : y + rowH / 2 + 4, "text-anchor":"end", class: isG ? "gval" : "val", "font-weight": isT ? 600 : 400}, g);
+    vt.textContent = isT || isG || /^(b|l|e|bi|li|ei)_/.test(r.k) ? fmtT(r.val) : fmt(r.val);
+    const show = ev => {
+      tip.replaceChildren(); const h = document.createElement("div"); const bb = document.createElement("b"); bb.textContent = fmtT(r.val) + "億円"; h.append(LB(r.k).replace(" ★", "") + "：", bb); tip.append(h);
+      if (NT(r.k)){ const p = document.createElement("div"); p.textContent = NT(r.k); tip.append(p); }
+      if (NONCASH.has(r.k)){ const q = document.createElement("div"); q.className = "w"; q.textContent = "★ お金が動いていない費用・利益の取り消し"; tip.append(q); }
+      if (r.val === 0){ const q = document.createElement("div"); q.className = "w"; q.textContent = "この会社のこの年は0。決算短信では、金額がない年は行ごと省かれることも多い"; tip.append(q); }
+      tip.hidden = false;
+      const rr = g.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+      const cx = ev && ev.clientX != null ? ev.clientX : rr.left + rr.width / 2;
+      const left = Math.min(Math.max(8, cx + 12), vw - tw - 8);
+      let tp = rr.bottom + 6; if (tp + th > vh - 8) tp = rr.top - th - 6;
+      tip.style.left = Math.max(8, left) + "px"; tip.style.top = Math.max(8, tp) + "px";
+    };
+    g.addEventListener("pointerenter", show); g.addEventListener("pointermove", show); g.addEventListener("focus", () => show(null));
+    g.addEventListener("pointerleave", () => tip.hidden = true); g.addEventListener("blur", () => tip.hidden = true);
+  });
+}
+
+function vrow(state, label, html){ const d = document.createElement("div"); d.className = "v " + state; d.innerHTML = `<span class="chip">${label}</span><span>${html}</span>`; return d; }
+function verdicts(V){
+  const p = P[cur], out = {v1:[], v2:[], v3:[], v4:[], v5:[], v6:[]};
+  const opm = V.op / V.sales;
+  out.v1.push(opm >= .10 ? ["ok","○",`営業利益率 <b>${pct(opm)}</b>。10%以上で、本業の稼ぐ力は強い`]
+    : opm >= .05 ? ["warn","△",`営業利益率 <b>${pct(opm)}</b>。業種によっては普通。同業と比べる`]
+    : opm >= 0 ? ["warn","△",`営業利益率 <b>${pct(opm)}</b>。低い。卸売・小売以外なら理由を確認`]
+    : ["bad","×",`営業利益率 <b>${pct(opm)}</b>。本業が赤字。一番重い状態`]);
+  out.v1.push(["na","—",`売上総利益率（粗利率） <b>${pct(V.gross / V.sales)}</b>、販管費率 <b>${pct(-V.sga / V.sales)}</b>。どちらも前年と比べて変化を見る`]);
+  if (cur === "core") out.v1.push(["warn","△","売上が1割減ったのに、原価や人件費はすぐには減らないので、利益が売上以上に落ちている"]);
+  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で現金の裏付けを確認する`]);
+  const gap = V.ord - V.op;
+  out.v2.push(Math.abs(gap) <= Math.max(5, Math.abs(V.op) * .1) ? ["ok","○",`経常利益 − 営業利益 = <b>${fmt(gap)}億円</b>。差が小さく、本業以外の影響は少ない`] : ["warn","△",`経常利益 − 営業利益 = <b>${fmt(gap)}億円</b>。支払利息 ${fmtT(-V.noe_int)}億円が重い`]);
+  if (V.ord > 0 && -V.spl >= V.ord * .2) out.v2.push(["warn","△",`特別損失合計 <b>${fmtT(-V.spl)}億円</b>は経常利益の${Math.round(-V.spl / V.ord * 100)}%。中身は減損損失${fmtT(-V.spl_imp)}億円。1回きりかを確認し、③で現金への影響を見る`]);
+  else out.v2.push(["ok","○",`特別損失合計 <b>${fmtT(-V.spl)}億円</b>は小さい`]);
+  if (V.pre > 0){ const tr = -V.tax / V.pre; out.v2.push(tr >= .25 && tr <= .35 ? ["ok","○",`税率 <b>${pct(tr)}</b>。普通の水準`] : ["warn","△",`税率 <b>${pct(tr)}</b>。普通（25〜35%）から外れている`]); }
+  else out.v2.push(["na","—","税金等調整前当期純利益が赤字でも税金は引かれる（利益の出ている子会社ごとに課税されるため）"]);
+  if (V.ni < 0) out.v2.push(V.op > 0 ? ["warn","△",`最終赤字（<b>${fmtT(V.ni)}億円</b>）だが、営業利益・経常利益はプラス。原因は本業ではなく特別損失`] : ["bad","×",`最終赤字（<b>${fmtT(V.ni)}億円</b>）で、営業利益から赤字。本業の問題`]);
+  else out.v2.push(["ok","○",`配当性向 = 配当金の支払額 ${-V.f_div} ÷ 親会社株主に帰属する当期純利益 ${V.ni} = <b>${Math.round(-V.f_div / V.ni * 100)}%</b>（実際は1株配当 ÷ EPSで計算。ほぼ同じ値になる）`]);
+  out.v3.push(V.ocf > 0 && V.ni > 0 && V.ocf < V.ni * .3 ? ["warn","△",`営業CF <b>${fmtT(V.ocf)}億円</b>。プラスではあるが、利益に比べてごくわずか`] : V.ocf > 0 ? ["ok","○",`営業CF <b>${fmtT(V.ocf)}億円</b>。本業でお金が入っている`] : ["bad","×",`営業CF <b>${fmtT(V.ocf)}億円</b>。本業でお金が出ていっている`]);
+  if (V.ni > 0){ const r = V.ocf / V.ni; out.v3.push(r >= 1 ? ["ok","○",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。利益どおりにお金が入っている`] : r >= .7 ? ["warn","△",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。やや少ない`] : ["bad","×",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。0.7倍を大きく下回る。見せかけの増益の疑い`]); }
+  else if (V.ocf > 0) out.v3.push(["ok","○","最終赤字なのに営業CFはプラス。赤字の原因がお金の動かない費用（減損損失）だったと分かる"]);
+  if (p.impair) out.v3.push(["na","—",`②で引いた減損損失 ${fmtT(-V.spl_imp)}億円が、③の「減損損失 ★」でそのまま足し戻されている。帳簿上の損で、この年にお金は出ていない`]);
+  if (p.salesUp) out.v3.push(["bad","×",`売上債権の増減額 <b>${fmt(V.c_recv)}億円</b>（売掛金が${-V.c_recv}億円増えた）が、売上の増加分（${Math.round(V.sales / (1 + p.salesUp) * p.salesUp)}億円）に近い。売ったことにして代金を回収できていない。翌年に回収されたかを必ず確認`]);
+  if (-V.c_inv >= 20) out.v3.push(["warn","△",`棚卸資産の増減額 <b>${fmt(V.c_inv)}億円</b>（在庫が${-V.c_inv}億円増えた）。売れ残りか増産の準備か、会社の説明を確認`]);
+  out.v4.push(V.fcf > 0 ? ["ok","○",`FCF = 営業CF ${fmtT(V.ocf)} ＋ 投資CF ${fmtT(V.icf)} = <b>${fmtT(V.fcf)}億円</b>。稼いだお金で投資もまかなえている`] : ["bad","×",`FCF = 営業CF ${fmtT(V.ocf)} ＋ 投資CF ${fmtT(V.icf)} = <b>${fmtT(V.fcf)}億円</b>。投資をまかなえていない`]);
+  const div = -V.f_div, ret = div - V.f_tsy;
+  out.v4.push(V.fcf > 0 && div / V.fcf < 1 ? ["ok","○",`現金での配当性向 = 配当金の支払額 ${div} ÷ FCF ${V.fcf} = <b>${Math.round(div / V.fcf * 100)}%</b>。配当を稼いだお金から払えている`] : ["bad","×",`配当金の支払額 <b>${div}億円</b>をFCFで払えていない`]);
+  if (V.f_tsy) out.v4.push(V.fcf >= ret ? ["ok","○",`配当＋自社株買い = <b>${ret}億円</b>。FCFの範囲内の還元`] : ["warn","△",`配当＋自社株買い = <b>${ret}億円</b>。FCFを超えている`]);
+  const borrow = V.f_st + V.f_lt + V.f_ltr + V.f_bond + V.f_bondr;
+  if (borrow > 20) out.v4.push(["bad","×",`借入金が差し引き <b>${fmt(borrow)}億円</b>増えた。FCFの不足と配当を借金で埋めている`]);
+  out.v4.push(V.chg >= 0 ? ["ok","○",`現金は1年で <b>${fmt(V.chg)}億円</b>（${V.cash0}→${V.cash1}億円）`] : ["warn","△",`現金は1年で <b>${fmt(V.chg)}億円</b>（${V.cash0}→${V.cash1}億円）。減り続けるなら要注意`]);
+  const netc = V.b_cash - V.debt;
+  out.v5.push(netc >= 0 ? ["ok","○",`現金及び預金 ${V.b_cash} − 有利子負債 ${V.debt} = <b>${fmt(netc)}億円</b>。実質無借金`] : ["warn","△",`現金及び預金 ${V.b_cash} − 有利子負債 ${V.debt} = <b>${fmt(netc)}億円</b>。借金の方が多い`]);
+  const rd = V.b_recv / V.sales * 365, id = V.b_inv / -V.cogs * 365;
+  out.v5.push(rd > 90 ? ["warn","△",`売掛金の回収日数 <b>${Math.round(rd)}日</b>。90日を超えている。前年より長くなっていたら回収が遅れている`] : ["ok","○",`売掛金の回収日数 <b>${Math.round(rd)}日</b>`]);
+  out.v5.push(id > 100 ? ["warn","△",`在庫の日数 <b>${Math.round(id)}日</b>。健全な会社（${Math.round(BASE.b_inv / -BASE.cogs * 365)}日）より長い。在庫がたまっている`] : ["ok","○",`在庫の日数 <b>${Math.round(id)}日</b>`]);
+  const gw = V.b_gw / V.e_own;
+  out.v5.push(gw > .2 ? ["warn","△",`のれん ÷ 自己資本 = <b>${pct(gw)}</b>。減損が出ると影響が大きい`] : ["ok","○",`のれん ÷ 自己資本 = <b>${pct(gw)}</b>。小さい`]);
+  if (p.impair) out.v5.push(["na","—",`このパターンでは、減損で前年より、のれんが${-V.spl_imp}億円減っている（前年の貸借対照表と比べると分かる）`]);
+  const er = V.e_own / V.b_ta;
+  out.v6.push(er >= .4 ? ["ok","○",`自己資本比率 = ${V.e_own} ÷ ${V.b_ta} = <b>${pct(er)}</b>。40%以上`] : er >= .3 ? ["warn","△",`自己資本比率 <b>${pct(er)}</b>。30〜40%`] : ["bad","×",`自己資本比率 <b>${pct(er)}</b>。30%未満`]);
+  const cr = V.b_ca / V.l_cl;
+  out.v6.push(cr >= 1.5 ? ["ok","○",`流動比率 = ${V.b_ca} ÷ ${V.l_cl} = <b>${Math.round(cr * 100)}%</b>。1年以内に払うお金に余裕がある`] : cr >= 1 ? ["warn","△",`流動比率 <b>${Math.round(cr * 100)}%</b>`] : ["bad","×",`流動比率 <b>${Math.round(cr * 100)}%</b>。1年以内に払うお金が足りなくなるおそれ`]);
+  const roe = V.ni / V.e_own;
+  out.v6.push(roe >= .08 ? ["ok","○",`ROE = ${V.ni} ÷ ${V.e_own} = <b>${pct(roe)}</b>。8%以上`] : roe >= 0 ? ["warn","△",`ROE <b>${pct(roe)}</b>。8%未満`] : ["bad","×",`ROE <b>${pct(roe)}</b>。赤字なのでマイナス`]);
+  out.v6.push(["na","—",`有利子負債 = 短期借入金 ${V.l_st} ＋ 1年内返済予定の長期借入金 ${V.l_cltd} ＋ 社債 ${V.l_bond} ＋ 長期借入金 ${V.l_lt} = <b>${V.debt}億円</b>`]);
+  for (const k in out) document.getElementById(k).replaceChildren(...out[k].map(([s, l, h]) => vrow(s, l, h)));
+}
+
+
+function verdictsI(V){
+  const p = P[cur], out = {v1:[], v2:[], v3:[], v4:[], v5:[], v6:[]};
+  const opm = V.opi / V.sales, cm = V.core / V.sales;
+  out.v1.push(cm >= .10 ? ["ok","○",`コア営業利益率（一時的な損益を除く） <b>${pct(cm)}</b>。10%以上で、本業の稼ぐ力は強い`] : cm >= .05 ? ["warn","△",`コア営業利益率 <b>${pct(cm)}</b>。業種によっては普通`] : cm >= 0 ? ["warn","△",`コア営業利益率 <b>${pct(cm)}</b>。低い`] : ["bad","×",`コア営業利益率 <b>${pct(cm)}</b>。本業が赤字`]);
+  out.v1.push(Math.abs(V.opi - V.core) >= Math.max(5, Math.abs(V.core) * .2) ? ["warn","△",`営業利益 ${fmtT(V.opi)}億円とコア営業利益 ${fmtT(V.core)}億円の差が大きい（<b>${fmt(V.opi - V.core)}億円</b>）。その他の費用（減損 ${fmtT(-V.spl_imp)}億円など）の中身を決算説明資料で確認`] : ["ok","○",`営業利益率 <b>${pct(opm)}</b>。コア営業利益との差は小さく、一時的な損益の影響は少ない`]);
+  if (cur === "core") out.v1.push(["warn","△","売上が1割減ったのに、原価や人件費はすぐには減らないので、利益が売上以上に落ちている"]);
+  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で現金の裏付けを確認する`]);
+  const fn = V.finc + V.fcost;
+  out.v2.push(Math.abs(fn) <= Math.max(5, Math.abs(V.opi) * .1) ? ["ok","○",`金融収益 ＋ 金融費用 = <b>${fmt(fn)}億円</b>。差が小さく、利息や為替の影響は少ない`] : ["warn","△",`金融収益 ＋ 金融費用 = <b>${fmt(fn)}億円</b>。支払利息 ${fmtT(-V.noe_int)}億円が重い`]);
+  if (V.prei > 0){ const tr = -V.taxi / V.prei; out.v2.push(tr >= .25 && tr <= .35 ? ["ok","○",`税率 <b>${pct(tr)}</b>。普通の水準`] : ["warn","△",`税率 <b>${pct(tr)}</b>。普通（25〜35%）から外れている`]); }
+  else out.v2.push(["na","—","税引前利益が赤字でも税金はかかる（利益の出ている子会社ごとに課税されるため）"]);
+  if (V.nii < 0) out.v2.push(V.core > 0 ? ["warn","△",`最終赤字（<b>${fmtT(V.nii)}億円</b>）だが、コア営業利益はプラス。原因は本業ではなく、その他の費用（減損など）`] : ["bad","×",`最終赤字（<b>${fmtT(V.nii)}億円</b>）で、コア営業利益から赤字。本業の問題`]);
+  else out.v2.push(["ok","○",`配当性向 = 配当金の支払額 ${-V.f_div} ÷ 親会社の所有者に帰属する当期利益 ${V.nii} = <b>${Math.round(-V.f_div / V.nii * 100)}%</b>`]);
+  out.v2.push(["na","—",`同じ会社を日本基準で書くと、最終利益は ${fmtT(V.ni)}億円。のれんを償却しない分（+${V.c_gw}億円）と、持ち合い株の売却益を損益に入れない分（${fmt(-(V.spi_sec + V.spl_sec))}億円）だけ違う`]);
+  out.v3.push(V.ocfi > 0 && V.nii > 0 && V.ocfi < V.nii * .3 ? ["warn","△",`営業CF <b>${fmtT(V.ocfi)}億円</b>。プラスではあるが、利益に比べてごくわずか`] : V.ocfi > 0 ? ["ok","○",`営業CF <b>${fmtT(V.ocfi)}億円</b>。本業でお金が入っている`] : ["bad","×",`営業CF <b>${fmtT(V.ocfi)}億円</b>。本業でお金が出ていっている`]);
+  if (V.nii > 0){ const r = V.ocfi / V.nii; out.v3.push(r >= 1 ? ["ok","○",`営業CF ÷ 当期利益 = <b>${r.toFixed(2)}倍</b>`] : r >= .7 ? ["warn","△",`営業CF ÷ 当期利益 = <b>${r.toFixed(2)}倍</b>。やや少ない`] : ["bad","×",`営業CF ÷ 当期利益 = <b>${r.toFixed(2)}倍</b>。見せかけの増益の疑い`]); }
+  else if (V.ocfi > 0) out.v3.push(["ok","○","最終赤字なのに営業CFはプラス。赤字の原因がお金の動かない費用（減損損失）だったと分かる"]);
+  out.v3.push(["na","—",`減価償却費及び償却費の中に、リースで借りている物の分 3億円が入っている。そのぶん日本基準より営業CFが大きく見える（日本基準なら ${fmtT(V.ocf)}億円）`]);
+  if (p.salesUp) out.v3.push(["bad","×",`営業債権の増減額 <b>${fmt(V.c_recv)}億円</b>が、売上の増加分（${Math.round(V.sales / (1 + p.salesUp) * p.salesUp)}億円）に近い。代金を回収できていない`]);
+  if (-V.c_inv >= 20) out.v3.push(["warn","△",`棚卸資産の増減額 <b>${fmt(V.c_inv)}億円</b>（在庫が${-V.c_inv}億円増えた）`]);
+  const lf = V.fcfi + V.f_leasei, div = -V.f_div;
+  out.v4.push(V.fcfi > 0 ? ["ok","○",`FCF = 営業CF ${fmtT(V.ocfi)} ＋ 投資CF ${fmtT(V.icf)} = <b>${fmtT(V.fcfi)}億円</b>`] : ["bad","×",`FCF <b>${fmtT(V.fcfi)}億円</b>。投資をまかなえていない`]);
+  out.v4.push(["na","—",`リース負債の返済 ${fmtT(-V.f_leasei)}億円も引くと <b>${fmtT(lf)}億円</b>。配当を払えるかはこちらで見る`]);
+  out.v4.push(lf > 0 && div / lf < 1 ? ["ok","○",`配当金の支払額 ${div} ÷ リース返済後のFCF ${lf} = <b>${Math.round(div / lf * 100)}%</b>。稼いだお金から払えている`] : ["bad","×",`配当金の支払額 <b>${div}億円</b>を、リース返済後のFCFで払えていない`]);
+  const borrow = V.f_st + V.f_lt + V.f_ltr + V.f_bond + V.f_bondr;
+  if (borrow > 20) out.v4.push(["bad","×",`借入金が差し引き <b>${fmt(borrow)}億円</b>増えた。不足と配当を借金で埋めている`]);
+  out.v4.push(V.chg >= 0 ? ["ok","○",`現金は1年で <b>${fmt(V.chg)}億円</b>（${V.cash0}→${V.cash1}億円）`] : ["warn","△",`現金は1年で <b>${fmt(V.chg)}億円</b>（${V.cash0}→${V.cash1}億円）`]);
+  const netc = V.bi_cash - V.debti;
+  out.v5.push(netc >= 0 ? ["ok","○",`現金及び現金同等物 ${V.bi_cash} − 社債及び借入金 ${V.debti} = <b>${fmt(netc)}億円</b>。実質無借金（リース負債は含めない）`] : ["warn","△",`現金及び現金同等物 ${V.bi_cash} − 社債及び借入金 ${V.debti} = <b>${fmt(netc)}億円</b>。借金の方が多い`]);
+  const rd = V.bi_recv / V.sales * 365; out.v5.push(rd > 90 ? ["warn","△",`売掛金の回収日数 <b>${Math.round(rd)}日</b>。90日を超えている`] : ["ok","○",`売掛金の回収日数 <b>${Math.round(rd)}日</b>`]);
+  const gw = V.bi_gw / V.ei_own; out.v5.push(gw > .2 ? ["warn","△",`のれん ÷ 親会社の所有者に帰属する持分 = <b>${pct(gw)}</b>`] : ["ok","○",`のれん ÷ 親会社の所有者に帰属する持分 = <b>${pct(gw)}</b>。小さい。国際会計基準ではのれんを償却しないので、日本基準より残りやすい`]);
+  out.v5.push(["na","—",`使用権資産 ${V.bi_rou}億円のぶん、日本基準より資産合計が大きい（日本基準なら ${V.b_ta}億円）`]);
+  const er = V.ei_own / V.bi_ta;
+  out.v6.push(er >= .4 ? ["ok","○",`親会社所有者帰属持分比率 = ${V.ei_own} ÷ ${V.bi_ta} = <b>${pct(er)}</b>。40%以上（日本基準の自己資本比率なら ${pct(V.e_own / V.b_ta)}）`] : er >= .3 ? ["warn","△",`親会社所有者帰属持分比率 <b>${pct(er)}</b>`] : ["bad","×",`親会社所有者帰属持分比率 <b>${pct(er)}</b>。30%未満`]);
+  const cr = V.bi_ca / V.li_cl; out.v6.push(cr >= 1.5 ? ["ok","○",`流動比率 <b>${Math.round(cr * 100)}%</b>`] : cr >= 1 ? ["warn","△",`流動比率 <b>${Math.round(cr * 100)}%</b>`] : ["bad","×",`流動比率 <b>${Math.round(cr * 100)}%</b>`]);
+  const roe = V.nii / V.ei_own; out.v6.push(roe >= .08 ? ["ok","○",`ROE <b>${pct(roe)}</b>。8%以上`] : roe >= 0 ? ["warn","△",`ROE <b>${pct(roe)}</b>。8%未満`] : ["bad","×",`ROE <b>${pct(roe)}</b>。赤字なのでマイナス`]);
+  out.v6.push(["na","—",`有利子負債 = 社債及び借入金 ${V.li_debtc} ＋ ${V.li_debtn} = <b>${V.debti}億円</b>（リース負債 ${V.li_leasec + V.li_leasen}億円を含めるかは人による）`]);
+  for (const k in out) document.getElementById(k).replaceChildren(...out[k].map(([s, l, h]) => vrow(s, l, h)));
+}
+
+// 国際会計基準のときに、共通の説明文の用語を国際会計基準の呼び方に置き換える（見分け方・対応表・違いの表は対象外）
+const TERM_I = [["親会社株主に帰属する当期純利益","親会社の所有者に帰属する当期利益"],["非支配株主に帰属する当期純利益","非支配持分に帰属する当期利益"],["税金等調整前当期純利益","税引前利益"],["当期純利益","当期利益"],
+  ["法人税等の支払額","法人所得税の支払額"],["法人税等合計","法人所得税費用"],["法人税等","法人所得税費用"],["売上債権の増減額","営業債権及びその他の債権の増減額"],["仕入債務の増減額","営業債務及びその他の債務の増減額"],["売上債権","営業債権"],["仕入債務","営業債務"],
+  ["売上高","売上収益"],["連結貸借対照表","連結財政状態計算書"],["貸借対照表","財政状態計算書"],["固定資産合計","非流動資産合計"],["固定負債","非流動負債"],["（固定資産）","（非流動資産）"],
+  ["減価償却費及び償却費","減価償却費及び償却費"],["減価償却費","減価償却費及び償却費"],["営業外収益","金融収益"],["営業外費用","金融費用"],["特別損失","その他の費用"],["特別利益","その他の収益"],
+  ["受取手形、売掛金及び契約資産","営業債権及びその他の債権"],["現金及び預金","現金及び現金同等物"]];
+const TERM_RE = new RegExp(TERM_I.map(([a]) => a.replace(/[()（）]/g, "\\$&")).join("|"), "g"), TERM_MAP = Object.fromEntries(TERM_I);
+const termOrig = new WeakMap();
+function swapTerms(){
+  const skip = el => el.closest("#s0, #s7, #s9, .jonly, .ionly, script, style, svg, .seg, #pdesc");
+  const walker = document.createTreeWalker(document.querySelector(".wrap"), NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode());){
+    if (!n.parentElement || skip(n.parentElement)) continue;
+    if (!termOrig.has(n)) termOrig.set(n, n.nodeValue);
+    const o = termOrig.get(n); n.nodeValue = STD === "i" ? o.replace(TERM_RE, m => TERM_MAP[m]) : o;
+  }
+}
+function render(){
+  document.getElementById("seg").replaceChildren(...ORDER.map(id => { const b = document.createElement("button"); b.type = "button"; b.textContent = (STD === "i" && P[id].nameI) || P[id].name; b.setAttribute("aria-pressed", id === cur); b.addEventListener("click", () => { cur = id; try { localStorage.setItem("kf_pat", id); } catch(e) {} render(); }); return b; }));
+  document.getElementById("stdseg").replaceChildren(...[["j","日本基準"],["i","国際会計基準（IFRS）"]].map(([k, l]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = l; b.setAttribute("aria-pressed", STD === k); b.addEventListener("click", () => { STD = k; try { localStorage.setItem("kf_std", k); } catch(e) {} render(); renderSum(); }); return b; }));
+  document.documentElement.dataset.std = STD; swapTerms();
+  document.getElementById("pdesc").textContent = P[cur].desc;
+  const V = compute(cur);
+  Object.keys(CHS()).forEach(c => draw(c, V)); (STD === "i" ? verdictsI : verdicts)(V);
+}
+const SUM = [
+  ["健全な会社","営業利益率が高く、営業CF ÷ 純利益が1倍以上、配当がFCFの範囲内。現金が借金より多い。"],
+  ["特別損失で赤字","経常利益まではプラスで、特別損失でマイナス。営業CFはプラスで、減損損失が③で足し戻されている。1回きりなら配当を払う力は残っている。ただし減損は過去の投資判断の失敗の記録。"],
+  ["本業が赤字","営業利益からマイナス。営業CFもマイナスで、FCFで配当を払えず、④で借入金が増えている。⑥の有利子負債も増える。高配当株としては一番避けたい形。"],
+  ["見せかけの増益","①②だけ見ると好調。③で営業CF ÷ 純利益が極端に低く、売上債権・棚卸資産が大きく増えている。⑤で売掛金の回収日数・在庫の日数が長い。損益計算書だけでは見抜けない。"]
+];
+const SUM_I = [
+  ["健全な会社","コア営業利益率が高く、営業CF ÷ 当期利益が1倍以上、配当がリース返済後のFCFの範囲内。現金が社債及び借入金より多い。"],
+  ["一時的な損失で赤字","コア営業利益はプラスで、その他の費用（減損損失）で営業利益から下がる。営業CFはプラスで、減損損失が③で足し戻されている。1回きりなら配当を払う力は残っている。"],
+  ["本業が赤字","コア営業利益からマイナス。営業CFもマイナスで、FCFで配当を払えず、④で借入金が増えている。高配当株としては一番避けたい形。"],
+  ["見せかけの増益","①②だけ見ると好調。③で営業CF ÷ 当期利益が極端に低く、営業債権・棚卸資産が大きく増えている。損益計算書だけでは見抜けない。"]
+];
+function renderSum(){ document.getElementById("sumgrid").replaceChildren(...(STD === "i" ? SUM_I : SUM).map(([t, d]) => { const x = document.createElement("div"); x.className = "pat"; const b = document.createElement("b"); b.textContent = t; const s = document.createElement("span"); s.textContent = d; x.append(b, s); return x; })); }
+renderSum();
+render();
+(() => { const q = document.getElementById("mapq"), rows = [...document.querySelectorAll("#maptbl tbody tr")], none = document.getElementById("mapnone");
+  q.addEventListener("input", () => { const s = q.value.trim(); let n = 0; rows.forEach(r => { const hit = !s || r.textContent.includes(s); r.hidden = !hit; if (hit) n++; }); none.hidden = n > 0; }); })();
+addEventListener("scroll", () => { const t = document.getElementById("tip"); if (t) t.hidden = true; }, {passive:true});
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { const V = compute(cur); Object.keys(CHS()).forEach(c => draw(c, V)); }, 120); });
+</script>
+
+<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+</body></html>
