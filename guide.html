@@ -27,7 +27,7 @@ h2{font-size:1.1rem;margin:0;text-wrap:balance;line-height:1.5}
 p{margin:0}
 .lead{color:var(--muted)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.sticky{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;margin-block:-8px}
+.sticky{position:sticky;top:var(--tabsH, 0px);z-index:5;background:var(--bg);padding-block:8px;margin-block:-8px}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{font:inherit;font-size:.88rem;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:6px 14px;cursor:pointer}
@@ -169,7 +169,7 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
       <tr><td>減損損失</td><td>特別損失、キャッシュ・フロー計算書</td><td>特別損失の行。キャッシュ・フロー計算書で同じ額が足し戻されているか</td></tr>
       <tr><td>政策保有株式（持ち合い株）の売却</td><td>特別利益、投資CF</td><td>特別利益の「投資有価証券売却益」と、投資CFの「投資有価証券の売却による収入」</td></tr>
       <tr><td>一過性の収益・費用（国際会計基準の会社）</td><td>その他の収益・その他の費用（営業利益の中）</td><td>会社が出している「コア営業利益」と営業利益の差が一過性の分。決算説明資料に内訳（株式の譲渡益、損失の補償など）が載っている</td></tr>
-      <tr><td>子会社・事業の売却益（譲渡益）</td><td>日本基準：特別利益／国際会計基準：その他の収益</td><td>売ったお金は投資CFの「子会社株式の売却による収入」に入る。営業CFでは利益を取り消している。来年はないので、翌年はその分の反動で減益に見える</td></tr>
+      <tr><td>子会社・事業の売却益（譲渡益）</td><td>日本基準：特別利益<br>国際会計基準：その他の収益</td><td>売ったお金は投資CFの「子会社株式の売却による収入」に入る。営業CFでは利益を取り消している。来年はないので、翌年はその分の反動で減益に見える</td></tr>
       <tr><td>耐用年数の変更</td><td>減価償却費</td><td>「会計上の見積りの変更」の注記に利益への影響額が書いてある。その分は本業の実力が伸びたわけではない</td></tr>
     </tbody></table>
     <p class="note ionly">国際会計基準の会社では、行の名前を読み替えてください：特別利益 → その他の収益、特別損失 → その他の費用（どちらも営業利益の中）、営業外収益・費用 → 金融収益・金融費用、売上高 → 売上収益、売上債権 → 営業債権及びその他の債権。</p>
@@ -201,7 +201,7 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <div class="verdicts" id="v1"></div>
     <details open><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
-        <tr><td>営業利益率</td><td>営業利益 ÷ 売上高</td><td><span class="g-ok">10%以上</span>：稼ぐ力が強い（レビュー帳の標準の基準）／<span class="g-warn">5〜10%</span>：業種しだい。卸売・小売は低いのが普通／<span class="g-bad">マイナス</span>：本業が赤字。一番警戒すべき状態</td></tr>
+        <tr><td>営業利益率</td><td>営業利益 ÷ 売上高</td><td><span class="g-ok">10%以上</span>：稼ぐ力が強い（レビュー帳の標準の基準）<br><span class="g-warn">5〜10%</span>：業種しだい。卸売・小売は低いのが普通<br><span class="g-bad">マイナス</span>：本業が赤字。一番警戒すべき状態</td></tr>
         <tr class="ionly"><td>コア営業利益</td><td>営業利益 − その他の収益 − その他の費用（会社が決算説明資料で公表していることが多い）</td><td>一時的な損益を除いた本業のもうけ。毎年の比較や営業利益率は、コア営業利益で見ると実力が分かる。営業利益とコア営業利益の差が大きい年は、決算説明資料で一時的な項目の中身を確認</td></tr>
         <tr><td>売上総利益率（粗利率）</td><td>売上総利益 ÷ 売上高 を前年と比べる</td><td>下がった：原材料高や値下げで、作る段階のもうけが減った。価格に転嫁できているかを決算短信の文章で確認</td></tr>
         <tr><td>販管費率</td><td>販売費及び一般管理費 ÷ 売上高 を前年と比べる</td><td>上がった：人件費・広告費・研究開発費が増えた。将来のための投資なら許容、売上が伸びないのに増えているなら要注意</td></tr>
@@ -218,20 +218,20 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <div class="verdicts" id="v2"></div>
     <details open class="jonly"><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
-        <tr><td>営業利益と経常利益の差</td><td>経常利益 − 営業利益</td><td><span class="g-ok">差が小さい</span>：普通／<span class="g-warn">経常が大きく下</span>：借金の利息が重い、または為替の損。⑥で有利子負債を確認／<span class="g-warn">経常が大きく上</span>：本業以外（受取配当金・持分法・為替の得）で稼いでいる。来年も続くとは限らない</td></tr>
-        <tr><td>特別損失</td><td>特別損失合計 ÷ 経常利益</td><td><span class="g-ok">小さい</span>：普通／<span class="g-warn">2割以上</span>：中身を確認（減損・リストラ・災害・訴訟など）。1回きりなら配当を払う力への影響は小さい／<span class="g-bad">毎年のように出る</span>：「特別」ではなく実質的な経費。経営の判断ミスが続いている</td></tr>
+        <tr><td>営業利益と経常利益の差</td><td>経常利益 − 営業利益</td><td><span class="g-ok">差が小さい</span>：普通<br><span class="g-warn">経常が大きく下</span>：借金の利息が重い、または為替の損。⑥で有利子負債を確認<br><span class="g-warn">経常が大きく上</span>：本業以外（受取配当金・持分法・為替の得）で稼いでいる。来年も続くとは限らない</td></tr>
+        <tr><td>特別損失</td><td>特別損失合計 ÷ 経常利益</td><td><span class="g-ok">小さい</span>：普通<br><span class="g-warn">2割以上</span>：中身を確認（減損・リストラ・災害・訴訟など）。1回きりなら配当を払う力への影響は小さい<br><span class="g-bad">毎年のように出る</span>：「特別」ではなく実質的な経費。経営の判断ミスが続いている</td></tr>
         <tr><td>特別利益</td><td>特別利益合計 ÷ 経常利益</td><td>大きい：土地・株の売却益など。来年はないので、この年の最終利益は実力より良く見えている。配当の原資として当てにしない</td></tr>
-        <tr><td>税率</td><td>法人税等合計 ÷ 税金等調整前当期純利益</td><td><span class="g-ok">25〜35%</span>：普通／大きく外れる：法人税等調整額（税金の前払い・後払いの調整）など一時的な要因が多い</td></tr>
-        <tr><td>最終赤字の原因</td><td>どの段階でマイナスになったか</td><td>営業利益から赤字＝本業の問題（重い）／特別損失で赤字＝一時的な可能性（③で現金を確認）</td></tr>
+        <tr><td>税率</td><td>法人税等合計 ÷ 税金等調整前当期純利益</td><td><span class="g-ok">25〜35%</span>：普通<br>大きく外れる：法人税等調整額（税金の前払い・後払いの調整）など一時的な要因が多い</td></tr>
+        <tr><td>最終赤字の原因</td><td>どの段階でマイナスになったか</td><td>営業利益から赤字＝本業の問題（重い）<br>特別損失で赤字＝一時的な可能性（③で現金を確認）</td></tr>
         <tr><td>非支配株主の取り分</td><td>非支配株主に帰属する当期純利益 ÷ 当期純利益</td><td>大きい：子会社の一部しか持っていない。その子会社がもうけても、自分たち（親会社の株主）の取り分は一部だけ</td></tr>
       </tbody></table>
     </details>
     <details open class="ionly"><summary>この段階で見ること・判断の目安（国際会計基準）</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
         <tr><td>その他の費用</td><td>その他の費用 ÷ 営業利益（①で確認）</td><td>大きい：減損・リストラなど一時的な損失。日本基準の特別損失にあたる。1回きりなら配当を払う力への影響は小さい。毎年のように出るなら実質的な経費</td></tr>
-        <tr><td>金融収益と金融費用の差</td><td>金融収益 ＋ 金融費用</td><td><span class="g-ok">差が小さい</span>：普通／<span class="g-warn">金融費用が大きい</span>：借金の利息が重いか、為替の損。⑥で社債及び借入金を確認</td></tr>
+        <tr><td>金融収益と金融費用の差</td><td>金融収益 ＋ 金融費用</td><td><span class="g-ok">差が小さい</span>：普通<br><span class="g-warn">金融費用が大きい</span>：借金の利息が重いか、為替の損。⑥で社債及び借入金を確認</td></tr>
         <tr><td>持分法による投資損益</td><td>大きさ</td><td>20〜50%持っている関連会社の利益の持ち分。お金はまだ入っていない。会社によって営業利益の上に置くか下に置くかが違う</td></tr>
-        <tr><td>税率</td><td>法人所得税費用 ÷ 税引前利益</td><td><span class="g-ok">25〜35%</span>：普通／大きく外れる：一時的な要因が多い</td></tr>
+        <tr><td>税率</td><td>法人所得税費用 ÷ 税引前利益</td><td><span class="g-ok">25〜35%</span>：普通<br>大きく外れる：一時的な要因が多い</td></tr>
         <tr><td>株を売ったもうけ</td><td>損益計算書に出てこないことがある</td><td>国際会計基準では、持ち合い株などの売却益を損益に入れず「その他の包括利益」に入れる会社が多い。そのため最終利益は、日本基準の会社より持ち合い株の売却益でかさ上げされにくい</td></tr>
         <tr><td>非支配持分の取り分</td><td>非支配持分に帰属する当期利益 ÷ 当期利益</td><td>大きい：子会社の一部しか持っていない。自分たち（親会社の株主）の取り分は一部だけ</td></tr>
       </tbody></table>
@@ -246,9 +246,9 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <div class="verdicts" id="v3"></div>
     <details open><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
-        <tr><td>営業CFの符号</td><td>プラスかマイナスか</td><td><span class="g-ok">プラス</span>：本業でお金が入っている／<span class="g-bad">マイナス</span>：本業でお金が出ていっている。理由が売掛金・在庫の一時的な増加か、本業の赤字かを分けて見る</td></tr>
-        <tr><td>利益の現金の裏付け</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益どおりお金が入っている（減価償却費があるので普通は1倍を超える）／<span class="g-warn">0.7〜1倍</span>：やや少ない／<span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
-        <tr class="jonly"><td>★の項目</td><td>減価償却費・減損損失・のれん償却額など</td><td>減価償却費が大きい：設備をたくさん持つ業種。毎年の設備投資が必要なので④の投資CFとセットで見る／減損損失の取り消し：その年にお金は出ていない</td></tr>
+        <tr><td>営業CFの符号</td><td>プラスかマイナスか</td><td><span class="g-ok">プラス</span>：本業でお金が入っている<br><span class="g-bad">マイナス</span>：本業でお金が出ていっている。理由が売掛金・在庫の一時的な増加か、本業の赤字かを分けて見る</td></tr>
+        <tr><td>利益の現金の裏付け</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益どおりお金が入っている（減価償却費があるので普通は1倍を超える）<br><span class="g-warn">0.7〜1倍</span>：やや少ない<br><span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
+        <tr class="jonly"><td>★の項目</td><td>減価償却費・減損損失・のれん償却額など</td><td>減価償却費が大きい：設備をたくさん持つ業種。毎年の設備投資が必要なので④の投資CFとセットで見る<br>減損損失の取り消し：その年にお金は出ていない</td></tr>
         <tr class="ionly"><td>★の項目</td><td>減価償却費及び償却費・減損損失など</td><td>国際会計基準の減価償却費には、リースで借りている物（使用権資産）の分も入る。のれんは償却しないので、のれん償却額の行はない</td></tr>
         <tr><td>売上債権の増減額</td><td>売上の伸びと比べる</td><td>売上の伸び以上にマイナス（＝売掛金が増加）：代金の回収が遅れている。押し込み販売や粉飾でよく出る形。翌年に回収されたかを確認</td></tr>
         <tr><td>棚卸資産の増減額</td><td>売上の伸びと比べる</td><td>売上の伸び以上にマイナス（＝在庫が増加）：売れ残り、または増産の準備。売れ残りなら将来の値引き・評価損の種</td></tr>
@@ -265,9 +265,9 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <div class="verdicts" id="v4"></div>
     <details open><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
-        <tr><td>フリーキャッシュフロー（FCF）</td><td>営業CF ＋ 投資CF（決算短信には載っていないので自分で計算）</td><td><span class="g-ok">プラス</span>：本業で稼いだお金で投資もまかなえている／<span class="g-warn">1年だけマイナス</span>：大きな工場・買収の年。何に使ったかを確認／<span class="g-bad">何年も続けてマイナス</span>：お金が足りない状態が続いている</td></tr>
+        <tr><td>フリーキャッシュフロー（FCF）</td><td>営業CF ＋ 投資CF（決算短信には載っていないので自分で計算）</td><td><span class="g-ok">プラス</span>：本業で稼いだお金で投資もまかなえている<br><span class="g-warn">1年だけマイナス</span>：大きな工場・買収の年。何に使ったかを確認<br><span class="g-bad">何年も続けてマイナス</span>：お金が足りない状態が続いている</td></tr>
         <tr class="ionly"><td>リース返済後のFCF</td><td>営業CF ＋ 投資CF ＋ リース負債の返済による支出</td><td>国際会計基準では家賃の支払いが財務CFに移るので、普通のFCFは日本基準より大きく見える。配当を払えるかは、リースの返済も引いたこちらで見る</td></tr>
-        <tr><td>現金での配当性向</td><td>配当金の支払額 ÷ FCF</td><td><span class="g-ok">100%未満</span>：配当を稼いだお金から払えている／<span class="g-bad">100%超え、またはFCFがマイナス</span>：借金か貯金を取り崩して配当している。続くなら減配の予兆</td></tr>
+        <tr><td>現金での配当性向</td><td>配当金の支払額 ÷ FCF</td><td><span class="g-ok">100%未満</span>：配当を稼いだお金から払えている<br><span class="g-bad">100%超え、またはFCFがマイナス</span>：借金か貯金を取り崩して配当している。続くなら減配の予兆</td></tr>
         <tr><td>株主への還元の合計</td><td>配当金の支払額 ＋ 自己株式の取得による支出</td><td>FCFの範囲内なら無理のない還元。超えているなら借金や貯金で還元している</td></tr>
         <tr><td>借入金の増減</td><td>借入れ・社債発行の収入 − 返済・償還の支出</td><td>借りた額が大きい年：何に使ったか（設備・買収・赤字の穴埋め）を確認。赤字の穴埋めと配当のために借りているなら危険</td></tr>
         <tr><td>子会社株式の取得による支出</td><td>大きいかどうか</td><td>大きい：会社を買った。のれんが増えるので、将来の減損の種になる（⑤ののれんを確認）</td></tr>
@@ -302,11 +302,11 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <div class="verdicts" id="v6"></div>
     <details open><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
-        <tr class="jonly"><td>自己資本比率</td><td>自己資本（株主資本＋その他の包括利益累計額）÷ 資産合計</td><td><span class="g-ok">40%以上</span>：レビュー帳の標準の基準／<span class="g-warn">30〜40%</span>：業種しだい（電力・不動産・卸売は低いのが普通）／<span class="g-bad">30%未満</span>：借金に頼っている。不況に弱い</td></tr>
+        <tr class="jonly"><td>自己資本比率</td><td>自己資本（株主資本＋その他の包括利益累計額）÷ 資産合計</td><td><span class="g-ok">40%以上</span>：レビュー帳の標準の基準<br><span class="g-warn">30〜40%</span>：業種しだい（電力・不動産・卸売は低いのが普通）<br><span class="g-bad">30%未満</span>：借金に頼っている。不況に弱い</td></tr>
         <tr class="jonly"><td>有利子負債</td><td>短期借入金 ＋ 1年内返済予定の長期借入金 ＋ 社債 ＋ 長期借入金（リース債務を含めることもある）</td><td>⑤の現金より少なければ実質無借金。前年より大きく増えていたら、④で何に使ったかを確認</td></tr>
         <tr class="ionly"><td>親会社所有者帰属持分比率</td><td>親会社の所有者に帰属する持分合計 ÷ 資産合計</td><td>日本基準の自己資本比率にあたる。<span class="g-ok">40%以上</span>：レビュー帳の標準の基準。リースが資産と負債に両方載るので、同じ会社でも日本基準より数ポイント低く出る</td></tr>
         <tr class="ionly"><td>有利子負債</td><td>社債及び借入金（流動＋非流動）。リース負債を含めることもある</td><td>⑤の現金より少なければ実質無借金。前年より大きく増えていたら、④で何に使ったかを確認</td></tr>
-        <tr><td>流動比率</td><td>流動資産合計 ÷ 流動負債合計</td><td><span class="g-ok">150%以上</span>：1年以内に払うお金に余裕がある／<span class="g-warn">100〜150%</span>：普通／<span class="g-bad">100%未満</span>：1年以内に払うお金が足りなくなるおそれ</td></tr>
+        <tr><td>流動比率</td><td>流動資産合計 ÷ 流動負債合計</td><td><span class="g-ok">150%以上</span>：1年以内に払うお金に余裕がある<br><span class="g-warn">100〜150%</span>：普通<br><span class="g-bad">100%未満</span>：1年以内に払うお金が足りなくなるおそれ</td></tr>
         <tr><td>利益剰余金</td><td>前年と比べる</td><td>毎年の利益から配当を払った残りが積み上がったもの。増え続けていれば、利益の範囲で配当している</td></tr>
         <tr><td>ROE</td><td>親会社株主に帰属する当期純利益 ÷ 自己資本</td><td><span class="g-ok">8%以上</span>：レビュー帳の新規購入の基準。株主のお金で効率よく稼いでいる</td></tr>
       </tbody></table>
@@ -854,9 +854,11 @@ let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() 
 (() => {
   const tabs = [...document.querySelectorAll(".gtabs button")], panes = [...document.querySelectorAll(".tabp")];
   const go = (p, scroll) => { tabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.p === p))); panes.forEach(x => x.hidden = x.dataset.p !== p);
-    try { localStorage.setItem("kf_tab", p); } catch(e) {} if (p === "fig") window.dispatchEvent(new Event("resize")); if (scroll) document.querySelector(".gtabs").scrollIntoView({block:"start"}); };
+    try { localStorage.setItem("kf_tab", p); } catch(e) {} if (p === "fig") window.dispatchEvent(new Event("resize")); };
   tabs.forEach(b => b.addEventListener("click", () => go(b.dataset.p, true)));
   document.querySelectorAll('.toc a[href^="#"]').forEach(a => a.addEventListener("click", () => go("fig")));
+  const setH = () => document.documentElement.style.setProperty("--tabsH", document.querySelector(".gtabs").offsetHeight + "px");
+  setH(); addEventListener("resize", setH);
   let first = "fig"; try { first = localStorage.getItem("kf_tab") || "fig"; } catch(e) {}
   if (location.hash === "#s0") first = "map"; else if (location.hash === "#s9") first = "std";
   if (!tabs.some(b => b.dataset.p === first)) first = "fig"; go(first, false);

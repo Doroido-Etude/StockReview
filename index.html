@@ -94,7 +94,10 @@ section.block h2 .sub{font-weight:400;color:var(--muted);font-size:12px}
 .eff.dn{background:color-mix(in srgb, var(--bad) 10%, transparent);color:var(--bad)}
 .eff.nr{background:color-mix(in srgb, var(--warn) 14%, transparent);color:var(--warn)}
 .btn.risky{border-style:dashed;opacity:.75}
-.btn .tw{display:block;font-size:10.5px;color:var(--warn);line-height:1.2;text-align:left}
+.btn .tw{display:block;font-size:10.5px;color:var(--warn);line-height:1.3;text-align:left;white-space:normal}
+.rk{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;background:var(--warn);color:#fff;font-size:10px;line-height:1;margin-right:3px;vertical-align:1px}
+.gbtns .btn{display:inline-flex;flex-direction:column;align-items:flex-start;height:auto;white-space:normal;text-align:left;max-width:100%;line-height:1.4}
+.simL .simtbl td.effc .eff{white-space:normal}
 .keepgrid{display:flex;flex-wrap:wrap;gap:6px}
 .keep{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:6px;padding:3px 8px;font-size:12px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .keep.tight{border-left-color:var(--warn)}
@@ -314,7 +317,7 @@ body{word-break:auto-phrase;line-break:strict}
 .rofield .lab{font-size:12px;color:var(--fg);font-weight:500}
 .rofield p{margin:0;white-space:pre-wrap;line-height:1.8;font-size:14px;overflow-wrap:anywhere}
 .rofield a{color:var(--accent)}
-textarea.grow{resize:none;overflow:hidden;line-height:1.7;font-size:14px;min-height:44px}
+textarea.grow{resize:none;overflow:hidden;line-height:1.7;font-size:14px;min-height:44px;field-sizing:content}
 .rvwrap{display:grid;grid-template-columns:170px minmax(0,1fr);gap:18px;align-items:start}
 .rail{position:sticky;top:0;display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 160px);overflow-y:auto;padding-right:2px}
 .rail .rhead{font-size:12px;color:var(--muted);margin:0 0 4px}
@@ -367,8 +370,15 @@ details.howto[open] summary{margin-bottom:4px}
 @media (max-width:640px){nav.tabs{margin-left:0;width:100%}.dhead,.dbody{padding-left:16px;padding-right:16px}}
 @media (prefers-reduced-motion:no-preference){aside.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}}
 
+/* 文章は両端揃え */
+p, li, dd, td.l, .where, .hint2, .rofield p, .ro{text-align:justify;text-justify:inter-character;word-break:normal;line-break:strict}
+td.l.name, td.l.num{text-align:left}
+.rtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
+.rtabs button{background:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+.rtabs button[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+@media (max-width:640px){ .rtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} .rtabs button{flex:none} }
 /* ===== スマホ向け（幅640px以下）：上のバーを小さく、表はカード型に ===== */
-a.btn{text-decoration:none} .sgl{display:none}
+a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{display:none}
 @media (max-width:640px){
   header.top{position:static}
   header.top .wrap{gap:6px 10px;padding-block:8px}
@@ -1352,10 +1362,11 @@ function renderSim(){
     const helps = [], hurts = [], near = []; tNow.forEach((t, i) => { const d = t.pen - t1[i].pen, mx = !!t.mx; if (d > 1e-6) helps.push({label:t.label, d, mx}); else if (d < -1e-6) hurts.push({label:t.label, d, mx});
       else if (t.pen === 0 && t.lim != null && (mx ? t1[i].val > t.val + 1e-6 : t1[i].val < t.val - 1e-6)){ const left = mx ? t.lim - t1[i].val : t1[i].val - t.lim; if (mx ? left < 10 : left < (t.pct2 ? 1 : 3)) near.push({label:t.label, mx, left, pct2:t.pct2}); } });
     eff[r.e.code] = {u, p, helps, hurts, near, risky:near.some(n => n.left < (n.pct2 ? .3 : 3)), gain:(penOf(tNow) - penOf(t1)) / p}; } });
-  const shortL = (h, up) => l0(h.label) + (h.mx ? (up ? "が減る" : "が増える") : (up ? "が増える" : "が減る"));
+  // 割合が増えるなら▲、減るなら▼（良い・悪いは色で表す）
+  const shortL = (h, good) => l0(h.label) + " " + (h.mx ? (good ? "▼" : "▲") : (good ? "▲" : "▼"));
   const l0 = l => l.replace(/^一番多い業種（(.*)）$/, "$1の割合").replace("1銘柄の最大の割合", "1銘柄への集中").replace("買値に対する利回り", "利回り").replace("円安で得と円安で損の差", "為替の偏り").replace("基準を緩めた業種", "緩めた業種").replace("国内中心（内需）", "国内中心").replace("海外中心（外需）", "海外中心");
   const effCell = r => { const x = eff[r.e.code]; if (!x) return `<span class="muted small">株価が未入力</span>`;
-    return `${x.helps.map(h => `<span class="eff up">▲ ${esc(shortL(h, true))}</span>`).join("")}${x.hurts.filter(h => h.mx).map(h => `<span class="eff dn">▼ ${esc(shortL(h, false))}</span>`).join("")}${x.near.map(n => `<span class="eff nr">△ ${esc(shortL(n, false))}（${n.mx ? "上限" : "下限"}まであと${n.pct2 ? fmt(n.left, 2) : fmt(n.left, 0)}${n.label.includes("差") ? "ポイント" : n.pct2 ? "ポイント" : "ポイント"}）</span>`).join("")}${!x.helps.length && !x.hurts.some(h => h.mx) && !x.near.length ? `<span class="muted small">変わらない</span>` : ""}`; };
+    return `${x.helps.map(h => `<span class="eff up">${esc(shortL(h, true))}</span>`).join("")}${x.hurts.filter(h => h.mx).map(h => `<span class="eff dn">${esc(shortL(h, false))}</span>`).join("")}${x.near.map(n => `<span class="eff nr">${esc(shortL(n, false))}（${n.mx ? "上限" : "下限"}まであと${n.pct2 ? fmt(n.left, 2) : fmt(n.left, 0)}）</span>`).join("")}${!x.helps.length && !x.hurts.some(h => h.mx) && !x.near.length ? `<span class="muted small">変わらない</span>` : ""}`; };
   const line = r => { const it = sim[r.e.code] || {}, q = num(it.qty) || 0, p = num(it.price) ?? num(r.e.price), d = r.kind === "買い増し" ? num(r.e.nextDps) ?? num(r.e.dps) : num(r.e.nextDps) ?? num(r.e.dps);
     return `<tr${q ? ' class="on"' : ""}><td class="l name">${esc(r.e.name || r.e.code)}<small class="mono">${esc(r.e.code)}・${esc(r.e.sector || "業種未設定")}</small></td><td class="l effc">${effCell(r)}</td>
       <td class="num"><input type="number" step="any" min="0" data-simp="${esc(r.e.code)}" value="${p ?? ""}" placeholder="株価" style="width:90px"></td>
@@ -1401,9 +1412,9 @@ function renderSim(){
     ${gaps.length ? `<div class="gapgrid">${gaps.map(t => { const i = tNow.indexOf(t), list = cand.map(r => ({r, x:eff[r.e.code]})).filter(o => o.x && o.x.helps.some(h => h.label === t.label)).sort((a, b) => (a.x.risky - b.x.risky) || (a.x.hurts.some(h => h.mx) - b.x.hurts.some(h => h.mx)) || (b.x.helps.find(h => h.label === t.label).d / b.x.p - a.x.helps.find(h => h.label === t.label).d / a.x.p)).slice(0, 6);
       return `<div class="gapcard"><div class="gh"><b>${esc(t.label)}</b><span class="mono">${t.pct2 ? pct(t.val, 2) : pct(t.val, 0)}</span><span class="small muted">目標 ${esc(t.goal)}</span></div>
         ${list.length ? `<div class="gbtns">${list.map(({r, x}) => { const brk = x.near.filter(n => n.left < (n.pct2 ? .3 : 3)).map(n => shortL(n, false) + "（" + (n.mx ? "上限" : "下限") + "ぎりぎり）"), trade = x.hurts.filter(h => h.mx && h.label !== t.label);
-          return `<button class="btn sm${brk.length ? " risky" : ""}" type="button" data-simadd="${esc(r.e.code)}" data-u="${x.u}" data-p="${x.p}" title="${esc(r.e.name || r.e.code)}を1株（${yen(x.p)}）試算に足す${trade.length ? "。代わりに悪くなる：" + esc(trade.map(h => shortL(h, false)).join("、")) : ""}${brk.length ? "。守れている条件が崩れそう：" + esc(brk.join("、")) : ""}">${brk.length ? "⚠ " : ""}${esc(r.e.name || r.e.code)} <span class="muted">${yen(x.p)}</span>${trade.length ? `<span class="tw">${esc(trade.map(h => l0(h.label)).join("・"))}↑</span>` : ""}</button>`; }).join("")}</div>`
+          return `<button class="btn sm${brk.length ? " risky" : ""}" type="button" data-simadd="${esc(r.e.code)}" data-u="${x.u}" data-p="${x.p}" title="${esc(r.e.name || r.e.code)}を1株（${yen(x.p)}）試算に足す${trade.length ? "。代わりに悪くなる：" + esc(trade.map(h => shortL(h, false)).join("、")) : ""}${brk.length ? "。守れている条件が崩れそう：" + esc(brk.join("、")) : ""}"><span>${brk.length ? '<b class="rk" aria-label="注意">!</b>' : ""}${esc(r.e.name || r.e.code)} <span class="muted">${yen(x.p)}</span></span>${trade.length ? `<span class="tw">${esc(trade.map(h => shortL(h, false)).join("・"))}</span>` : ""}</button>`; }).join("")}</div>`
         : `<p class="small muted" style="margin:4px 0 0">今の候補では埋められません。${esc(ADV[t.label] || "")}</p>`}</div>`; }).join("")}</div>
-      <p class="small muted" style="margin:8px 0 0">ボタンを押すと、その銘柄を1株ずつ試算に足します。足すたびに、ここと右のグラフが更新されます。右下に小さく「為替の偏り↑」のように出ている銘柄は、この穴は埋めるけれど別の穴を広げます。⚠ が付いた銘柄は、今守れている条件を崩しそう（上限・下限ぎりぎり）です。どちらも後ろに並べています。カーソルを当てると理由が出ます。</p>` : `<p class="small" style="margin:0">今の試算では、点検しているすべての偏りが目標の範囲に入っています。</p>`}
+      <p class="small muted" style="margin:8px 0 0">ボタンを押すと、その銘柄を1株ずつ試算に足します。足すたびに、ここと右のグラフが更新されます。下に小さく「為替の偏り ▲」のように出ている銘柄は、この穴は埋めるけれど別の穴を広げます。<b class="rk">!</b> が付いた銘柄は、今守れている条件を崩しそう（上限・下限ぎりぎり）です。どちらも後ろに並べています。カーソルを当てると理由が出ます。</p>` : `<p class="small" style="margin:0">今の試算では、点検しているすべての偏りが目標の範囲に入っています。</p>`}
     ${(() => { const ok = tNow.filter(t => t.pen === 0 && t.lim != null); if (!ok.length) return "";
       return `<h3 style="font-size:13px;margin:12px 0 6px">守れている条件<span class="small muted" style="font-weight:400">（買い足しても崩さないように）</span></h3><div class="keepgrid">${ok.map(t => { const left = t.mx ? t.lim - t.val : t.val - t.lim, tight = left < 5;
         return `<div class="keep${tight ? " tight" : ""}"><b>${esc(t.label)}</b> <span class="mono">${t.pct2 ? pct(t.val, 2) : pct(t.val, 0)}</span><span class="small muted">目標 ${esc(t.goal)}・あと${t.pct2 ? fmt(left, 2) : fmt(left, 0)}ポイント${tight ? "（余裕が少ない）" : ""}</span></div>`; }).join("")}</div>`; })()}
@@ -1798,7 +1809,7 @@ function renderWatch(){
       ${hrows.map(({e, qn, cuts, gaps}) => `<tr class="click" data-wopen="${esc(e.code)}" tabindex="0"><td class="l name"><div class="nmw"><span>${esc(e.name || e.code)}<small class="mono">${esc(e.code)}・${esc(e.sector || "業種未設定")}</small></span>${archBtn("watch", e.code)}</div></td>
         <td class="l num">${esc(e.holdAt || "—")}</td><td class="l">${qSummary(qn, cuts)}</td>
         <td class="l" style="white-space:normal">${gaps.length ? gaps.map(g => `<span class="chip tiny ok" style="margin:1px 2px" title="今のポートフォリオでは${fmt(g.share)}%">${esc(g.l)}</span>`).join("") : `<span class="small muted">なし（要因を入れると判定）</span>`}</td>
-        <td class="l" style="white-space:normal;min-width:180px">${esc(e.qNote || "")}</td></tr>`).join("")}
+        <td class="l" style="white-space:pre-wrap;min-width:180px">${esc(e.qNote || "")}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="empty">ざっと見るで「保留にする」を押した銘柄が、ここに並びます。</div>`}`;
   else if (S.wtab === "review") body = `<p class="small muted" style="margin:0 0 8px">新規購入の基準でしっかり確認します。基準をすべて満たしたら、詳細画面の「数値」タブにある「保有に移す」で今年のポートフォリオに入れられます。</p>
     ${rows.length ? `<div class="tablewrap"><table><thead><tr><th class="l">銘柄</th><th class="l">区分</th><th>新規購入の基準</th><th>配当利回り</th><th>配当性向</th><th>PER</th><th>点数</th><th class="l">調べた項目</th></tr></thead><tbody>
@@ -1896,7 +1907,17 @@ async function restoreJson(file){
   } catch(e){ toast("このファイルは読み込めません"); }
 }
 
+const RULE_TABS = [["score","点数の付け方"],["relax","業種別の基準"],["new","新規購入の基準"],["scope","調べる範囲"],["cyc","景気敏感の分け方"],["peer","同業のPER"],["bench","基準を変える"],["tips","判断のコツ"],["gloss","用語集"]];
 function renderRules(){
+  const all = renderRules0().replace(/<h2 style="margin-top:18px">/g, '</section><section class="block rules"><h2>');
+  const parts = all.split(/(?=<section class="block rules">)/).filter(x => x.trim());
+  const cur = RULE_TABS.some(([k]) => k === S.rulesTab) ? S.rulesTab : "score", i = RULE_TABS.findIndex(([k]) => k === cur);
+  // 箇条を「／」でつないでいる表のセルは、1行に1つずつ並べる
+  const body = (parts[i] || "").replace(/(<td[^>]*>)([\s\S]*?)(<\/td>)/g, (m, a, b, c) => a + b.replace(/\s*／\s*/g, "<br>") + c);
+  return `<div class="rtabs" role="tablist">${RULE_TABS.map(([k, l]) => `<button type="button" role="tab" data-rtab="${k}" aria-selected="${k === cur}">${l}</button>`).join("")}</div>${body}`;
+}
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-rtab]"); if (!b) return; S.rulesTab = b.dataset.rtab; render(); });
+function renderRules0(){
   const st = S.settings;
   const f = (id, label, v, step = 1) => `<label class="field">${label}<input id="s_${id}" type="number" step="${step}" value="${esc(v)}"></label>`;
   return `<section class="block rules"><h2>点数と判定のルール</h2>
@@ -2501,7 +2522,10 @@ function bindDrawer(){
   root.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => { S.editSec.add(b.dataset.edit); renderDrawer();
     const box = [...$("#drawerRoot").querySelectorAll("[data-done]")].find(x => x.dataset.done === b.dataset.edit); const t = box && box.closest(".tsec, .aside").querySelector("textarea"); if (t) t.focus(); }));
   root.querySelectorAll("[data-done]").forEach(b => b.addEventListener("click", () => { S.editSec.delete(b.dataset.done); renderDrawer(); render(); }));
-  const grow = t => { t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; };
+  // 隠れている間に高さを測ると0になり、改行した文が1行に縮んで見えるので、見えたときに測り直す
+  const grow = t => { if (!t.scrollHeight && !t.offsetParent) return; t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; };
+  const growIO = window.IntersectionObserver ? (window.__growIO ||= new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) grow(x.target); }))) : null;
+  if (growIO) root.querySelectorAll("textarea.grow").forEach(t => growIO.observe(t));
   root.querySelectorAll("textarea.grow").forEach(t => { grow(t); t.addEventListener("input", () => grow(t)); });
   root.querySelectorAll("[data-ryear]").forEach(b => b.addEventListener("click", () => { S.year = b.dataset.ryear; render(); renderDrawer(); }));
   $("#newRvBtn", root)?.addEventListener("click", () => { S.newRv = true; renderDrawer(); setTimeout(() => $("#nrYear", root)?.focus(), 0); });
