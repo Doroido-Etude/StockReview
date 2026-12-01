@@ -374,6 +374,8 @@ details.howto[open] summary{margin-bottom:4px}
 /* 文章は両端揃え */
 p, li, dd, td.l, .where, .hint2, .rofield p, .ro{text-align:justify;text-justify:inter-character;word-break:normal;line-break:strict}
 td.l.name, td.l.num{text-align:left}
+.findlinks{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:0 0 12px}
+.findlinks .qlinks{margin:0}
 .rtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
 .rtabs button{background:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
 .rtabs button[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -1842,6 +1844,7 @@ function renderWatch(){
         <td class="l" style="white-space:nowrap">${S.readOnly ? "" : `<button class="btn sm" type="button" data-unarch="watch:${esc(e.code)}">戻す</button> <button class="btn sm danger" type="button" data-purge="watch:${esc(e.code)}" title="候補から完全に消します（調査・投資メモは残ります）">完全に削除</button>`}</td></tr>`).join("")}
       </tbody></table></div><p class="small muted" id="archNone" hidden style="margin:8px 0 0">見つかりませんでした</p>` : `<div class="empty">まだありません。見送った銘柄はここに理由と一緒に残ります。</div>`}`;
   return `<section class="block"><h2>買う候補（ウォッチリスト）<span class="sub">新しく買うときは基準を厳しめにする</span></h2>
+    <div class="findlinks"><span class="small muted">候補を探す</span><div class="qlinks"><a href="https://finance.yahoo.co.jp/stocks/ranking/dividendYield?market=all" target="_blank" rel="noopener">Yahoo!ファイナンス 配当利回りランキング ↗</a><a href="https://finance.yahoo.co.jp/stocks/screening/highdividend" target="_blank" rel="noopener">Yahoo!ファイナンス 高配当株スクリーニング ↗</a></div></div>
     <div class="toolbar"><input id="wCode" type="text" placeholder="コード（例：8001）" style="width:150px" autocomplete="off"><input id="wName" type="text" placeholder="銘柄名" style="width:180px">
       <select id="wSector">${secOpts()}</select>
       <button class="btn primary" type="button" id="wAdd"${S.readOnly ? " disabled" : ""}>ざっと見る</button>${lookupForm("w")}</div>
