@@ -4,6 +4,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="metrics.js"></script>
 </head><body>
 <title>配当株レビュー帳</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -366,7 +367,7 @@ details.howto[open] summary{margin-bottom:4px}
 .rules p{margin:0 0 8px}
 .rules table td,.rules table th{text-align:left;white-space:normal}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:6px;z-index:60;font-size:13px}
-.tip{position:fixed;z-index:70;pointer-events:none;background:var(--fg);color:var(--bg);font-size:12px;padding:5px 9px;border-radius:5px;max-width:260px;white-space:pre-line}
+.tip{position:fixed;z-index:70;pointer-events:none;background:var(--fg);color:var(--bg);font-size:12px;line-height:1.6;padding:7px 10px;border-radius:6px;max-width:320px;white-space:pre-line}
 .empty{padding:20px;text-align:center;color:var(--muted)}
 @media (max-width:640px){nav.tabs{margin-left:0;width:100%}.dhead,.dbody{padding-left:16px;padding-right:16px}}
 @media (prefers-reduced-motion:no-preference){aside.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}}
@@ -374,6 +375,7 @@ details.howto[open] summary{margin-bottom:4px}
 /* 文章は両端揃え */
 p, li, dd, td.l, .where, .hint2, .rofield p, .ro{text-align:justify;text-justify:inter-character;word-break:normal;line-break:strict}
 td.l.name, td.l.num{text-align:left}
+.pbrbox{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px}
 .findlinks{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:0 0 12px}
 .findlinks .qlinks{margin:0}
 .rtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
@@ -504,13 +506,13 @@ const TERMS = {
   payout:["配当性向","利益のうち何%を配当に回しているか。1株配当 ÷ 1株あたり利益。高すぎると利益が減ったときに減配しやすい"],
   eps:["1株あたり利益","EPS。会社の純利益 ÷ 株数。これが増えている会社は配当も増やしやすい"],
   per:["株価収益率","PER。株価 ÷ 1株あたり利益。株価が利益の何年分か。低いほど割安"],
-  pbr:["株価純資産倍率","PBR。株価 ÷ 1株あたり純資産。1倍より低いと、会社の持ち物（純資産）より株価が安い"],
+  pbr:["株価純資産倍率","PBR。株価 ÷ 1株あたり純資産。1倍より低いと、会社の持ち物（純資産）より株価が安い。理屈の上では割安だが、ROE（稼ぐ力）が低い会社は安いまま続きやすい（割安のわな）。PBR ＝ PER × ROE"],
   roe:["自己資本利益率","ROE。純利益 ÷ 自己資本。株主のお金でどれだけ効率よく稼いだか。8〜10%以上が目安"],
   opcf:["本業で入ったお金","営業キャッシュフロー（営業CF）。本業で実際に入ってきた現金。利益が出ていても、これが少ないと注意"],
   invcf:["投資に使ったお金","投資キャッシュフロー（投資CF）。工場や設備への投資などで出ていった現金。ふつうはマイナス"],
   fcf:["自由に使えるお金","フリーキャッシュフロー（FCF）。営業CF ＋ 投資CF。配当はここから払うのが健全"],
   fcfPayout:["現金での配当性向","FCF配当性向。配当の総額 ÷ 自由に使えるお金（FCF）。100%を超えると、稼いだ現金以上に配当している"],
-  ocfRatio:["利益の裏付け","営業CF ÷ 純利益。1倍以上なら、利益と同じくらい現金も入っている。1倍を大きく下回ると「見せかけの増益」の疑い"],
+  ocfRatio:["利益のうち現金で入った割合","営業CF ÷ 純利益。損益計算書の利益は「売った時点」で数えるので、代金をまだ受け取っていなくても利益になる。営業CFは実際に入ったお金。1倍以上なら利益どおりお金が入っている。1倍を大きく下回る年が続くと、売掛金や在庫が積み上がっているだけの「見せかけの増益」の疑い。配当は現金で払うので、お金が入っていないと続かない"],
   eq:["自己資本比率","会社の資産のうち、返さなくてよいお金（純資産）の割合。高いほど倒産しにくい。40%以上が目安"],
   opm:["営業利益率","売上のうち本業の利益が何%か。高いほど稼ぐ力が強い"],
   debt:["有利子負債","利息を払う借金（借入金・社債・リース債務など）。決算書に「有利子負債」という行はなく、これらを足して出す"],
@@ -518,7 +520,7 @@ const TERMS = {
   dpsg:["増配率","1株配当が前の年から何%増えたか"],
   ret:["値上がり率","今の株価が、買ったときの値段から何%上がったか（配当は含まない）"],
   doe:["DOE","株主資本配当率。配当の総額 ÷ 自己資本。利益が減っても配当を安定させたい会社が目安に使う"],
-  cut:["足切り","1つでも当てはまったら点数に関係なく「要注意」にする条件（減配・営業CFの赤字・配当性向100%超・赤字）"],
+  cut:["警戒項目","1つでも該当したら点数に関係なく「要注意」にする項目（減配・営業CFの赤字・配当性向100%超・赤字）。配当が続くかに直接関わるので別枠にしている。売る合図ではなく、理由を調べ、一時的か続くものかを見分けるまで買い増しを止める合図"],
   cycle:["景気敏感 / ディフェンシブ","景気敏感：景気が悪くなると業績が落ちやすい業種（機械・化学など）。ディフェンシブ：景気に関係なく需要がある業種（食品・医薬品など）"],
   hdy:["高配当指数","配当利回りの高い50銘柄の値動きをまとめた指数（日経平均高配当株50指数）。自分の銘柄選びが、これを買うだけより良かったかを比べる"],
   topix:["TOPIX","東証プライム市場などの株全体の値動きを表す指数。市場全体と比べる"],
@@ -527,6 +529,10 @@ const TERMS = {
   cet1:["CET1比率（普通株式等Tier1比率）","銀行の、いちばん質の良い自己資本（普通株と、ため込んだ利益）が、貸出などのリスクのある資産の何%あるか。貸し倒れが増えても潰れないかを見る。国際的に営業する銀行は4.5%＋上乗せが必要"],
   ohr:["経費率（OHR）","銀行の経費 ÷ 業務粗利益（本業の粗利）。100円稼ぐのに何円の経費がかかっているか。低いほど効率が良い（大手行で50〜60%くらい）"]
 };
+// 用語の説明に「この数字から何が分かるか」と「目安」を足す（metrics.js：ガイドの「指標の読み方」と同じ内容）
+(() => { const M = window.METRICS || [], mk = {ok:"○", warn:"△", bad:"×"};
+  for (const m of M){ if (!m.t || !TERMS[m.t]) continue;
+    TERMS[m.t] = [TERMS[m.t][0], TERMS[m.t][1] + "\n\n分かること：" + m.know + "\n\n目安\n" + m.scale.map(([st, a, b]) => `${mk[st]} ${a}：${b}`).join("\n") + "\n\n詳しくは「決算の読み方」→「指標の読み方」"]; } })();
 // 画面に出てくる略語に、カーソルを当てると説明が出るようにする（描き直すたびに自動で付ける）
 const ABBR = {ROE:"roe", EPS:"eps", PER:"per", PBR:"pbr", BPS:"bps", DOE:"doe", ESR:"esr", CET1:"cet1", OHR:"ohr", FCF:"fcf", YoC:"yoc"};
 const ABBR_RE = new RegExp("(?<![A-Za-z0-9])(" + Object.keys(ABBR).join("|") + ")(?![A-Za-z0-9])", "g");
@@ -887,7 +893,7 @@ function totals(rows){
 function isBuyCandidate(r){ const st = S.settings; return r.s.judge === "ok" && r.e.t_eps === "○" && r.c.payout != null && r.c.payout >= st.payoutMin && r.c.payout <= st.payoutMax && !r.c.splitSuspect; }
 function sellReasons(r){
   const out = [];
-  if (r.s.judge === "bad") out.push("足切り：" + r.s.cuts.join("・"));
+  if (r.s.judge === "bad") out.push("警戒項目：" + r.s.cuts.join("・"));
   if (r.e.sellHit) out.push("自分で決めた「売るルール」に当てはまった");
   if (r.s.judge === "bad" && r.c.prevJudge === "bad") out.push("2年続けて要注意");
   return out;
@@ -1410,7 +1416,7 @@ function renderSim(){
     <div class="toolbar" style="margin:0 0 8px;flex-wrap:wrap;gap:8px 14px">
       <label class="small" style="display:flex;align-items:center;gap:6px">予算<input type="number" id="sugBudget" min="0" step="1000" value="${esc(sgBudget)}" style="width:110px">円</label>
       <label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="sugHold"${S.sugHold !== false ? " checked" : ""}>保有中の銘柄の買い増しも含める</label>
-      <label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="sugCut"${S.sugCut ? " checked" : ""}>足切りになった候補も含める</label>
+      <label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="sugCut"${S.sugCut ? " checked" : ""}>警戒項目に該当する候補も含める</label>
       <label class="small" style="display:flex;align-items:center;gap:4px" title="偏りが少し悪くなっても、予算をできるだけ使い切る"><input type="checkbox" id="sugFill"${S.sugFill ? " checked" : ""}>予算を使い切るのを優先</label>
       <button class="btn sm" type="button" id="sugRun">探す</button></div>
     <details class="fachelp"><summary>どうやって選んでいる？</summary><p class="small" style="margin:6px 0 0">下の「偏りの点検」の項目ごとに、目標から外れている分を罰点にして合計します（例：金利上昇で得が10%未満なら、足りない分が罰点）。予算の範囲で1株ずつ、1,000円あたりで罰点が一番下がる銘柄を足していきます。どれを足しても下がらなくなったら、残りの予算は、罰点の増加を1.5点までに抑えながら、利回りが高く偏りへの影響が小さい銘柄に配分します。利回りが目標を下回る場合も罰点になります。候補の要因（為替・金利など）は、自分で選んだ値か業種からの推定です。最後に買うかどうかは、本レビューで確かめてから決めてください。</p></details>
@@ -1422,7 +1428,7 @@ function renderSim(){
         return kept.length ? `<details class="fachelp" style="margin:0 0 8px"><summary>ほかの${kept.length}項目は目標の範囲内のまま</summary><ul class="small" style="margin:6px 0 0;padding-left:1.2em">${kept.map(t => { const i = sg.t1.indexOf(t), a = sg.t0[i]; return `<li>${esc(t.label)}（目標 ${t.goal}）：${t.pct2 ? pct(a.val, 2) : pct(a.val, 0)} → ${t.pct2 ? pct(t.val, 2) : pct(t.val, 0)}</li>`; }).join("")}</ul></details>` : ""; })()}
       ${(() => { const rest = sg.t1.filter(t => t.pen > 0); return rest.length ? `<p class="small" style="margin:0 0 8px">この予算と今の候補では残る偏り：${rest.map(t => `${esc(t.label)} ${t.pct2 ? pct(t.val, 2) : pct(t.val, 0)}（目標 ${t.goal}）`).join("、")}。予算を増やすか、これを埋められる銘柄を「ざっと見る」に足すと、次の提案で使われます。</p>` : ""; })()}
       <div class="toolbar" style="margin:0"><button class="btn sm" type="button" id="sugApply">この組み合わせを試算に入れる</button><span class="small muted">今の試算の株数は置き換わります</span></div>`
-      : `<p class="small muted" style="margin:8px 0 0">この予算では、偏りを小さくできる組み合わせが見つかりませんでした。予算を増やすか、足切りの候補も含めてみてください。</p>`) : ""}
+      : `<p class="small muted" style="margin:8px 0 0">この予算では、偏りを小さくできる組み合わせが見つかりませんでした。予算を増やすか、警戒項目に該当する候補も含めてみてください。</p>`) : ""}
     <details class="fachelp" style="margin-top:8px"><summary>偏りの点検（今のポートフォリオ）</summary><ul class="small" style="margin:6px 0 0;padding-left:1.2em">${balanceTerms(before).map(t => `<li>${esc(t.label)}：${t.pct2 ? pct(t.val, 2) : pct(t.val, 0)}（目標 ${t.goal}）${t.pen > 0 ? ` <span style="color:var(--warn)">外れている</span>` : ""}</li>`).join("")}</ul></details>
   </section>`;
   const ADV = {"金利上昇で得":"銀行・保険を「ざっと見る」に入れると候補になります", "資源高で得":"商社・資源開発・非鉄金属などが当たります", "配当を守る型":"累進配当やDOEの下限がある会社。各銘柄の「配当のタイプ」で選ぶと増えます", "大型株":"時価総額1兆円以上の会社。銀行・商社・大手製造業など", "円安で得と円安で損の差":"今と逆向き（内需・輸入が多い会社など）の候補を足すと縮まります"};
@@ -1687,7 +1693,7 @@ const YMET = {
     rule:() => `${S.settings.payoutMin}〜${S.settings.payoutMax}%で緑、90%以上で赤、それ以外は黄`},
   ret:{l:"値上がり率", f:(e, c) => c.ret, fmt:v => pct(v, 1, true), d:1, chg:true},
   score:{l:"点数", f:(e, c, s) => s.cuts.length ? 0 : s.total, fmt:v => v + "点", d:0, zone:(v, s) => s.cuts.length ? "bad" : v >= S.settings.keepScore ? "ok" : "warn",
-    rule:() => `${S.settings.keepScore}点以上で緑、足切りに当てはまると赤`},
+    rule:() => `${S.settings.keepScore}点以上で緑、警戒項目に該当すると赤`},
   opm:{l:"営業利益率", f:(e, c) => c.opm, fmt:v => pct(v), d:1, zone:v => v >= S.settings.opmMin ? "ok" : v >= 5 ? "warn" : "bad", rule:() => `${S.settings.opmMin}%以上で緑、5%未満で赤`},
   eq:{l:"自己資本比率", f:(e, c) => c.eq, fmt:v => pct(v), d:1, zone:v => v >= S.settings.eqMin ? "ok" : v >= 30 ? "warn" : "bad", rule:() => `${S.settings.eqMin}%以上で緑、30%未満で赤`}
 };
@@ -1704,7 +1710,7 @@ function renderYears(){
   <section class="block"><h2>銘柄ごとの年比較</h2>
     <div class="toolbar"><span class="small muted">項目</span><select id="ymetricSel">${Object.entries(YMET).map(([k, m]) => `<option value="${k}"${k === S.ymetric ? " selected" : ""}>${m.l}</option>`).join("")}</select>
       <span class="small">${M.chg ? "増えたか減ったかで見る項目なので、前の年より増えたら緑、減ったら赤にしています" + (M.zone ? "（" + esc(M.rule()) + "）" : "") : M.zone ? "水準で見る項目なので、色は値そのもので決めています：" + esc(M.rule()) : "この項目には良い・悪いの基準がないので色を付けていません"}</span></div>
-    <div class="tablewrap"><table><thead><tr><th class="l">銘柄</th>${ks.map(y => `<th>${esc(y)}年</th>`).join("")}${ks.length > 1 ? "<th>前年からの変化</th>" : ""}<th class="l"><span class="term" data-tip="その年の総合判定（○継続保有／△要確認／×要注意）を、古い年から順に並べたもの。点数と足切りで決まります">総合判定の移り変わり</span></th></tr></thead>
+    <div class="tablewrap"><table><thead><tr><th class="l">銘柄</th>${ks.map(y => `<th>${esc(y)}年</th>`).join("")}${ks.length > 1 ? "<th>前年からの変化</th>" : ""}<th class="l"><span class="term" data-tip="その年の総合判定（○継続保有／△要確認／×要注意）を、古い年から順に並べたもの。点数と警戒項目で決まります">総合判定の移り変わり</span></th></tr></thead>
     <tbody>${codes.map(code => {
       let prevV = null, tds = ""; const judges = [], judgeYears = [];
       ks.forEach((y, i) => { const x = cell(y, code);
@@ -1770,17 +1776,17 @@ function quickChecks(e, c){
   const tri = v => v === "○" ? "ok" : v === "△" ? "warn" : v === "×" ? "bad" : null;
   return [
     // 元の点数の基準（重要）
-    ["EPSの推移", c.epsNeg ? "bad" : tri(e.t_eps), c.epsNeg ? "EPSが赤字（足切り）" : e.t_eps || "未入力", "重要"],
-    [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, c.payout == null ? null : c.payout >= st.payoutMin && c.payout <= st.payoutMax ? "ok" : c.payout > 100 ? "bad" : "warn", c.payout == null ? "1株配当とEPSを入れると自動" : pct(c.payout) + (c.payout > 100 ? "（足切り）" : ""), "重要"],
+    ["EPSの推移", c.epsNeg ? "bad" : tri(e.t_eps), c.epsNeg ? "EPSが赤字（警戒項目）" : e.t_eps || "未入力", "重要"],
+    [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, c.payout == null ? null : c.payout >= st.payoutMin && c.payout <= st.payoutMax ? "ok" : c.payout > 100 ? "bad" : "warn", c.payout == null ? "1株配当とEPSを入れると自動" : pct(c.payout) + (c.payout > 100 ? "（警戒項目）" : ""), "重要"],
     // 元の点数の基準（補助）
     [lblOf("t_sales", e, "売上の推移"), tri(e.t_sales), e.t_sales || "未入力", "補助"],
-    ...(k3 => [[k3.opm[0], k3.opm[1], k3.opm[2], "補助", k3.opm[3]], [k3.eq[0], k3.eq[1], k3.eq[2], "補助", k3.eq[3]], [k3.cf[0], k3.cf[1], k3.cf[3] === "cf" && e.t_cf === "×" && k3.cfCut ? "×（赤字があれば足切り）" : k3.cf[2], "補助", k3.cf[3]]])(crit3(e, c)),
+    ...(k3 => [[k3.opm[0], k3.opm[1], k3.opm[2], "補助", k3.opm[3]], [k3.eq[0], k3.eq[1], k3.eq[2], "補助", k3.eq[3]], [k3.cf[0], k3.cf[1], k3.cf[3] === "cf" && e.t_cf === "×" && k3.cfCut ? "×（赤字があれば警戒項目）" : k3.cf[2], "補助", k3.cf[3]]])(crit3(e, c)),
     ...(finKind(e) ? [] : [["現金等の推移", tri(e.t_cash), e.t_cash || "未入力", "補助"]]),
     ["1株配当の推移", tri(e.t_dps), e.t_dps || "未入力", "補助"],
-    // 足切り・新規購入で足したもの
-    ["過去10年で減配していない", e.qCut === "なし" ? "ok" : e.qCut === "あり" ? "bad" : null, e.qCut === "あり" ? "あり（足切り）" : e.qCut || "未入力", "足切り・新規購入"],
-    [`配当利回り ${st.newYieldMin}%以上`, y == null ? null : y >= st.newYieldMin ? "ok" : y >= st.newYieldMin - .5 ? "warn" : "bad", y == null ? "株価と予想配当を入れると自動" : pct(y, 2) + (c.nextDps == null ? "（実績の配当で計算）" : ""), "足切り・新規購入"],
-    ...(relaxOf(e) && relaxOf(e).id === "fin" ? [] : [["配当方針がある", e.hasPolicy ? "ok" : "warn", e.hasPolicy ? "あり" : "なし・未確認", "足切り・新規購入"]])];
+    // 警戒項目・新規購入で足したもの
+    ["過去10年で減配していない", e.qCut === "なし" ? "ok" : e.qCut === "あり" ? "bad" : null, e.qCut === "あり" ? "あり（警戒項目）" : e.qCut || "未入力", "警戒項目・新規購入"],
+    [`配当利回り ${st.newYieldMin}%以上`, y == null ? null : y >= st.newYieldMin ? "ok" : y >= st.newYieldMin - .5 ? "warn" : "bad", y == null ? "株価と予想配当を入れると自動" : pct(y, 2) + (c.nextDps == null ? "（実績の配当で計算）" : ""), "警戒項目・新規購入"],
+    ...(relaxOf(e) && relaxOf(e).id === "fin" ? [] : [["配当方針がある", e.hasPolicy ? "ok" : "warn", e.hasPolicy ? "あり" : "なし・未確認", "警戒項目・新規購入"]])];
 }
 function quickCuts(e, c){ const out = [];
   if (e.qCut === "あり") out.push("減配したことがある"); if (crit3(e, c).cfCut) out.push("営業CFの推移が×");
@@ -1794,7 +1800,7 @@ const missReason = l => (MISS_REASON.find(([re]) => re.test(l)) || [null, "決�
 const MISS_Q = [["missOnce", "その年だけ悪く、前後の年は普通"], ["missCf", "利益や配当が悪くても、営業CF（お金の流れ）は普通"], ["missNote", "決算短信に特別な理由が書いてある（特別損失・会計方針の変更・決算期の変更・記念配当・株式分割など）"]];
 const missState = e => MISS_Q.some(([k]) => e[k]) ? "temp" : e.missReal ? "real" : "";
 const qCount = qc => ({ok:qc.filter(x => x[1] === "ok").length, warn:qc.filter(x => x[1] === "warn").length, bad:qc.filter(x => x[1] === "bad").length, na:qc.filter(x => x[1] == null).length, all:qc.length});
-const qSummary = (n, cuts) => (cuts && cuts.length ? `<span class="chip tiny bad" title="${esc(cuts.join("・"))}">足切り</span> ` : "") + `<span class="chip tiny ok">○${n.ok}</span> <span class="chip tiny warn">△${n.warn}</span> <span class="chip tiny bad">×${n.bad}</span>${n.na ? ` <span class="chip tiny na">未入力${n.na}</span>` : ""}`;
+const qSummary = (n, cuts) => (cuts && cuts.length ? `<span class="chip tiny bad" title="${esc(cuts.join("・"))}">警戒項目</span> ` : "") + `<span class="chip tiny ok">○${n.ok}</span> <span class="chip tiny warn">△${n.warn}</span> <span class="chip tiny bad">×${n.bad}</span>${n.na ? ` <span class="chip tiny na">未入力${n.na}</span>` : ""}`;
 // そのコードを前に見たことがあるか（候補・見送り・保有）
 function seenInfo(code){
   const out = [], w = S.watch[code];
@@ -1836,7 +1842,7 @@ function renderWatch(){
         <td class="l">${cycleChip(e)}</td>
         <td class="num"><span class="chip ${pass === nb.length ? "ok" : pass >= nb.length - 2 ? "warn" : "na"}">${pass}/${nb.length}</span></td>
         <td class="num">${pct(c.yld, 2)}</td><td class="num">${pct(c.payout)}</td><td class="num">${c.per == null ? "—" : fmt(c.per) + "倍"}</td>
-        <td class="num">${s.cuts.length ? "足切り" : s.total}</td>
+        <td class="num">${s.cuts.length ? "警戒項目" : s.total}</td>
         <td class="l"><span class="cellbar" style="justify-content:flex-start">${p.done}/${p.all}${miniBar(p.p, 100)}</span></td></tr>`; }).join("")}
       </tbody></table></div>` : `<div class="empty">「ざっと見る」で良さそうだった銘柄が、ここに進みます。</div>`}`;
   else body = `<div class="toolbar" style="margin:0 0 8px"><input id="archQ" type="search" placeholder="コードか銘柄名で探す" style="width:220px"><span class="small muted">ざっと見て見送った銘柄と、候補から外した銘柄。行を開くと当時の記録が見られます</span></div>
@@ -1940,15 +1946,15 @@ function renderRules0(){
   const st = S.settings;
   const f = (id, label, v, step = 1) => `<label class="field">${label}<input id="s_${id}" type="number" step="${step}" value="${esc(v)}"></label>`;
   return `<section class="block rules"><h2>点数と判定のルール</h2>
-    <p class="small">足切りに1つでも当てはまれば ${chip("bad")}。当てはまらなければ10点満点で採点し、基準点以上で ${chip("ok")}、それ未満で ${chip("warn")}。</p>
+    <p class="small">警戒項目に1つでも該当すれば ${chip("bad")}。該当しなければ10点満点で採点し、基準点以上で ${chip("ok")}、それ未満で ${chip("warn")}。</p>
     <div class="tablewrap"><table><thead><tr><th class="l">区分</th><th class="l">基準</th><th class="l">配点</th></tr></thead><tbody>
-      <tr><td>足切り</td><td>減配した ／ 営業CFが赤字（推移で「×」） ／ 配当性向100%超（記念配当など一時的なものを除く） ／ EPSが赤字</td><td>即 要注意</td></tr>
+      <tr><td>警戒項目</td><td>減配した ／ 営業CFが赤字（推移で「×」） ／ 配当性向100%超（記念配当など一時的なものを除く） ／ EPSが赤字</td><td>要注意<br><span class="small muted">売る合図ではなく、理由を調べ終わるまで買い増しを止める</span></td></tr>
       <tr><td>重要</td><td>EPSの推移が「○」（3〜5年で見る）</td><td>2点</td></tr>
       <tr><td>重要</td><td>配当性向が ${st.payoutMin}〜${st.payoutMax}%</td><td>2点</td></tr>
       <tr><td>補助</td><td>売上の推移「○」／営業利益率 ${st.opmMin}%以上／自己資本比率 ${st.eqMin}%以上／営業CFの推移「○」／現金等の推移「○」／1株配当の推移「○」<br><span class="small muted">金融・電力・ガス・不動産・卸売・小売は、下の「業種別の基準」で置き換え</span></td><td>各1点</td></tr>
     </tbody></table></div>
     <h2 style="margin-top:18px">業種別の基準（一部を緩める業種）</h2>
-    <p class="small">標準の基準が業種の性質に合わない3つの業種だけ、自己資本比率・営業利益率などをその業種の中では厳しめの値に置き換え、代わりの条件を必ず加えます。足切り（減配・営業CFの赤字・配当性向100%超・EPSの赤字）はどの業種も同じです（金融だけは営業CFの赤字を足切りにしません）。業種別の基準のおかげで満たしている銘柄は、合わせて投資額の${st.relaxMax}%までにします。</p>
+    <p class="small">標準の基準が業種の性質に合わない3つの業種だけ、自己資本比率・営業利益率などをその業種の中では厳しめの値に置き換え、代わりの条件を必ず加えます。警戒項目（減配・営業CFの赤字・配当性向100%超・EPSの赤字）はどの業種も同じです（金融だけは営業CFの赤字を警戒項目にしません）。業種別の基準のおかげで満たしている銘柄は、合わせて投資額の${st.relaxMax}%までにします。</p>
     <div class="tablewrap"><table><thead><tr><th class="l">業種</th><th class="l">置き換える基準</th><th class="l">標準の基準（参考）</th><th class="l">理由</th></tr></thead><tbody>
       ${RELAX.map(g => `<tr><td class="l"><b>${esc(g.l)}</b><small style="display:block;color:var(--muted)">${esc(g.sectors.join("・"))}</small></td><td class="l" style="white-space:normal">${esc(g.rule(st))}</td><td class="l" style="white-space:normal">${g.id === "fin" ? "比べない（金融では意味が違うため）" : `営業利益率 ${st.opmMin}%以上／自己資本比率 ${st.eqMin}%以上。満たしていれば同じ業種の中でも余裕があり、上限の割合にも数えない`}</td><td class="l" style="white-space:normal">${esc(g.why)}</td></tr>`).join("")}
     </tbody></table></div>
@@ -1989,7 +1995,7 @@ function renderRules0(){
     <p><b>利益だけでなく現金で見る。</b>現金での配当性向（配当の支払額 ÷ 自由に使えるお金＝FCF）が100%を超える年が続くなら、稼いだ現金以上に配当を払っています。</p>
     <p><b>PBRはROEとセットで見る。</b>ROEが高い会社はPBRも高くなりやすく、PBRだけで割高とは言えません。</p>
     <p><b>一時的か、続くものか。</b>記念配当・売却益は一時的。原材料高や市場の縮小による減益は続く可能性があります。</p>
-    <p><b>売るのはルールに当てはまったときだけ。</b>各銘柄の「メモ・チェック」タブで自分で決めた「売るルール」と足切りを基準にし、株価の上下では売りません。</p>
+    <p><b>売るのはルールに当てはまったときだけ。</b>各銘柄の「メモ・チェック」タブで自分で決めた「売るルール」と警戒項目を基準にし、株価の上下では売りません。</p>
     <p class="small">判断材料の整理であり、投資助言ではありません。</p>
   </section>
   <section class="block rules"><h2>用語集</h2><dl class="glossary">${Object.values(TERMS).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></section>`;
@@ -2015,8 +2021,8 @@ const CALCWHERE = {bs:"決算短信の「貸借対照表」：現金及び預金
 // 数字の読み方（目安と判定）
 const G = {
   price:{l:"株価", f:c => c.price, fm:v => fmt(v, 0) + "円", type:"chg", read:"上がれば含み益。高配当株では配当ほど重視しなくてよい"},
-  dps:{l:"1株配当", f:c => c.dps, fm:v => fmt(v, v % 1 ? 2 : 0) + "円", type:"chg", read:"増えていれば○。前の年より減ったら減配（足切り）"},
-  eps:{l:"1株あたり利益（EPS）", f:c => c.eps, fm:v => fmt(v, 1) + "円", type:"chg", read:"増えていれば、配当を増やす余力も増える。赤字は足切り"},
+  dps:{l:"1株配当", f:c => c.dps, fm:v => fmt(v, v % 1 ? 2 : 0) + "円", type:"chg", read:"増えていれば○。前の年より減ったら減配（警戒項目）"},
+  eps:{l:"1株あたり利益（EPS）", f:c => c.eps, fm:v => fmt(v, 1) + "円", type:"chg", read:"増えていれば、配当を増やす余力も増える。赤字は警戒項目"},
   payout:{l:"配当性向", f:c => c.payout, fm:v => pct(v), type:"zone", read:() => `${S.settings.payoutMin}〜${S.settings.payoutMax}%なら安心。80%を超えると利益が減ったときに減配しやすい`,
     z:v => { const st = S.settings; return v >= st.payoutMin && v <= st.payoutMax ? ["ok","安心できる範囲"] : v >= 90 ? ["bad","高すぎる（減配リスク）"] : v > st.payoutMax ? ["warn","やや高め"] : ["warn","低め（増配の余地あり）"]; }},
   yoc:{l:"買値に対する利回り", f:c => c.yoc, fm:v => pct(v, 2), type:"zone", read:() => `目標${S.settings.targetYield}%以上`, z:v => v >= S.settings.targetYield ? ["ok","目標以上"] : v >= S.settings.targetYield - 1 ? ["warn","目標より少し低い"] : ["bad","目標よりかなり低い"]},
@@ -2030,14 +2036,14 @@ const G = {
   netIncome:{l:"純利益", f:c => c.netIncome, fm:oku, type:"chg", read:"最終的なもうけ。特別な損益で1年だけ大きく動くことがある"},
   eq:{l:"自己資本比率", f:c => c.eq, fm:v => pct(v), type:"zone", read:() => `${S.settings.eqMin}%以上なら倒産しにくい`, z:v => v >= S.settings.eqMin ? ["ok","倒産しにくい"] : v >= 30 ? ["warn","やや低い"] : ["bad","借金が多い"]},
   netCash:{l:"ネットキャッシュ", f:c => c.netCash, fm:oku, type:"zone", read:"現金 − 有利子負債。プラスなら実質無借金", z:v => v > 0 ? ["ok","実質無借金"] : ["warn","借金の方が多い"]},
-  opcf:{l:"営業CF（本業で入ったお金）", f:c => c.opcf, fm:oku, type:"chg", read:"本業で実際に入った現金。マイナスは足切り", z:v => v <= 0 ? ["bad","赤字"] : null},
+  opcf:{l:"営業CF（本業で入ったお金）", f:c => c.opcf, fm:oku, type:"chg", read:"本業で実際に入った現金。マイナスは警戒項目", z:v => v <= 0 ? ["bad","赤字"] : null},
   fcf:{l:"自由に使えるお金（FCF）", f:c => c.fcf, fm:oku, type:"zone", read:"営業CF ＋ 投資CF。プラスなら配当の元手がある", z:v => v > 0 ? ["ok","プラス"] : ["warn","マイナス（投資が多い年）"]},
-  ocfRatio:{l:"利益の裏付け（営業CF÷純利益）", f:c => c.ocfRatio, fm:v => fmt(v, 2) + "倍", type:"zone", read:"1倍以上なら利益が現金で入っている。0.7倍未満は見せかけの増益の疑い",
+  ocfRatio:{l:"利益のうち現金で入った割合（営業CF÷純利益）", f:c => c.ocfRatio, fm:v => fmt(v, 2) + "倍", type:"zone", read:"1倍以上なら利益どおりお金が入っている。0.7倍未満は、利益ほどお金が入っていない（見せかけの増益の疑い）",
     z:v => v >= 1 ? ["ok","利益が現金で入っている"] : v >= 0.7 ? ["warn","やや弱い"] : ["bad","見せかけの増益の疑い"]},
   fcfPayout:{l:"現金での配当性向", f:c => c.fcfPayout === Infinity ? null : c.fcfPayout, fm:v => pct(v, 0), type:"zone", read:"配当金総額 ÷ FCF。100%以下なら稼いだ現金で配当を払えている",
     z:v => v <= 100 ? ["ok","現金で払えている"] : ["warn","稼いだ現金以上に配当"]},
   per:{l:"PER（株価収益率）", f:c => c.per, fm:v => fmt(v) + "倍", type:"none", read:"株価が利益の何年分か。15倍前後が日本株の平均。低いほど割安だが、同業と比べて判断する"},
-  pbr:{l:"PBR（株価純資産倍率）", f:c => c.pbr, fm:v => fmt(v, 2) + "倍", type:"none", read:"1倍未満なら会社の純資産より株価が安い", z:v => v < 1 ? ["ok","純資産より安い"] : v <= 2 ? ["na","ふつう"] : ["warn","純資産よりかなり高い"]},
+  pbr:{l:"PBR（株価純資産倍率）", f:c => c.pbr, fm:v => fmt(v, 2) + "倍", type:"none", read:"1倍未満なら会社の純資産より株価が安い。ただし稼ぐ力（ROE）が低いと、安いのには理由がある", z:v => v < 1 ? ["na","純資産より安い（ROEと合わせて見る）"] : v <= 2 ? ["na","ふつう"] : ["warn","純資産よりかなり高い"]},
   roe:{l:"ROE（自己資本利益率）", f:c => c.roe, fm:v => pct(v), type:"zone", read:"株主のお金でどれだけ効率よく稼いだか。8%以上が目安", z:v => v >= 8 ? ["ok","効率よく稼いでいる"] : v >= 5 ? ["warn","やや低い"] : ["bad","低い"]},
   dpsGrowth:{l:"増配率", f:c => c.dpsGrowth, fm:v => pct(v, 1, true), type:"none", read:"1株配当が前の年から何%増えたか"}
 };
@@ -2050,6 +2056,23 @@ function autoOut(k, c, extra){
 }
 function prevEntryOf(code){ if (!S.sel || S.sel.kind === "watch") return null; const pk = prevYearKey(); return pk && S.years[pk].entries ? S.years[pk].entries[code] || null : null; }
 
+// PBR 1倍未満のときの読み方：ROE（稼ぐ力）と、会社の改善策の有無を合わせて見る
+function pbrRead(e, c){
+  if (c.pbr == null || !(c.pbr < 1)) return "";
+  const roe = c.roe, plan = e.pbrPlan || "";
+  let st, msg;
+  if (roe == null) { st = "na"; msg = "ROEを入れると、割安か「割安のわな」かを判定します"; }
+  else if (roe >= 8) { st = "ok"; msg = plan === "no" ? "稼ぐ力はあるのに安い。会社が株価を気にしていないと、安いまま続くこともある" : "稼ぐ力はあるのに安い（狙い目の可能性）"; }
+  else if (roe >= 5) { st = plan === "yes" ? "warn" : "warn"; msg = plan === "yes" ? "稼ぐ力はふつう。改善策が実行されれば見直される可能性" : "稼ぐ力がふつうなので安い。改善策がなければ安いままかも"; }
+  else { st = plan === "yes" ? "warn" : "bad"; msg = plan === "yes" ? "稼ぐ力が弱いので安い。改善策が本当に実行されるか毎年確認" : "割安のわなに注意（稼ぐ力が弱く、安いのには理由がある）"; }
+  const sym = {ok:"○", warn:"△", bad:"×", na:"—"};
+  return `<div class="pbrbox">
+    <div class="verdictline">PBR 1倍未満の読み方：<span class="chip ${st}">${sym[st]} ${esc(msg)}</span></div>
+    <p class="small muted" style="margin:6px 0">PBR ${fmt(c.pbr, 2)}倍 ＝ 会社の純資産より株価が安い。理屈の上では割安だが、市場は「株主のお金を預けても、期待（年8%前後）ほど増やせない」と見ていることが多い。ROE（稼ぐ力）が高いほど本当の割安、低いほど「安いのには理由がある（割安のわな）」。2023年から東証がPBR 1倍割れの会社に改善を求めていて、増配・DOEの導入・自社株買いなどの対策を出す会社が増えている</p>
+    <label class="field" style="max-width:520px">会社の改善策（決算説明資料・中期経営計画で「資本コスト」「PBR」「ROE目標」を探す）
+      <select data-f="pbrPlan"${S.readOnly ? " disabled" : ""}><option value=""${plan === "" ? " selected" : ""}>まだ確認していない</option><option value="yes"${plan === "yes" ? " selected" : ""}>ある（増配・DOE・自社株買い・ROE目標など）</option><option value="no"${plan === "no" ? " selected" : ""}>見当たらない</option></select></label>
+  </div>`;
+}
 function calcOut(kind, e, c, pe){
   const pc = pe ? calc(pe) : null;
   const cell = (k, sub) => { const g = G[k], v = g.f(c), z = gz(k, v);
@@ -2057,7 +2080,7 @@ function calcOut(kind, e, c, pe){
     if (pc && sub !== false){ const pv = g.f(pc); if (pv != null && v != null && isFinite(pv) && isFinite(v)){
       d = g.fm === oku ? "前の年から " + (v - pv > 0 ? "+" : "") + oku(v - pv) : /%$/.test(g.fm(1)) ? "前の年から " + (v - pv > 0 ? "+" : "") + fmt(v - pv) + "pt" : "前の年から " + (pv ? pct((v / pv - 1) * 100, 1, true) : "—"); } }
     return `<div class="cell"><span class="k">${esc(g.l)}</span><span class="v">${v == null || !isFinite(v) ? (k === "fcfPayout" && c.fcfPayout === Infinity ? "FCFがマイナス" : "—") : g.fm(v)}</span>${z ? `<span><span class="chip tiny ${z[0]}">${esc(z[1])}</span></span>` : ""}${d ? `<span class="f">${esc(d)}</span>` : ""}<span class="f">${esc(gread(k))}</span></div>`; };
-  let cells = "", v = null, need = [];
+  let cells = "", v = null, need = [], extra = "";
   if (kind === "bs"){
     cells = cell("eq") + cell("netCash") + `<div class="cell"><span class="k">現金 / 有利子負債</span><span class="v" style="font-size:14px">${oku(c.cash)} / ${oku(c.debt)}</span><span class="f">有利子負債＝利息を払う借金（借入金・社債など）</span></div>`;
     if (c.eq == null) need.push("自己資本比率"); if (c.cash == null) need.push("現金及び預金"); if (c.debt == null) need.push("有利子負債");
@@ -2076,8 +2099,8 @@ function calcOut(kind, e, c, pe){
     else if (c.opcf <= 0) v = ["bad", "本業で現金が出ていっている（営業CFが赤字）"];
     else if (c.ocfRatio != null && c.ocfRatio < 0.7) v = ["warn", "見せかけの増益の疑いあり（利益ほど現金が入っていない）"];
     else if (g != null && g < -20) v = ["warn", "営業CFが大きく減った。理由をメモに"];
-    else if (c.fcfPayout === Infinity || (c.fcfPayout != null && c.fcfPayout > 100)) v = ["warn", "利益の裏付けはあるが、配当が自由に使えるお金を上回っている"];
-    else v = ["ok", "利益の裏付けあり"];
+    else if (c.fcfPayout === Infinity || (c.fcfPayout != null && c.fcfPayout > 100)) v = ["warn", "利益どおりお金は入っているが、配当が自由に使えるお金を上回っている"];
+    else v = ["ok", "利益どおりお金が入っている"];
   } else {
     const r = c.per != null && c.peerPer ? c.per / c.peerPer : null;
     cells = cell("per") + cell("pbr", false) + cell("roe", false) + `<div class="cell"><span class="k">同業と比べたPER</span><span class="v">${r == null ? "—" : fmt(r, 2) + "倍"}</span><span class="f">自分のPER ÷ 同業のPER（${c.peerAuto ? esc(fmt(c.peerPer)) + "倍：" + esc(peerNote(c.peerAuto)) : c.peerPer != null ? esc(fmt(c.peerPer)) + "倍：自分で入れた値" : "未入力"}）。1倍より小さければ同業より割安</span></div>`;
@@ -2087,9 +2110,10 @@ function calcOut(kind, e, c, pe){
     else if (r <= 1.15) v = ["warn", "妥当（同業と同じくらい）"];
     else v = ["bad", "割高（同業より高い）"];
     if (v && c.roe != null && c.roe < 5 && v[0] === "ok") v = ["warn", "PERは同業より安いが、ROEが低い（安いのには理由があるかも）"];
+    extra = pbrRead(e, c);
   }
   const sym = {ok:"○", warn:"△", bad:"×", na:"—"};
-  return `<div class="calc">${cells}</div><div class="verdictline">自動判定：${v ? `<span class="chip ${v[0]}">${sym[v[0]]} ${esc(v[1])}</span>` : `<span class="small">数値タブに数字を入れると判定します</span>`}</div>`
+  return `<div class="calc">${cells}</div><div class="verdictline">自動判定：${v ? `<span class="chip ${v[0]}">${sym[v[0]]} ${esc(v[1])}</span>` : `<span class="small">数値タブに数字を入れると判定します</span>`}</div>${extra}`
     + (need.length ? `<p class="small" style="margin:0">未入力：${esc(need.join("・"))}</p>` : "");
 }
 function calcBlock(sec){
@@ -2115,7 +2139,7 @@ function stockYearTable(code){
         const out = `<td class="num ${cls}">${v == null || !isFinite(v) ? "—" : g.fm(v)}</td>`; prev = v; return out; }).join("");
       const ch = hist.length > 1 ? `<td class="num">${diff(k, g.f(hist[hist.length - 2].c), g.f(hist[hist.length - 1].c))}</td>` : "";
       return `<tr><td class="l">${esc(g.l)}</td>${tds}${ch}<td class="read">${esc(gread(k))}</td></tr>`; }).join("")}
-    <tr><td class="l">総合判定</td>${hist.map(h => `<td>${chip(h.s.judge)}</td>`).join("")}${hist.length > 1 ? "<td></td>" : ""}<td class="read">点数と足切りで決まる（概要タブの点数を参照）</td></tr>
+    <tr><td class="l">総合判定</td>${hist.map(h => `<td>${chip(h.s.judge)}</td>`).join("")}${hist.length > 1 ? "<td></td>" : ""}<td class="read">点数と警戒項目で決まる（概要タブの点数を参照）</td></tr>
   </tbody></table></div>
   <p class="small" style="margin:6px 0 0">色の意味：株価・配当・売上・利益のように<b>増えたか減ったかで見る項目</b>は、前の年より増えたら緑・減ったら赤。配当性向・自己資本比率のように<b>水準で見る項目</b>は、目安の範囲なら緑・注意なら黄・危険なら赤。</p>`;
 }
@@ -2179,8 +2203,8 @@ function renderDrawer(){
   let body = "";
   const qRec = () => { const qc = quickChecks(e, c), n = qCount(qc), cuts = quickCuts(e, c), groups = [...new Set(qc.map(x => x[3]))];
     return `<div class="dsec"><h4>ざっと見た結果 ${qSummary(n)}</h4>
-      ${cuts.length ? `<div class="banner small" style="border-color:var(--bad);color:var(--bad);margin:6px 0">足切りに当たっています：${esc(cuts.join("・"))}</div>` : ""}
-      ${groups.map(gname => `<div style="font-weight:600;font-size:12px;margin:10px 0 4px;color:var(--muted)">${esc(gname === "重要" ? "点数の基準（重要・各2点）" : gname === "補助" ? "点数の基準（補助・各1点）" : "足切り・新規購入の基準")}</div>
+      ${cuts.length ? `<div class="banner small" style="border-color:var(--bad);color:var(--bad);margin:6px 0">警戒項目に該当しています：${esc(cuts.join("・"))}</div>` : ""}
+      ${groups.map(gname => `<div style="font-weight:600;font-size:12px;margin:10px 0 4px;color:var(--muted)">${esc(gname === "重要" ? "点数の基準（重要・各2点）" : gname === "補助" ? "点数の基準（補助・各1点）" : "警戒項目・新規購入の基準")}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 16px">
       ${qc.filter(x => x[3] === gname).map(([l, z, note]) => `<div class="critrow"><span class="chip ${z || "na"}">${z === "ok" ? "○" : z === "warn" ? "△" : z === "bad" ? "×" : "—"}</span><span>${esc(l)}<br><span class="small">${esc(note)}</span></span><span></span></div>`).join("")}</div>`).join("")}`; };
   if (S.dtab === "quick"){
@@ -2213,7 +2237,7 @@ function renderDrawer(){
         ...[k3.opm, k3.eq, k3.cf].map(([lab, , , kind]) => [lab, IN3[kind](), HINT3[kind] + (k3.std && lab === k3.opm[0] ? `／標準の基準は営業利益率 ${st.opmMin}%以上` : k3.std && lab === k3.eq[0] ? `／標準の基準は${lblOf("eq", e, "自己資本比率")} ${st.eqMin}%以上` : "")]),
         ...(finKind(e) ? [] : [["現金等の推移", seg("t_cash") + autoT("t_cash"), "過去5年の現金等が増えているか"]]),
         ["1株配当の推移", seg("t_dps") + autoT("t_dps"), "過去5年で増配が続いているか"]]],
-      ["足切り・新規購入", [
+      ["警戒項目・新規購入", [
         ["過去10年で減配していない", segQ("qCut", ["なし","あり"]), "IRBANKの銘柄ページ「決算まとめ」の1株配当の列で、過去10年に前の年より下がった年がないか"],
         [`配当利回り ${st.newYieldMin}%以上`, `<span class="qpair">予想配当 ${qi("nextDps", "円")}</span><span class="qpair">÷ 株価 ${qi("price", "円", 100)}</span>`, "予想配当は最新の決算短信サマリー情報「配当の状況」の（予想）の行の年間配当金、株価はYahoo!ファイナンスの銘柄ページの現在値"],
         ...(k3.g && k3.g.id === "fin" ? [] : [["配当方針がある", `<div class="stseg" role="group">${FACS.find(F => F.k === "divt").opts.map(([v, l, col, sh]) => `<button type="button" data-fac="divt" data-v="${v}" aria-pressed="${(m.fac || {}).divt === v}"${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div>`, "守る型＝累進配当・DOEの下限／連動型＝配当性向○%／方針なし＝数値の目標がない。決算短信の「利益配分に関する基本方針」や中期経営計画で確認"]])]],
@@ -2224,7 +2248,7 @@ function renderDrawer(){
         ${S.readOnly ? "" : ` <button class="btn sm" type="button" id="qAgain">もう一度検討する</button>`}</div>` : ""}
       <div class="dsec"><h4>ざっと見る ${qSummary(n, cuts)}<span class="small" style="font-weight:400">IRBANKの銘柄ページ「決算まとめ」（年ごとの業績・配当・CFの表とグラフ）と、最新の決算短信サマリー情報でほぼ埋まります</span></h4>
         ${QLINKS(e.code).length ? `<div class="qlinks">${QLINKS(e.code).map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}</div>` : ""}
-        ${cuts.length ? `<div class="banner small" style="border-color:var(--bad);color:var(--bad);margin:8px 0 0">足切りに当たっています：${esc(cuts.join("・"))}</div>` : ""}
+        ${cuts.length ? `<div class="banner small" style="border-color:var(--bad);color:var(--bad);margin:8px 0 0">警戒項目に該当しています：${esc(cuts.join("・"))}</div>` : ""}
         ${k3.g ? `<div class="banner small" style="margin:8px 0 0">「${esc(k3.g.l)}」なので、一部を業種別の基準で見ています（${esc(k3.g.why)}）。<br>${k3.std ? `標準の基準も満たしているかも並べて表示します（${k3.std.opm === "ok" && k3.std.eq === "ok" ? "<b>どちらも標準の基準を満たしています</b>。上限の割合にも数えません" : "標準の基準に届かない項目があるので、上限の割合に数えます"}）。<br>` : "金融は業種別の基準だけで判定します（標準の基準とは意味が違うため）。<br>"}基準を緩めて保有している銘柄は、今 <b>${fmt(rs.pct)}%</b>（上限 ${S.settings.relaxMax}%）${rs.pct >= S.settings.relaxMax ? `<span style="color:var(--bad)">。上限に達しているので、買うならほかを減らす必要があります</span>` : ""}</div>` : ""}
         <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:6px 14px;align-items:center">
           <label class="small" style="display:flex;align-items:center;gap:6px">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select></label>
@@ -2243,7 +2267,7 @@ function renderDrawer(){
           <p><b>1. 赤字の棒がある？</b>（EPS・営業CF）→ あれば ×</p>
           <p><b>2. 直近の棒は、5年前と比べてどう？</b> 明らかに低い → ×、同じくらい → △、明らかに高い（目安：1割以上）→ 3へ</p>
           <p><b>3. 途中で下がった年は？</b> 2回以上 → △、1回だけでもガクッと大きい → △、なしか小さな下げが1回 → ○</p>
-          <p><b>1株配当</b>は「階段を上がるように増えている → ○、ずっと同じ → △、一度でも下がっている → ×」。<b>迷ったら△</b>（△は足切りにならず、本レビューで確かめられます）。数字できっちり決めたいときだけ、各行の「数字で判定」を使います。</p></details>
+          <p><b>1株配当</b>は「階段を上がるように増えている → ○、ずっと同じ → △、一度でも下がっている → ×」。<b>迷ったら△</b>（△は警戒項目にならず、本レビューで確かめられます）。数字できっちり決めたいときだけ、各行の「数字で判定」を使います。</p></details>
         <details class="fachint" style="margin-top:10px"${stageOf(e) === "hold" ? " open" : ""}><summary>株価を動かす要因（任意。選ばなければ業種から推定＝点線の枠）</summary>
           <div class="facsel">${FACS.map(F => `<div class="field">${esc(F.l)}：${esc(F.q)}<div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}" data-v="${v}" title="${esc(l)}" aria-pressed="${(m.fac || {})[F.k] === v}"${!(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
           ${(gs => gs.length ? `<p class="small" style="margin:6px 0 0">この銘柄が埋められる偏り：${gs.map(g => `<span class="chip tiny ok" style="margin:0 2px">${esc(g.l)}</span>`).join("")}</p>` : "")(gapsOf(e, c))}</details>
@@ -2251,7 +2275,7 @@ function renderDrawer(){
         ${(() => { const bad = qc.filter(x => x[1] === "bad").map(x => x[0]), items = [...bad, ...cuts.filter(cu => !bad.some(b => missReason(b) === missReason(cu)))]; if (!items.length) return "";
           const ms = missState(e), ck = (k, l) => `<label class="check"><input type="checkbox" data-c="${k}"${e[k] ? " checked" : ""}${S.readOnly ? " disabled" : ""}> ${esc(l)}</label>`;
           return `<div class="misschk"><h5>見送る前に1分：見逃しチェック</h5>
-            <div class="small">×や足切りが出ている項目と、会計やタイミングのせいで「悪く見えるだけ」のよくある理由：</div>
+            <div class="small">×の項目や警戒項目に該当した項目と、会計やタイミングのせいで「悪く見えるだけ」のよくある理由：</div>
             <ul>${items.map(l => `<li><b>${esc(l)}</b>：${esc(missReason(l))}</li>`).join("")}</ul>
             ${MISS_Q.map(([k, l]) => ck(k, l)).join("")}
             ${ck("missReal", "確認したが、どれにも当てはまらない（本当に悪い）")}
@@ -2293,7 +2317,7 @@ function renderDrawer(){
       ${crit}
       ${isW ? "" : `<div class="dsec"><h4>年ごとの比較<span class="small" style="font-weight:400">「数値」タブに入れた各年の数字</span></h4>${stockYearTable(e.code)}</div>`}
       <div class="dsec"><h4>点数</h4><div class="score">
-        ${s.cuts.length ? `<div class="srow" style="color:var(--bad)"><span>足切り</span><span>${esc(s.cuts.join("・"))}</span></div>` : ""}
+        ${s.cuts.length ? `<div class="srow" style="color:var(--bad)"><span>警戒項目</span><span>${esc(s.cuts.join("・"))}</span></div>` : ""}
         ${s.items.map(i => `<div class="srow"><span>${esc(i.label)} <span class="muted small">${esc(i.note)}</span></span><span class="num">${i.pts}/${i.max}</span></div>`).join("")}
         <div class="srow tot"><span>合計</span><span class="num">${s.total}/10</span></div></div></div>
       <div class="dsec"><h4>推移の判定<span class="small" style="font-weight:400">${isW ? "「数値」タブの「過去の決算」と今の数字から自動で判定" : "各年に入れた数値から自動で判定（最大5期分）"}</span></h4><div class="trend">${TRENDS.filter(([k]) => !(finKind(e) && (k === "t_cf" || k === "t_cash"))).map(([k, l0]) => { const l = lblOf(k, e, l0), a = e._auto && e._auto[k];

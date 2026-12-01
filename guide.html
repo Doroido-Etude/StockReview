@@ -117,6 +117,24 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
   body > .backbtn{display:block;width:max-content;margin:8px 16px 0 auto}
   svg .lbl{font-size:14px} svg .glbl{font-size:13px} svg .val, svg .gval{font-size:13px}
 }
+
+body:not([data-tab="fig"]) header .lead, body:not([data-tab="fig"]) header .note, body:not([data-tab="fig"]) header .toc{display:none}
+.mchips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
+.mchips button{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 12px;font:inherit;font-size:.85rem;color:var(--muted);cursor:pointer}
+.mchips button[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.mcard{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--panel,#fff)}
+.mcard h3{margin:0;font-size:1rem}
+.mcard .mcalc{font-size:.8rem;color:var(--muted)}
+.mcard .mknow{margin:0;font-size:.9rem}
+.mscale{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.mscale li{display:grid;grid-template-columns:1.4em 1fr;column-gap:4px;align-items:baseline;font-size:.85rem;text-align:left}
+.mscale .md{grid-column:2;color:var(--muted);font-size:.8rem;line-height:1.5}
+.mscale .mk{font-weight:700}
+.mscale .mk.ok{color:var(--ok)} .mscale .mk.warn{color:var(--warn)} .mscale .mk.bad{color:var(--bad)}
+.mscale .mv{font-weight:600}
+.mcard details{font-size:.82rem;color:var(--muted)} .mcard summary{cursor:pointer}
+@media (max-width:640px){ .mgrid{grid-template-columns:1fr} .mchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} .mchips button{flex:none} }
 </style>
 
 <div class="wrap">
@@ -127,7 +145,11 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <nav class="toc" aria-label="目次"><a href="#s1">① 売上〜営業利益</a><a href="#s2">② 営業利益〜当期純利益</a><a href="#s3">③ 営業CF</a><a href="#s4">④ 投資CF・財務CF</a><a href="#s5">⑤ 資産</a><a href="#s6">⑥ 負債・純資産</a><a href="#s7">日本基準と国際会計基準の違い</a><a href="#s8">図に入れていない表</a></nav>
   </header>
 
-  <div class="gtabs" role="tablist"><button type="button" role="tab" data-p="fig" aria-selected="true">図で見る</button><button type="button" role="tab" data-p="map" aria-selected="false">対応表</button><button type="button" role="tab" data-p="std" aria-selected="false">会計基準の見分け方</button></div>
+  <div class="gtabs" role="tablist"><button type="button" role="tab" data-p="fig" aria-selected="true">図で見る</button><button type="button" role="tab" data-p="map" aria-selected="false">対応表</button><button type="button" role="tab" data-p="met" aria-selected="false">指標の読み方</button><button type="button" role="tab" data-p="std" aria-selected="false">会計基準</button></div>
+
+  <div class="tabp" data-p="met" hidden>
+  <section class="card" id="met"><h2>指標の読み方</h2><p class="pdesc">それぞれの数字から何が分かるか、どんな値ならどう評価するか。○△×はレビュー帳の判定と同じ目安です。</p><div class="mchips" role="tablist"></div><div class="mgrid"></div></section>
+  </div>
 
   <div class="tabp" data-p="std" hidden>
   <section class="card" id="s9" aria-labelledby="t9">
@@ -248,7 +270,7 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
     <details open><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
         <tr><td>営業CFの符号</td><td>プラスかマイナスか</td><td><span class="g-ok">プラス</span>：本業でお金が入っている<br><span class="g-bad">マイナス</span>：本業でお金が出ていっている。理由が売掛金・在庫の一時的な増加か、本業の赤字かを分けて見る</td></tr>
-        <tr><td>利益の現金の裏付け</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益どおりお金が入っている（減価償却費があるので普通は1倍を超える）<br><span class="g-warn">0.7〜1倍</span>：やや少ない<br><span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
+        <tr><td>利益のうち現金で入った割合</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益どおりお金が入っている（減価償却費があるので普通は1倍を超える）<br><span class="g-warn">0.7〜1倍</span>：やや少ない<br><span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
         <tr class="jonly"><td>★の項目</td><td>減価償却費・減損損失・のれん償却額など</td><td>減価償却費が大きい：設備をたくさん持つ業種。毎年の設備投資が必要なので④の投資CFとセットで見る<br>減損損失の取り消し：その年にお金は出ていない</td></tr>
         <tr class="ionly"><td>★の項目</td><td>減価償却費及び償却費・減損損失など</td><td>国際会計基準の減価償却費には、リースで借りている物（使用権資産）の分も入る。のれんは償却しないので、のれん償却額の行はない</td></tr>
         <tr><td>売上債権の増減額</td><td>売上の伸びと比べる</td><td>売上の伸び以上にマイナス（＝売掛金が増加）：代金の回収が遅れている。押し込み販売や粉飾でよく出る形。翌年に回収されたかを確認</td></tr>
@@ -354,6 +376,7 @@ svg .lbl, svg .glbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var
   </div>
 </div>
 
+<script src="metrics.js"></script>
 <script>
 // ---- 項目の定義（決算短信・日本基準の並び順）----
 // 行の種類：i=項目（値はパターンのデータ）、s=段階の合計（0から数えた合計）、r=ここからスタート（前の図の合計）、g=直前のn個の項目の合計（グループ）
@@ -723,7 +746,7 @@ function verdicts(V){
     : ["bad","×",`営業利益率 <b>${pct(opm)}</b>。本業が赤字。一番重い状態`]);
   out.v1.push(["na","—",`売上総利益率（粗利率） <b>${pct(V.gross / V.sales)}</b>、販管費率 <b>${pct(-V.sga / V.sales)}</b>。どちらも前年と比べて変化を見る`]);
   if (cur === "core") out.v1.push(["warn","△","売上が1割減ったのに、原価や人件費はすぐには減らないので、利益が売上以上に落ちている"]);
-  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で現金の裏付けを確認する`]);
+  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で利益どおりお金が入っているかを確認する`]);
   const gap = V.ord - V.op;
   out.v2.push(Math.abs(gap) <= Math.max(5, Math.abs(V.op) * .1) ? ["ok","○",`経常利益 − 営業利益 = <b>${fmt(gap)}億円</b>。差が小さく、本業以外の影響は少ない`] : ["warn","△",`経常利益 − 営業利益 = <b>${fmt(gap)}億円</b>。支払利息 ${fmtT(-V.noe_int)}億円が重い`]);
   if (V.ord > 0 && -V.spl >= V.ord * .2) out.v2.push(["warn","△",`特別損失合計 <b>${fmtT(-V.spl)}億円</b>は経常利益の${Math.round(-V.spl / V.ord * 100)}%。中身は減損損失${fmtT(-V.spl_imp)}億円。1回きりかを確認し、③で現金への影響を見る`]);
@@ -770,7 +793,7 @@ function verdictsI(V){
   out.v1.push(cm >= .10 ? ["ok","○",`コア営業利益率（一時的な損益を除く） <b>${pct(cm)}</b>。10%以上で、本業の稼ぐ力は強い`] : cm >= .05 ? ["warn","△",`コア営業利益率 <b>${pct(cm)}</b>。業種によっては普通`] : cm >= 0 ? ["warn","△",`コア営業利益率 <b>${pct(cm)}</b>。低い`] : ["bad","×",`コア営業利益率 <b>${pct(cm)}</b>。本業が赤字`]);
   out.v1.push(Math.abs(V.opi - V.core) >= Math.max(5, Math.abs(V.core) * .2) ? ["warn","△",`営業利益 ${fmtT(V.opi)}億円とコア営業利益 ${fmtT(V.core)}億円の差が大きい（<b>${fmt(V.opi - V.core)}億円</b>）。その他の費用（減損 ${fmtT(-V.spl_imp)}億円など）の中身を決算説明資料で確認`] : ["ok","○",`営業利益率 <b>${pct(opm)}</b>。コア営業利益との差は小さく、一時的な損益の影響は少ない`]);
   if (cur === "core") out.v1.push(["warn","△","売上が1割減ったのに、原価や人件費はすぐには減らないので、利益が売上以上に落ちている"]);
-  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で現金の裏付けを確認する`]);
+  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で利益どおりお金が入っているかを確認する`]);
   const fn = V.finc + V.fcost;
   out.v2.push(Math.abs(fn) <= Math.max(5, Math.abs(V.opi) * .1) ? ["ok","○",`金融収益 ＋ 金融費用 = <b>${fmt(fn)}億円</b>。差が小さく、利息や為替の影響は少ない`] : ["warn","△",`金融収益 ＋ 金融費用 = <b>${fmt(fn)}億円</b>。支払利息 ${fmtT(-V.noe_int)}億円が重い`]);
   if (V.prei > 0){ const tr = -V.taxi / V.prei; out.v2.push(tr >= .25 && tr <= .35 ? ["ok","○",`税率 <b>${pct(tr)}</b>。普通の水準`] : ["warn","△",`税率 <b>${pct(tr)}</b>。普通（25〜35%）から外れている`]); }
@@ -854,15 +877,31 @@ let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() 
 // タブ（図で見る／対応表／会計基準の見分け方）
 (() => {
   const tabs = [...document.querySelectorAll(".gtabs button")], panes = [...document.querySelectorAll(".tabp")];
-  const go = (p, scroll) => { tabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.p === p))); panes.forEach(x => x.hidden = x.dataset.p !== p);
+  const go = (p, scroll) => { document.body.dataset.tab = p; tabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.p === p))); panes.forEach(x => x.hidden = x.dataset.p !== p);
     try { localStorage.setItem("kf_tab", p); } catch(e) {} if (p === "fig") window.dispatchEvent(new Event("resize")); };
   tabs.forEach(b => b.addEventListener("click", () => go(b.dataset.p, true)));
   document.querySelectorAll('.toc a[href^="#"]').forEach(a => a.addEventListener("click", () => go("fig")));
   const setH = () => document.documentElement.style.setProperty("--tabsH", document.querySelector(".gtabs").offsetHeight + "px");
   setH(); addEventListener("resize", setH);
   let first = "fig"; try { first = localStorage.getItem("kf_tab") || "fig"; } catch(e) {}
-  if (location.hash === "#s0") first = "map"; else if (location.hash === "#s9") first = "std";
+  if (location.hash === "#s0") first = "map"; else if (location.hash === "#met") first = "met"; else if (location.hash === "#s9") first = "std";
   if (!tabs.some(b => b.dataset.p === first)) first = "fig"; go(first, false);
+})();
+
+// 指標の読み方（metrics.js から作る）
+(() => {
+  const G = window.METRIC_GROUPS || [], M = window.METRICS || [], chips = document.querySelector(".mchips"), grid = document.querySelector(".mgrid");
+  if (!chips || !grid) return;
+  const e = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const mk = {ok:"○", warn:"△", bad:"×"};
+  const show = g => { chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === g))); try { localStorage.setItem("kf_mg", g); } catch(x) {}
+    grid.innerHTML = M.filter(m => m.g === g).map(m => `<article class="mcard" id="m-${e(m.id)}"><h3>${e(m.name)}</h3><div class="mcalc">計算：${e(m.calc)}</div><p class="mknow">${e(m.know)}</p>
+      <ul class="mscale">${m.scale.map(([st, a, b]) => `<li><span class="mk ${st}">${mk[st]}</span><span class="mv">${e(a)}</span><span class="md">${e(b)}</span></li>`).join("")}</ul>
+      <details><summary>だまされやすいところ</summary><p style="margin:6px 0 0">${e(m.trap)}</p></details></article>`).join(""); };
+  chips.innerHTML = G.map(([k, l]) => `<button type="button" role="tab" data-g="${k}">${e(l)}</button>`).join("");
+  chips.addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) show(b.dataset.g); });
+  let g0 = G[0] && G[0][0]; try { g0 = localStorage.getItem("kf_mg") || g0; } catch(x) {} if (!G.some(([k]) => k === g0)) g0 = G[0][0];
+  show(g0);
 })();
 </script>
 </body></html>
