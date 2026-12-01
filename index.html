@@ -38,7 +38,8 @@
   --f-pos:#4f8fcf; --f-neu:#34404f; --f-neg:#b38a22; --f-na:#202834; --f-d1:#23435f; --f-d2:#3f78ad; --f-d3:#8cc0ec;
   --c1:#4f8fcf; --c2:#b38a22; --c3:#3577b8; --c4:#a87632; --c5:#7a80c8; --c6:#17988a; --c7:#a08a20; --c8:#6f7b8a; color-scheme:dark}
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.6}
+html{overflow-y:scroll;scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.6}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--panel)}
 .num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .wrap{max-width:none;margin:0 auto;padding-left:max(clamp(16px,2.5vw,40px),env(safe-area-inset-left,0px));padding-right:max(clamp(16px,2.5vw,40px),env(safe-area-inset-right,0px))}
@@ -548,7 +549,19 @@ function labelCells(root){
       const long = td.textContent.trim().length > 22 || !!td.querySelector("input,select,textarea,.seg,.stseg,details"); if (td.classList.contains("lt") !== long) td.classList.toggle("lt", long); } }
   });
 }
-new MutationObserver(() => { if (abbrQ) return; abbrQ = true; requestAnimationFrame(() => { abbrQ = false; markAbbr(document.body); labelCells(document.body); }); }).observe(document.body, {childList:true, subtree:true});
+// ルールタブの表は、文字の多い列ほど幅を広くする（文字数の合計に合わせて配分）
+function fitCols(root){
+  root.querySelectorAll(".rules table").forEach(t => {
+    if (t.dataset.fit) return; const hr = t.tHead && t.tHead.rows[0]; if (!hr) return;
+    const n = hr.cells.length, len = Array(n).fill(0);
+    for (const tb of t.tBodies) for (const tr of tb.rows) [...tr.cells].forEach((td, i) => { if (i < n && (td.colSpan || 1) === 1) len[i] += td.textContent.trim().length; });
+    const w = len.map(x => Math.pow(x + 20, .75)), tot = w.reduce((a, b) => a + b, 0);
+    t.style.tableLayout = "fixed"; t.style.width = "100%";
+    [...hr.cells].forEach((th, i) => th.style.width = Math.max(12, w[i] / tot * 100).toFixed(1) + "%");
+    t.dataset.fit = "1";
+  });
+}
+new MutationObserver(() => { if (abbrQ) return; abbrQ = true; requestAnimationFrame(() => { abbrQ = false; markAbbr(document.body); labelCells(document.body); fitCols(document.body); }); }).observe(document.body, {childList:true, subtree:true});
 const term = (k, label) => `<span class="term" data-tip="${esc(TERMS[k][0] + "：" + TERMS[k][1])}">${esc(label || TERMS[k][0])}</span>`;
 // 景気敏感 / ディフェンシブ：業種ごとの初期設定（ルールタブで変更できる）
 const SECTORS = ["水産・農林業","鉱業","建設業","食料品","繊維製品","パルプ・紙","化学","医薬品","石油・石炭製品","ゴム製品","ガラス・土石製品","鉄鋼","非鉄金属","金属製品","機械","電気機器","輸送用機器","精密機器","その他製品","電気・ガス業","陸運業","海運業","空運業","倉庫・運輸関連業","情報・通信業","卸売業","小売業","銀行業","証券業","保険業","その他金融業","不動産業","サービス業"];
@@ -1931,7 +1944,7 @@ function renderRules0(){
     <h2 style="margin-top:18px">業種別の基準（一部を緩める業種）</h2>
     <p class="small">標準の基準が業種の性質に合わない3つの業種だけ、自己資本比率・営業利益率などをその業種の中では厳しめの値に置き換え、代わりの条件を必ず加えます。足切り（減配・営業CFの赤字・配当性向100%超・EPSの赤字）はどの業種も同じです（金融だけは営業CFの赤字を足切りにしません）。業種別の基準のおかげで満たしている銘柄は、合わせて投資額の${st.relaxMax}%までにします。</p>
     <div class="tablewrap"><table><thead><tr><th class="l">業種</th><th class="l">置き換える基準</th><th class="l">標準の基準（参考）</th><th class="l">理由</th></tr></thead><tbody>
-      ${RELAX.map(g => `<tr><td class="l" style="white-space:nowrap"><b>${esc(g.l)}</b><small style="display:block;color:var(--muted)">${esc(g.sectors.join("・"))}</small></td><td class="l" style="white-space:normal">${esc(g.rule(st))}</td><td class="l" style="white-space:normal">${g.id === "fin" ? "比べない（金融では意味が違うため）" : `営業利益率 ${st.opmMin}%以上／自己資本比率 ${st.eqMin}%以上。満たしていれば同じ業種の中でも余裕があり、上限の割合にも数えない`}</td><td class="l" style="white-space:normal">${esc(g.why)}</td></tr>`).join("")}
+      ${RELAX.map(g => `<tr><td class="l"><b>${esc(g.l)}</b><small style="display:block;color:var(--muted)">${esc(g.sectors.join("・"))}</small></td><td class="l" style="white-space:normal">${esc(g.rule(st))}</td><td class="l" style="white-space:normal">${g.id === "fin" ? "比べない（金融では意味が違うため）" : `営業利益率 ${st.opmMin}%以上／自己資本比率 ${st.eqMin}%以上。満たしていれば同じ業種の中でも余裕があり、上限の割合にも数えない`}</td><td class="l" style="white-space:normal">${esc(g.why)}</td></tr>`).join("")}
     </tbody></table></div>
     <p class="small">基準を変えるのは年1回のレビューのときだけにして、銘柄を見ている最中には変えないようにします。</p>
     <h2 style="margin-top:18px">新規購入の基準（安定した配当＋着実な成長）</h2>
@@ -1945,7 +1958,7 @@ function renderRules0(){
     <div class="tablewrap"><table><thead><tr><th class="l">銘柄の状態</th><th class="l">書くこと</th></tr></thead><tbody>
       <tr><td>継続保有</td><td>サマリ／1. 決算短信（要約）／3. 次期の業績予想</td></tr>
       <tr><td>要確認・要注意、または買い増しを考えている</td><td>サマリ／1〜7すべて</td></tr>
-      <tr><td>買う候補</td><td>サマリ／1〜7すべて ＋「基本情報」タブ（株主還元方針／過去の配当推移／業績の複数年トレンド／事業の競争優位性／過去の不祥事・訴訟）</td></tr>
+      <tr><td>買う候補</td><td>サマリ／1〜7すべて ＋「基本情報」タブ（株主還元方針、過去の配当推移、業績の複数年トレンド、事業の競争優位性、過去の不祥事・訴訟）</td></tr>
     </tbody></table></div>
     <h2 style="margin-top:18px">景気敏感とディフェンシブの分け方</h2>
     <p class="small">銘柄の業種から自動で分けます。業種ごとの分け方はここで変えられます（ダッシュボードの円グラフや「景気敏感セクターの割合」にすぐ反映されます）。</p>
