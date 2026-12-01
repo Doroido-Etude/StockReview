@@ -539,7 +539,10 @@ function markAbbr(root){
   for (const n of list){ const f = document.createDocumentFragment(), t = n.nodeValue; let i = 0; ABBR_RE.lastIndex = 0;
     for (const m of t.matchAll(ABBR_RE)){ if (m.index > i) f.append(t.slice(i, m.index)); const sp = document.createElement("span"), T = TERMS[ABBR[m[1]]];
       sp.className = "term"; sp.dataset.tip = T[0] + "：" + T[1]; sp.textContent = m[1]; f.append(sp); i = m.index + m[1].length; }
-    if (i < t.length) f.append(t.slice(i)); n.replaceWith(f); }
+    if (i < t.length) f.append(t.slice(i));
+    // 親が横並び・縦並び（flex）だと、分けた文字がそれぞれ別の行になるので、ひとまとまりで包む
+    const p = n.parentElement, disp = p ? getComputedStyle(p).display : "";
+    if (/flex|grid/.test(disp)){ const w = document.createElement("span"); w.append(f); n.replaceWith(w); } else n.replaceWith(f); }
 }
 let abbrQ = false;
 // スマホで表をカード型に並べ替えるため、各セルに列の見出しを持たせる
