@@ -1,6 +1,6 @@
 // 配当株レビュー帳：オフラインでも開けるようにするための仕組み
 // 画面のファイルは「ネット優先、つながらなければ保存しておいたもの」、外部の部品（Firebase・フォント）は「保存しておいたもの優先」
-const CACHE = "haitou-v5";
+const CACHE = "haitou-v6";
 const SHELL = ["./", "index.html", "guide.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "metrics.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

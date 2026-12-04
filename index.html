@@ -465,11 +465,28 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
   .listtbl td:nth-child(3), .listtbl td:nth-child(5), .listtbl td:nth-child(6){display:block;grid-row:2}
   .listtbl td:nth-child(5){grid-column:1} .listtbl td:nth-child(6){grid-column:2} .listtbl td:nth-child(3){grid-column:3}
   .listtbl .mini{display:none}
+  .rules .tablewrap td{grid-column:1 / -1}
   .listtbl .cellbar{display:inline;justify-content:flex-start}
   .listtbl td:nth-child(1) .nmw{gap:6px}
   .simtbl td:nth-child(2)::before{display:none!important}
   .simtbl .eff{font-size:11px!important;line-height:1.6;padding:0 5px}
   .simtbl td input{width:100%;padding:4px 6px}
+}
+
+/* 購入の試算（画面が狭いとき）：下に結果の要約を出し、押すと結果へ移る */
+.simbar{display:none}
+@media (max-width:1279px){
+  .simbar{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:30;gap:6px 12px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.15);font-size:12px}
+  .simbar .sb-n{white-space:nowrap;font-family:var(--mono)} .simbar .sb-n .muted{font-family:inherit}
+  .simbar .btn{margin-left:auto}
+  .simgrid{padding-bottom:64px}
+}
+@media (max-width:640px){
+  .simbar{flex-wrap:nowrap;gap:8px;padding:6px 8px 6px 12px;font-size:11px}
+  .simbar .sb-n{display:flex;flex-direction:column;line-height:1.35;min-width:0} .simbar .sb-n > span{white-space:nowrap}
+  .simbar .btn{flex:none;padding:6px 10px}
+  .simstats{grid-template-columns:1fr 1fr;gap:6px}
+  .simstat{padding:8px 10px!important} .simstat > div:nth-child(2){font-size:14px}
 }
 </style>
 
@@ -1506,7 +1523,8 @@ function renderSim(){
       return (nw.length ? `<tr class="qg"><td colspan="7">買う候補（${nw.length}）：偏りが良くなる順</td></tr>` + nw.map(line).join("") : "")
         + (hd.length ? `<tr class="qg"><td colspan="7">保有中の銘柄を買い増す（${hd.length}）：偏りが良くなる順</td></tr>` + hd.map(line).join("") : ""); })()}</tbody></table></div>` : `<div class="empty">「買う候補」に銘柄を入れると、ここで試算できます。</div>`}
   </section>
-  </div><div class="simR">
+  </div><div class="simR" id="simR">
+  <div class="simbar" id="simbar"><span class="sb-n"><span class="muted">年間配当</span> <span>${yen(TB.div)} → <b>${yen(TA.div)}</b></span></span><span class="sb-n"><span class="muted">利回り</span> <span>${pct(TB.yoc, 2)} → <b>${pct(TA.yoc, 2)}</b></span></span><button class="btn sm primary" type="button" data-simjump>結果を見る ↓</button></div>
   <section class="block"><h2>買った後のポートフォリオ<span class="sub">今 → 買った後（投資額ベース）</span></h2>
     <div class="simstats">
       ${stat("投資額", TB.cost, TA.cost, yen)}
@@ -2892,5 +2910,19 @@ connect();
 <script>
 // スマホ：「株価を動かす要因」の箱で、銘柄名を開く・閉じる
 document.addEventListener("click", function(ev){ var b = ev.target.closest && ev.target.closest("[data-facmore]"); if (!b) return; var box = b.closest(".facbox"); box.classList.toggle("open"); b.textContent = box.classList.contains("open") ? "銘柄を閉じる" : "銘柄を見る"; });
+</script>
+<script>
+// 購入の試算：下の要約の「結果を見る」で結果へ、結果を見ているときは「候補に戻る」で戻る
+document.addEventListener("click", function(ev){ var b = ev.target.closest && ev.target.closest("[data-simjump]"); if (!b) return;
+  var r = document.getElementById("simR"); if (!r) return;
+  var inR = r.getBoundingClientRect().top < innerHeight * 0.5;
+  if (inR) { var l = document.querySelector(".simtbl") || document.querySelector(".simL"); l && l.scrollIntoView({block:"start"}); } else r.scrollIntoView({block:"start"}); });
+window.addEventListener("scroll", function(){ var r = document.getElementById("simR"), b = document.querySelector("[data-simjump]"); if (!r || !b) return;
+  var t = r.getBoundingClientRect().top < innerHeight * 0.5 ? "候補に戻る ↑" : "結果を見る ↓"; if (b.textContent !== t) b.textContent = t; }, {passive:true});
+// ルールの小さなタブ：押して描き直しても、横のスクロール位置を保つ
+(function(){ var keep = null;
+  document.addEventListener("click", function(ev){ var b = ev.target.closest && ev.target.closest("[data-rtab]"); if (!b) return; var bar = b.closest(".rtabs"); keep = bar ? bar.scrollLeft : null; }, true);
+  new MutationObserver(function(){ if (keep == null) return; var bar = document.querySelector(".rtabs"); if (bar) { bar.scrollLeft = keep; keep = null; } }).observe(document.getElementById("main"), {childList:true, subtree:true});
+})();
 </script>
 </body></html>
