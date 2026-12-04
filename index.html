@@ -415,6 +415,46 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
   table.qsheet td small{font-size:12px}
   .qrescell:empty{display:none}
 }
+
+/* ===== スマホ向けの詰め（スクロールを減らす）===== */
+.facmore{display:none}
+@media (max-width:640px){
+  main.wrap{padding-inline:10px}
+  section.block{padding:12px}
+  section.block h2{margin-bottom:8px}
+  /* 判定のまとめ：2列の小さなカードに */
+  .verdict{padding:12px 14px;gap:4px} .verdict .big{font-size:20px}
+  .checks{grid-template-columns:1fr 1fr}
+  .ck{padding:8px 10px;grid-template-columns:20px 1fr;gap:0 8px}
+  .ck .ico{width:20px;height:20px;font-size:12px}
+  .ck .t{font-size:11px;line-height:1.35} .ck .v{font-size:15px} .ck .d{font-size:11px;line-height:1.35}
+  /* 次にやること：銘柄名を横に並べる */
+  .actions{gap:10px}
+  .act ul{flex-direction:row;flex-wrap:wrap;gap:2px 12px}
+  .act li{border:0;padding:2px 0}
+  /* 円グラフ：グラフと凡例を横に並べ、金額の列は省く */
+  .pie{flex-direction:row;align-items:center;gap:12px}
+  .pie svg{width:96px;height:96px}
+  .plegend{flex:1;font-size:12px}
+  .plegend div{grid-template-columns:10px minmax(0,1fr) 46px;padding:2px 0}
+  .plegend div > :nth-child(4){display:none}
+  /* 株価を動かす要因：2列。銘柄名は「銘柄を見る」で開く */
+  .facgrid{grid-template-columns:1fr 1fr;gap:12px 10px}
+  .facbox h3{font-size:13px;margin-bottom:4px} .facbox h3 .sub{font-size:11px}
+  .facbox .fachelp summary{font-size:11px}
+  .facbox .pie svg{width:72px;height:72px;margin:4px auto 0}
+  .facnames{margin-top:6px;gap:2px;font-size:11px}
+  .facnames span{display:none}
+  .facbox.open .facnames span{display:block;padding-left:0}
+  .facmore{display:inline;font-size:11px;margin-top:4px}
+  /* 表のカード：短い項目は横に並べる（名前・長い項目は1行使う） */
+  .tablewrap tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px 12px;padding:8px 10px}
+  .tablewrap tr.qg{display:block}
+  .tablewrap td{text-align:left;padding:0}
+  .tablewrap td::before{float:none;display:block;max-width:none;margin:0;font-size:11px;line-height:1.4}
+  .tablewrap td:first-child, .tablewrap td.lt, .tablewrap td[colspan]{grid-column:1 / -1}
+  .tablewrap td input{max-width:100%}
+}
 </style>
 
 <header class="top">
@@ -557,7 +597,7 @@ function labelCells(root){
     const hr = t.tHead && t.tHead.rows[t.tHead.rows.length - 1]; if (!hr) return;
     const labs = []; for (const th of hr.cells){ const n = th.colSpan || 1; for (let i = 0; i < n; i++) labs.push(th.textContent.trim()); }
     for (const tb of t.tBodies) for (const tr of tb.rows){ let k = 0; for (const td of tr.cells){ const l = labs[k] || ""; if (td.dataset.label !== l) td.dataset.label = l; k += td.colSpan || 1;
-      const long = td.textContent.trim().length > 22 || !!td.querySelector("input,select,textarea,.seg,.stseg,details"); if (td.classList.contains("lt") !== long) td.classList.toggle("lt", long); } }
+      const long = td.textContent.trim().length > 22 || !!td.querySelector("textarea,.seg,.stseg,details") || td.querySelectorAll("input,select").length > 1; if (td.classList.contains("lt") !== long) td.classList.toggle("lt", long); } }
   });
 }
 // ルールタブの表は、文字の多い列ほど幅を広くする（文字数の合計に合わせて配分）
@@ -1162,7 +1202,7 @@ function factorBlock(rows, T){
       return `<div class="facbox"><h3>${esc(F.l)}<span class="sub">${esc(F.q)}${F.k === "cyc" ? `・景気敏感は${st.cyclicalMax}%まで` : ""}</span></h3>
         <details class="fachelp"><summary>どんな会社がどっち？</summary>${F.hint.map(([h, t]) => `<p>${F.hint.length > 1 || h !== "目安" ? `<b>${esc(h)}</b>：` : ""}${esc(t)}</p>`).join("")}</details>
         ${cycWarn ? `<p class="small" style="color:var(--bad);margin:4px 0">景気敏感が上限の${st.cyclicalMax}%を超えています</p>` : ""}${pie(data.filter(d => d.value > 0), {label:F.l + "の偏り", size:140, noLegend:true})}
-        <ul class="facnames">${data.filter(d => names[d.v]).map(d => `<li><i style="background:${d.color}"></i><b>${esc(d.label)}</b> ${T.cost ? fmt(d.value / T.cost * 100) : "—"}%<span>${esc(names[d.v].join("、"))}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
+        <button class="link facmore" type="button" data-facmore>銘柄を見る</button><ul class="facnames">${data.filter(d => names[d.v]).map(d => `<li><i style="background:${d.color}"></i><b>${esc(d.label)}</b> ${T.cost ? fmt(d.value / T.cost * 100) : "—"}%<span>${esc(names[d.v].join("、"))}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
     <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。景気は業種から、バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。為替・金利・資源・政策・配当のタイプ・稼ぐ場所は、銘柄を開いた「概要」タブで変えられます（最初の値はClaudeの見立てです）。為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプは推定しません）。</p></section>`;
 }
 function pie(data, opts = {}){
@@ -2816,4 +2856,25 @@ connect();
 </script>
 
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>
+// スマホでアプリとして開いているとき、外のサイト（IRバンクなど）へのリンクは、アプリの中ではなくブラウザのアプリ（Chrome）で開く
+(function(){
+  var isAndroid = /Android/i.test(navigator.userAgent);
+  var isApp = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: minimal-ui)").matches;
+  if (!isAndroid || !isApp) return;
+  document.addEventListener("click", function(ev){
+    var a = ev.target.closest && ev.target.closest("a[href]");
+    if (!a || ev.defaultPrevented) return;
+    var u; try { u = new URL(a.href, location.href); } catch(e) { return; }
+    if (u.origin === location.origin || !/^https?:$/.test(u.protocol)) return;
+    ev.preventDefault();
+    location.href = "intent://" + u.host + u.pathname + u.search
+      + "#Intent;scheme=" + u.protocol.slice(0, -1) + ";package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(u.href) + ";end";
+  }, true);
+})();
+</script>
+<script>
+// スマホ：「株価を動かす要因」の箱で、銘柄名を開く・閉じる
+document.addEventListener("click", function(ev){ var b = ev.target.closest && ev.target.closest("[data-facmore]"); if (!b) return; var box = b.closest(".facbox"); box.classList.toggle("open"); b.textContent = box.classList.contains("open") ? "銘柄を閉じる" : "銘柄を見る"; });
+</script>
 </body></html>
