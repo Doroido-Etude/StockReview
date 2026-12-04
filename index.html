@@ -454,6 +454,22 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
   .tablewrap td::before{float:none;display:block;max-width:none;margin:0;font-size:11px;line-height:1.4}
   .tablewrap td:first-child, .tablewrap td.lt, .tablewrap td[colspan]{grid-column:1 / -1}
   .tablewrap td input{max-width:100%}
+  /* 購入の試算：「買うと」の欄は1行を使う（ほかの欄と重ならないように） */
+  .simtbl td:nth-child(2){grid-column:1 / -1}
+  /* 銘柄の比較：スマホは名前・判定と、大事な3つの数字だけ。ほかは押して開く詳しい画面で見る */
+  .listtbl tr{grid-template-columns:repeat(3,1fr);gap:2px 10px;align-items:center}
+  .listtbl td{display:none}
+  .listtbl td:nth-child(1){display:block;grid-column:1 / 3;grid-row:1}
+  .listtbl td:nth-child(13){display:block;grid-column:3;grid-row:1;justify-self:end;text-align:right}
+  .listtbl td:nth-child(13)::before, .listtbl td:nth-child(13) .small{display:none}
+  .listtbl td:nth-child(3), .listtbl td:nth-child(5), .listtbl td:nth-child(6){display:block;grid-row:2}
+  .listtbl td:nth-child(5){grid-column:1} .listtbl td:nth-child(6){grid-column:2} .listtbl td:nth-child(3){grid-column:3}
+  .listtbl .mini{display:none}
+  .listtbl .cellbar{display:inline;justify-content:flex-start}
+  .listtbl td:nth-child(1) .nmw{gap:6px}
+  .simtbl td:nth-child(2)::before{display:none!important}
+  .simtbl .eff{font-size:11px!important;line-height:1.6;padding:0 5px}
+  .simtbl td input{width:100%;padding:4px 6px}
 }
 </style>
 
@@ -1669,7 +1685,7 @@ function renderList(){
     const r = typeof va === "string" ? va.localeCompare(vb, "ja") : va - vb; return dir === "asc" ? r : -r; });
   const maxYoc = Math.max(1, ...rows.map(r => r.c.yoc || 0)), maxPay = Math.max(100, ...rows.map(r => r.c.payout || 0));
   return `<section class="block">${tools}
-    <div class="tablewrap"><table>
+    <div class="tablewrap"><table class="listtbl">
       <thead><tr>${COLS.map(([k, l, a]) => `<th class="${a || ""}" data-sort="${k}" aria-sort="${key === k ? (dir === "asc" ? "ascending" : "descending") : "none"}">${l}${key === k ? (dir === "asc" ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(({e, c, s}) => `<tr class="click" data-open="${esc(e.code)}" tabindex="0">
         <td class="l name"><div class="nmw"><span>${esc(e.name || "（名称未入力）")}<small class="mono">${esc(/^new-/.test(e.code) ? "コード未入力" : e.code)}・${esc(e.sector || "業種未設定")}${c.splitSuspect ? "・分割の可能性" : ""}</small></span>${archBtn("hold", e.code)}</div></td>
