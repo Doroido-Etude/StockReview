@@ -488,6 +488,8 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
   .simstats{grid-template-columns:1fr 1fr;gap:6px}
   .simstat{padding:8px 10px!important} .simstat > div:nth-child(2){font-size:14px}
 }
+.srchlink{display:inline-block;font-size:12px;margin-top:4px;white-space:nowrap}
+.srchrow{margin:2px 0 6px}
 </style>
 
 <header class="top">
@@ -2228,7 +2230,10 @@ function handoffOf(code, y){
     items.push([(sec.no ? sec.no + ". " : "") + sec.title.replace("{Y}", py), String(v[HOF[sec.id]] ?? "").trim() ? linkify(v[HOF[sec.id]]) : "（内容は空）"]); }
   return items.length ? {py, items} : null;
 }
-const QLINKS = code => /^[0-9][0-9A-Z]{3}$/.test(code) ? [["IRBANK", `https://irbank.net/${code}`], ["株探", `https://kabutan.jp/stock/?code=${code}`], ["Yahoo!ファイナンス", `https://finance.yahoo.co.jp/quote/${code}.T`], ["みんかぶ", `https://minkabu.jp/stock/${code}`], ["株探チャート", `https://kabutan.jp/stock/chart?code=${code}`]] : [];
+// 「銘柄名 配当方針」で検索するリンク（会社の配当の決め方をすぐ調べられるように）
+const policySearch = name => name ? `https://www.google.com/search?q=${encodeURIComponent(name + " 配当方針")}` : "";
+const policyLink = name => name ? `<a class="srchlink" href="${esc(policySearch(name))}" target="_blank" rel="noopener">「${esc(name)} 配当方針」で検索 ↗</a>` : "";
+const QLINKS = (code, name) => /^[0-9][0-9A-Z]{3}$/.test(code) ? [...(name ? [["配当方針を検索", policySearch(name)]] : []), ["IRBANK", `https://irbank.net/${code}`], ["株探", `https://kabutan.jp/stock/?code=${code}`], ["Yahoo!ファイナンス", `https://finance.yahoo.co.jp/quote/${code}.T`], ["みんかぶ", `https://minkabu.jp/stock/${code}`], ["株探チャート", `https://kabutan.jp/stock/chart?code=${code}`]] : [];
 // 1つのセクション：書いてあれば読みやすい表示、「編集」で入力欄に切り替える
 const finText = (t, L) => typeof t === "string" ? t.replace(/売上高|売上/g, L.sales).replace(/営業利益/g, L.op || "営業利益") : t;
 function tsec(sec, vals, attr, on, y, flat){
@@ -2246,7 +2251,8 @@ function tsec(sec, vals, attr, on, y, flat){
       prevBox = `<details class="hobox" open><summary class="hh">📮 ${esc(prevYearKey())}年の自分からの申し送り（${esc(hl)}）</summary><div class="rofield"><p>${String((pv || {})[hk] ?? "").trim() ? linkify(pv[hk]) : "<span class='small'>（内容は空でした）</span>"}</p></div></details>`; } }
   const head = `<h5>${esc(title)} <span class="chip ${p === keys.length ? "ok" : p ? "warn" : "na"}">${p}/${keys.length}</span>${on ? "" : `<span class="chip na">余裕があれば</span>`}<span class="grow"></span>${hoBtn}
     ${S.readOnly ? "" : edit ? (p ? `<button class="btn sm" type="button" data-done="${key}">完了</button>` : "") : `<button class="btn sm" type="button" data-edit="${key}">編集</button>`}</h5>`;
-  const hint = sec.hint ? `<details class="howto"><summary>調べ方</summary><p class="hint">${esc(sec.hint)}</p></details>` : "";
+  const pl = sec.id === "policy" ? policyLink((ctxEntry() || {}).name) : "";
+  const hint = sec.hint ? `<details class="howto"><summary>調べ方</summary><p class="hint">${esc(sec.hint)}</p></details>${pl ? `<div class="srchrow">${pl}</div>` : ""}` : pl;
   const calcBox = sec.calc ? calcBlock(sec) : "";
   const da = k => flat ? `data-f="${k}"` : `data-${attr}="${sec.id}.${k}"`;
   const choiceEdit = (k, l, opts) => `<div class="choice"><span class="lab">${esc(l)}</span><div class="row"><div class="seg" role="group" aria-label="${esc(l)}">${opts.map(o => `<button type="button" data-ch="${flat ? k : sec.id + "." + k}" data-flat="${flat ? 1 : 0}" data-v="${esc(o)}" aria-pressed="${vals[k] === o}">${esc(o)}</button>`).join("")}</div>
@@ -2314,14 +2320,14 @@ function renderDrawer(){
       ["警戒項目・新規購入", [
         ["過去10年で減配していない", segQ("qCut", ["なし","あり"]), "IRBANKの銘柄ページ「決算まとめ」の1株配当の列で、過去10年に前の年より下がった年がないか"],
         [`配当利回り ${st.newYieldMin}%以上`, `<span class="qpair">予想配当 ${qi("nextDps", "円")}</span><span class="qpair">÷ 株価 ${qi("price", "円", 100)}</span>`, "予想配当は最新の決算短信サマリー情報「配当の状況」の（予想）の行の年間配当金、株価はYahoo!ファイナンスの銘柄ページの現在値"],
-        ...(k3.g && k3.g.id === "fin" ? [] : [["配当方針がある", `<div class="stseg" role="group">${FACS.find(F => F.k === "divt").opts.map(([v, l, col, sh]) => `<button type="button" data-fac="divt" data-v="${v}" aria-pressed="${(m.fac || {}).divt === v}"${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div>`, "守る型＝累進配当・DOEの下限／連動型＝配当性向○%／方針なし＝数値の目標がない。決算短信の「利益配分に関する基本方針」や中期経営計画で確認"]])]],
+        ...(k3.g && k3.g.id === "fin" ? [] : [["配当方針がある", `<div class="stseg" role="group">${FACS.find(F => F.k === "divt").opts.map(([v, l, col, sh]) => `<button type="button" data-fac="divt" data-v="${v}" aria-pressed="${(m.fac || {}).divt === v}"${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div>${policyLink(e.name)}`, "守る型＝累進配当・DOEの下限／連動型＝配当性向○%／方針なし＝数値の目標がない。決算短信の「利益配分に関する基本方針」や中期経営計画で確認"]])]],
       ["参考（点数には入らない）", [
         ["時価総額（会社の大きさ）", `${qi("mcapIn", "億円", 110)}${(sz => sz ? `<span class="qres">→ <b>${esc(sz)}</b></span>` : "")((FAC_AUTO.find(F => F.k === "size").opts.find(o => o[0] === FAC_AUTO.find(F => F.k === "size").of(e, c)) || [])[1])}`, "Yahoo!ファイナンスの銘柄ページ「参考指標」の時価総額（百万円なので100で割って億円に）。規模の判定と「購入の試算」に使う"]]]];
     const mark = z => `<span class="chip ${z || "na"}">${z === "ok" ? "○" : z === "warn" ? "△" : z === "bad" ? "×" : "—"}</span>`;
     body = `${!e.archived && stageOf(e) === "hold" ? `<div class="banner small" style="margin-bottom:10px">${esc(e.holdAt || "")} から保留中です。本レビューに上げるのは、ポートフォリオの少ない側を埋められるときか、きれいな候補が足りないときだけにします。</div>` : ""}${e.archived ? `<div class="banner warn small" style="margin-bottom:10px">${esc(e.archivedAt || "")}：${stopLabel(e)}${e.stopReason ? `。理由：${esc(e.stopReason)}` : ""}
         ${S.readOnly ? "" : ` <button class="btn sm" type="button" id="qAgain">もう一度検討する</button>`}</div>` : ""}
       <div class="dsec"><h4>ざっと見る ${qSummary(n, cuts)}<span class="small" style="font-weight:400">IRBANKの銘柄ページ「決算まとめ」（年ごとの業績・配当・CFの表とグラフ）と、最新の決算短信サマリー情報でほぼ埋まります</span></h4>
-        ${QLINKS(e.code).length ? `<div class="qlinks">${QLINKS(e.code).map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}</div>` : ""}
+        ${QLINKS(e.code).length ? `<div class="qlinks">${QLINKS(e.code, e.name).map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}</div>` : ""}
         ${cuts.length ? `<div class="banner small" style="border-color:var(--bad);color:var(--bad);margin:8px 0 0">警戒項目に該当しています：${esc(cuts.join("・"))}</div>` : ""}
         ${k3.g ? `<div class="banner small" style="margin:8px 0 0">「${esc(k3.g.l)}」なので、一部を業種別の基準で見ています（${esc(k3.g.why)}）。<br>${k3.std ? `標準の基準も満たしているかも並べて表示します（${k3.std.opm === "ok" && k3.std.eq === "ok" ? "<b>どちらも標準の基準を満たしています</b>。上限の割合にも数えません" : "標準の基準に届かない項目があるので、上限の割合に数えます"}）。<br>` : "金融は業種別の基準だけで判定します（標準の基準とは意味が違うため）。<br>"}基準を緩めて保有している銘柄は、今 <b>${fmt(rs.pct)}%</b>（上限 ${S.settings.relaxMax}%）${rs.pct >= S.settings.relaxMax ? `<span style="color:var(--bad)">。上限に達しているので、買うならほかを減らす必要があります</span>` : ""}</div>` : ""}
         <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:6px 14px;align-items:center">
@@ -2359,7 +2365,7 @@ function renderDrawer(){
   } else if (S.dtab === "sum"){
     const ml = Array.isArray(m.links) ? m.links : [];
     const linksBox = `<div class="dsec"><h4>よく使うページ</h4>
-        ${QLINKS(e.code).length ? `<div class="qlinks">${QLINKS(e.code).map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}</div>` : ""}
+        ${QLINKS(e.code).length ? `<div class="qlinks">${QLINKS(e.code, e.name).map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}</div>` : ""}
         <div class="links" style="margin-top:8px">${ml.map((x, i) => `<div class="lrow"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label || x.url)} ↗</a>${x.label ? `<span class="small muted">${esc(x.url)}</span>` : ""}${S.readOnly ? "" : `<button class="btn sm" type="button" data-lkdel="${i}">削除</button>`}</div>`).join("")}</div>
         ${S.readOnly ? "" : `<div class="toolbar" style="margin:8px 0 0"><input id="lkName" type="text" placeholder="名前（例：会社のIRページ）" style="width:200px"><input id="lkUrl" type="url" placeholder="https://..." style="flex:1;min-width:220px"><button class="btn" type="button" id="lkAdd">追加</button></div>`}
         <p class="small" style="margin:4px 0 0">年をまたいで残ります。いくつでも追加できます。</p></div>`;
