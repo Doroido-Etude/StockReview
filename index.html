@@ -2894,6 +2894,36 @@ document.addEventListener("mousemove", ev => { const t = ev.target.closest && ev
   const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8), y = ev.clientY + 16 + tip.offsetHeight > window.innerHeight ? ev.clientY - tip.offsetHeight - 10 : ev.clientY + 16;
   tip.style.left = x + "px"; tip.style.top = y + "px"; });
 
+// 戻るボタン：アプリを閉じずに、アプリの中で前の画面（タブ・開いた銘柄・ルールの小タブなど）へ戻る
+(function(){
+  var stack = [], idx = -1, applying = false, skipPop = 0;
+  function snap(){ return { tab: S.tab, sel: S.sel ? { kind: S.sel.kind, code: S.sel.code } : null, dtab: S.sel ? S.dtab : null, rulesTab: S.tab === "rules" ? (S.rulesTab || null) : null, wtab: S.tab === "watch" ? (S.wtab || null) : null }; }
+  function same(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+  function sync(){
+    if (applying) return;
+    var s = snap();
+    if (idx < 0) { stack = [s]; idx = 0; window.history.replaceState({ hrNav: 0 }, ""); return; }
+    if (same(s, stack[idx])) return;
+    if (idx > 0 && same(s, stack[idx - 1])) { idx--; skipPop++; window.history.back(); return; }   // 画面の✕などで前と同じ画面に戻ったときは、履歴も1つ戻す
+    stack = stack.slice(0, idx + 1); stack.push(s); idx++;
+    window.history.pushState({ hrNav: idx }, "");
+  }
+  window.addEventListener("popstate", function(ev){
+    var i = ev.state && typeof ev.state.hrNav === "number" ? ev.state.hrNav : null;
+    if (i == null || !stack[i]) return;
+    idx = i;
+    if (skipPop > 0) { skipPop--; return; }
+    var s = stack[i]; applying = true;
+    try {
+      S.tab = s.tab; if (s.tab === "rules") S.rulesTab = s.rulesTab || null; if (s.wtab) S.wtab = s.wtab;
+      if (s.sel) { S.sel = { kind: s.sel.kind, code: s.sel.code }; if (s.dtab) S.dtab = s.dtab; } else { S.sel = null; var dr = document.getElementById("drawerRoot"); if (dr) dr.innerHTML = ""; }
+      render(); if (S.sel) renderDrawer();
+    } finally { applying = false; }
+  });
+  var r0 = render; render = function(){ var x = r0.apply(this, arguments); sync(); return x; };
+  var d0 = renderDrawer; renderDrawer = function(){ var x = d0.apply(this, arguments); sync(); return x; };
+})();
+
 render();
 connect();
 })();
