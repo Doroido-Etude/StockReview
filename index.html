@@ -449,7 +449,8 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
   .facmore{display:inline;font-size:11px;margin-top:4px}
   /* 表のカード：短い項目は横に並べる（名前・長い項目は1行使う） */
   .tablewrap tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px 12px;padding:8px 10px}
-  .tablewrap tr.qg{display:block}
+  .tablewrap tr.qg, .tablewrap table.qsheet tr{display:block}   /* ざっと見るの表は縦に積む */
+  .tablewrap table.qsheet td{margin-top:6px}
   .tablewrap td{text-align:left;padding:0}
   .tablewrap td::before{float:none;display:block;max-width:none;margin:0;font-size:11px;line-height:1.4}
   .tablewrap td:first-child, .tablewrap td.lt, .tablewrap td[colspan]{grid-column:1 / -1}
@@ -490,6 +491,7 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 }
 .srchlink{display:inline-block;font-size:12px;margin-top:4px;white-space:nowrap}
 .srchrow{margin:2px 0 6px}
+.drawer details > summary{padding-left:1.1em;text-indent:-1.1em}
 </style>
 
 <header class="top">
@@ -2578,6 +2580,8 @@ function renderDrawer(){
       <div style="margin-left:auto;display:flex;gap:8px;align-items:center">${chip(s.judge)}${isW && !isQ && !e.archived && !S.readOnly ? `<button class="btn" type="button" id="wStop" title="買わないと決めたら押す。記録は「見送り」タブに残ります">見送る</button>` : ""}<button class="btn iconbtn" type="button" id="drUndo"${UNDO.stack.length && !S.readOnly ? "" : " disabled"} title="1つ前に戻す（Ctrl+Z）" aria-label="1つ前に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button class="btn iconbtn" type="button" id="fullBtn" aria-pressed="${!!S.full}" title="${S.full ? "元の幅に戻す" : "全画面で見る"}" aria-label="${S.full ? "元の幅に戻す" : "全画面で見る"}"><svg viewBox="0 0 24 24" aria-hidden="true">${S.full ? '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>' : '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>'}</svg></button><button class="btn iconbtn" type="button" data-close title="閉じる（Esc）" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg></button></div></div>
     <div class="dtabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-dtab="${k}" aria-selected="${S.dtab === k}">${l}</button>`).join("")}</div>
     <div class="dbody">${body}</div>`;
+  // 表のカード化などを先に済ませてから位置を戻す（後で形が変わると、入力のあと勝手にスクロールしたように見える）
+  try { markAbbr(aside); labelCells(aside); } catch(err) {}
   aside.querySelector(".dbody").scrollTop = keepScroll;
   bindDrawer();
 }
@@ -2897,10 +2901,10 @@ connect();
 
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 <script>
-// スマホでアプリとして開いているとき、外のサイト（IRバンクなど）へのリンクは、アプリの中ではなくブラウザのアプリ（Chrome）で開く
+// スマホでアプリとして開いているとき、外のサイト（IRバンクなど）へのリンクは、アプリの中ではなく、いつも使うブラウザのアプリで開く
 (function(){
   var isAndroid = /Android/i.test(navigator.userAgent);
-  var isApp = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: minimal-ui)").matches;
+  var isApp = ["standalone", "minimal-ui", "fullscreen"].some(function(m){ return matchMedia("(display-mode: " + m + ")").matches; }) || document.referrer.indexOf("android-app://") === 0;
   if (!isAndroid || !isApp) return;
   document.addEventListener("click", function(ev){
     var a = ev.target.closest && ev.target.closest("a[href]");
@@ -2909,7 +2913,7 @@ connect();
     if (u.origin === location.origin || !/^https?:$/.test(u.protocol)) return;
     ev.preventDefault();
     location.href = "intent://" + u.host + u.pathname + u.search
-      + "#Intent;scheme=" + u.protocol.slice(0, -1) + ";package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(u.href) + ";end";
+      + "#Intent;scheme=" + u.protocol.slice(0, -1) + ";action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=" + encodeURIComponent(u.href) + ";end";
   }, true);
 })();
 </script>
