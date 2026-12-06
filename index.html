@@ -490,7 +490,7 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
   .simstat{padding:8px 10px!important} .simstat > div:nth-child(2){font-size:14px}
 }
 .srchlink{display:inline-block;font-size:12px;margin-top:4px;white-space:nowrap}
-.srchrow{margin:2px 0 6px}
+.srchrow{margin:2px 0 6px;display:flex;flex-wrap:wrap;gap:2px 16px}
 .drawer details > summary{padding-left:1.1em;text-indent:-1.1em}
 </style>
 
@@ -2235,7 +2235,11 @@ function handoffOf(code, y){
 // 「銘柄名 配当方針」で検索するリンク（会社の配当の決め方をすぐ調べられるように）
 const policySearch = name => name ? `https://www.google.com/search?q=${encodeURIComponent(name + " 配当方針")}` : "";
 const policyLink = name => name ? `<a class="srchlink" href="${esc(policySearch(name))}" target="_blank" rel="noopener">「${esc(name)} 配当方針」で検索 ↗</a>` : "";
-const QLINKS = (code, name) => /^[0-9][0-9A-Z]{3}$/.test(code) ? [...(name ? [["配当方針を検索", policySearch(name)]] : []), ["IRBANK", `https://irbank.net/${code}`], ["株探", `https://kabutan.jp/stock/?code=${code}`], ["Yahoo!ファイナンス", `https://finance.yahoo.co.jp/quote/${code}.T`], ["みんかぶ", `https://minkabu.jp/stock/${code}`], ["株探チャート", `https://kabutan.jp/stock/chart?code=${code}`]] : [];
+// 「銘柄名 決算短信」で検索するリンク（最新の決算短信をすぐ開けるように）
+const tanshinSearch = name => name ? `https://www.google.com/search?q=${encodeURIComponent(name + " 決算短信")}` : "";
+const tanshinLink = name => name ? `<a class="srchlink" href="${esc(tanshinSearch(name))}" target="_blank" rel="noopener">「${esc(name)} 決算短信」で検索 ↗</a>` : "";
+const searchRow = name => name ? `<div class="srchrow">${tanshinLink(name)}${policyLink(name)}</div>` : "";
+const QLINKS = (code, name) => /^[0-9][0-9A-Z]{3}$/.test(code) ? [...(name ? [["決算短信を検索", tanshinSearch(name)], ["配当方針を検索", policySearch(name)]] : []), ["IRBANK", `https://irbank.net/${code}`], ["株探", `https://kabutan.jp/stock/?code=${code}`], ["Yahoo!ファイナンス", `https://finance.yahoo.co.jp/quote/${code}.T`], ["みんかぶ", `https://minkabu.jp/stock/${code}`], ["株探チャート", `https://kabutan.jp/stock/chart?code=${code}`]] : [];
 // 1つのセクション：書いてあれば読みやすい表示、「編集」で入力欄に切り替える
 const finText = (t, L) => typeof t === "string" ? t.replace(/売上高|売上/g, L.sales).replace(/営業利益/g, L.op || "営業利益") : t;
 function tsec(sec, vals, attr, on, y, flat){
@@ -2336,6 +2340,7 @@ function renderDrawer(){
           <label class="small" style="display:flex;align-items:center;gap:6px">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select></label>
           ${normSector(e.sector) === normSector("卸売業") ? `<label class="small" style="display:flex;align-items:center;gap:6px">会社の種類<select data-f="shosha"${S.readOnly ? " disabled" : ""}><option value=""${e.shosha !== "1" ? " selected" : ""}>ふつうの卸売</option><option value="1"${e.shosha === "1" ? " selected" : ""}>総合商社</option></select></label>` : ""}
           <span class="small muted">決算短信1ページ目のタイトルの〔　〕で分かります。選ぶと、下の項目の名前がその書き方になります</span></div>
+        ${searchRow(e.name)}
         <div class="tablewrap" style="margin-top:10px"><table class="qsheet"><colgroup><col style="width:40%"><col><col style="width:200px"></colgroup><thead><tr><th class="l">確認する項目</th><th class="l">入力</th><th class="l">結果</th></tr></thead><tbody>
         ${ROWS.map(([g, rows]) => `<tr class="qg"><td colspan="3">${esc(g)}</td></tr>` + rows.map(([lab, input, hint]) => { const r = byL[lab] || [lab, null, ""];
           const calcd = /配当性向|配当利回り/.test(lab), thr = /^(営業利益率|自己資本比率|親会社所有者帰属持分比率|株主資本比率|ROE|規制上の自己資本比率)/.test(lab);
