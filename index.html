@@ -2257,8 +2257,7 @@ function tsec(sec, vals, attr, on, y, flat){
       prevBox = `<details class="hobox" open><summary class="hh">📮 ${esc(prevYearKey())}年の自分からの申し送り（${esc(hl)}）</summary><div class="rofield"><p>${String((pv || {})[hk] ?? "").trim() ? linkify(pv[hk]) : "<span class='small'>（内容は空でした）</span>"}</p></div></details>`; } }
   const head = `<h5>${esc(title)} <span class="chip ${p === keys.length ? "ok" : p ? "warn" : "na"}">${p}/${keys.length}</span>${on ? "" : `<span class="chip na">余裕があれば</span>`}<span class="grow"></span>${hoBtn}
     ${S.readOnly ? "" : edit ? (p ? `<button class="btn sm" type="button" data-done="${key}">完了</button>` : "") : `<button class="btn sm" type="button" data-edit="${key}">編集</button>`}</h5>`;
-  const pl = sec.id === "policy" ? policyLink((ctxEntry() || {}).name) : "";
-  const hint = sec.hint ? `<details class="howto"><summary>調べ方</summary><p class="hint">${esc(sec.hint)}</p></details>${pl ? `<div class="srchrow">${pl}</div>` : ""}` : pl;
+  const hint = sec.hint ? `<details class="howto"><summary>調べ方</summary><p class="hint">${esc(sec.hint)}</p></details>` : "";
   const calcBox = sec.calc ? calcBlock(sec) : "";
   const da = k => flat ? `data-f="${k}"` : `data-${attr}="${sec.id}.${k}"`;
   const choiceEdit = (k, l, opts) => `<div class="choice"><span class="lab">${esc(l)}</span><div class="row"><div class="seg" role="group" aria-label="${esc(l)}">${opts.map(o => `<button type="button" data-ch="${flat ? k : sec.id + "." + k}" data-flat="${flat ? 1 : 0}" data-v="${esc(o)}" aria-pressed="${vals[k] === o}">${esc(o)}</button>`).join("")}</div>
@@ -2326,7 +2325,7 @@ function renderDrawer(){
       ["警戒項目・新規購入", [
         ["過去10年で減配していない", segQ("qCut", ["なし","あり"]), "IRBANKの銘柄ページ「決算まとめ」の1株配当の列で、過去10年に前の年より下がった年がないか"],
         [`配当利回り ${st.newYieldMin}%以上`, `<span class="qpair">予想配当 ${qi("nextDps", "円")}</span><span class="qpair">÷ 株価 ${qi("price", "円", 100)}</span>`, "予想配当は最新の決算短信サマリー情報「配当の状況」の（予想）の行の年間配当金、株価はYahoo!ファイナンスの銘柄ページの現在値"],
-        ...(k3.g && k3.g.id === "fin" ? [] : [["配当方針がある", `<div class="stseg" role="group">${FACS.find(F => F.k === "divt").opts.map(([v, l, col, sh]) => `<button type="button" data-fac="divt" data-v="${v}" aria-pressed="${(m.fac || {}).divt === v}"${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div>${policyLink(e.name)}`, "守る型＝累進配当・DOEの下限／連動型＝配当性向○%／方針なし＝数値の目標がない。決算短信の「利益配分に関する基本方針」や中期経営計画で確認"]])]],
+        ...(k3.g && k3.g.id === "fin" ? [] : [["配当方針がある", `<div class="stseg" role="group">${FACS.find(F => F.k === "divt").opts.map(([v, l, col, sh]) => `<button type="button" data-fac="divt" data-v="${v}" aria-pressed="${(m.fac || {}).divt === v}"${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div>`, "守る型＝累進配当・DOEの下限／連動型＝配当性向○%／方針なし＝数値の目標がない。決算短信の「利益配分に関する基本方針」や中期経営計画で確認"]])]],
       ["参考（点数には入らない）", [
         ["時価総額（会社の大きさ）", `${qi("mcapIn", "億円", 110)}${(sz => sz ? `<span class="qres">→ <b>${esc(sz)}</b></span>` : "")((FAC_AUTO.find(F => F.k === "size").opts.find(o => o[0] === FAC_AUTO.find(F => F.k === "size").of(e, c)) || [])[1])}`, "Yahoo!ファイナンスの銘柄ページ「参考指標」の時価総額（百万円なので100で割って億円に）。規模の判定と「購入の試算」に使う"]]]];
     const mark = z => `<span class="chip ${z || "na"}">${z === "ok" ? "○" : z === "warn" ? "△" : z === "bad" ? "×" : "—"}</span>`;
@@ -2340,7 +2339,6 @@ function renderDrawer(){
           <label class="small" style="display:flex;align-items:center;gap:6px">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select></label>
           ${normSector(e.sector) === normSector("卸売業") ? `<label class="small" style="display:flex;align-items:center;gap:6px">会社の種類<select data-f="shosha"${S.readOnly ? " disabled" : ""}><option value=""${e.shosha !== "1" ? " selected" : ""}>ふつうの卸売</option><option value="1"${e.shosha === "1" ? " selected" : ""}>総合商社</option></select></label>` : ""}
           <span class="small muted">決算短信1ページ目のタイトルの〔　〕で分かります。選ぶと、下の項目の名前がその書き方になります</span></div>
-        ${searchRow(e.name)}
         <div class="tablewrap" style="margin-top:10px"><table class="qsheet"><colgroup><col style="width:40%"><col><col style="width:200px"></colgroup><thead><tr><th class="l">確認する項目</th><th class="l">入力</th><th class="l">結果</th></tr></thead><tbody>
         ${ROWS.map(([g, rows]) => `<tr class="qg"><td colspan="3">${esc(g)}</td></tr>` + rows.map(([lab, input, hint]) => { const r = byL[lab] || [lab, null, ""];
           const calcd = /配当性向|配当利回り/.test(lab), thr = /^(営業利益率|自己資本比率|親会社所有者帰属持分比率|株主資本比率|ROE|規制上の自己資本比率)/.test(lab);
