@@ -1,6 +1,6 @@
 """東証（日本取引所グループ）の「規模別・業種別PER・PBR」の一番新しい月のExcelを取ってきて、data/ に置く。
 GitHub Actions から毎月動かす。アプリは data/perpbr-latest.xlsx を読む。"""
-import json, re, sys, urllib.request
+import json, os, re, sys, urllib.request
 from urllib.parse import urljoin
 
 PAGE = "https://www.jpx.co.jp/markets/statistics-equities/misc/04.html"
@@ -20,6 +20,7 @@ if not cands:
     sys.exit("Excelのリンクが見つかりませんでした（ページの作りが変わったかもしれません）")
 ym, url = max(cands)
 data = get(url)
+os.makedirs("data", exist_ok=True)
 if not data.startswith(b"PK"):
     sys.exit("取ってきたファイルがExcelではありませんでした: " + url)
 open("data/perpbr-latest.xlsx", "wb").write(data)
