@@ -2059,8 +2059,8 @@ function renderRules0(){
       <div class="toolbar" style="margin:10px 0 0"><button class="btn sm" type="button" id="smapReset"${S.readOnly ? " disabled" : ""}>初期設定に戻す</button></div>`; })()}
     <h2 style="margin-top:18px">同業のPER（東証の業種平均）</h2>
     ${(() => { const T = peerTable(); return `<p class="small">各銘柄の「同業のPER」が空欄のときは、東証が毎月公表している業種別の平均PER（単純平均。その会社の市場区分と33業種で選ぶ）を自動で使います。今使っているデータ：<b>${esc(T.src)}</b>${T === PEER_BUILTIN ? "（アプリに内蔵）" : "（読み込んだファイル）"}</p>
-      <details class="fachelp"><summary>新しい月のデータに更新するには</summary><p class="small">日本取引所グループの「規模別・業種別PER・PBR」のページ（https://www.jpx.co.jp/markets/statistics-equities/misc/04.html）から、一番新しい月のExcel（perpbrYYYYMM.xlsx）をダウンロードし、下の「Excelを読み込む」で選びます。毎月中旬ごろに前月分が出ます。</p></details>
-      <div class="toolbar" style="margin:6px 0 0"><label class="btn sm">Excelを読み込む<input type="file" id="peerFile" accept=".xlsx" hidden${S.readOnly ? " disabled" : ""}></label>${T === PEER_BUILTIN ? "" : `<button class="btn sm" type="button" id="peerReset"${S.readOnly ? " disabled" : ""}>内蔵のデータに戻す</button>`}</div>
+      <p class="small">「最新のデータを取得」を押すと、毎月はじめに自動で取ってきている東証の一番新しいデータを読み込みます。</p><details class="fachelp"><summary>手で更新するには</summary><p class="small">日本取引所グループの「規模別・業種別PER・PBR」のページ（https://www.jpx.co.jp/markets/statistics-equities/misc/04.html）から、一番新しい月のExcel（perpbrYYYYMM.xlsx）をダウンロードし、下の「Excelを読み込む」で選びます。毎月第1営業日の午後に前月末の分が出ます。</p></details>
+      <div class="toolbar" style="margin:6px 0 0"><button class="btn sm primary" type="button" id="peerFetch"${S.readOnly ? " disabled" : ""}>最新のデータを取得</button><label class="btn sm">Excelを読み込む<input type="file" id="peerFile" accept=".xlsx" hidden${S.readOnly ? " disabled" : ""}></label>${T === PEER_BUILTIN ? "" : `<button class="btn sm" type="button" id="peerReset"${S.readOnly ? " disabled" : ""}>内蔵のデータに戻す</button>`}</div>
       <details class="fachelp" style="margin-top:8px"><summary>業種別のPER一覧を見る</summary><div style="overflow-x:auto"><table class="small"><thead><tr><th class="l">業種</th><th>プライム</th><th>スタンダード</th><th>グロース</th></tr></thead><tbody>${SECTORS.map(x => `<tr><td class="l">${esc(x)}</td>${["P","S","G"].map(m => { const tb = T.t[m] || {}, kk = Object.keys(tb).find(y => normSector(y) === normSector(x)), r = kk ? tb[kk] : null; return `<td>${r && r[1] != null ? fmt(r[1]) + "倍" : "—"}${r && r[0] ? `<small class="muted">（${r[0]}社）</small>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="small muted">単純平均PER。「—」は該当する会社がない、または平均がマイナス（赤字の会社が多い）。会社数が5社未満のときはプライムの値を使います</p></details>`; })()}
     <h2 style="margin-top:18px">基準を変える</h2>
     <div class="bench">${f("payoutMin", "配当性向の下限（%）", st.payoutMin)}${f("payoutMax", "配当性向の上限（%）", st.payoutMax)}${f("opmMin", "営業利益率の下限（%）", st.opmMin)}${f("eqMin", "自己資本比率の下限（%）", st.eqMin)}${f("keepScore", "継続保有の基準点", st.keepScore)}
@@ -2801,6 +2801,13 @@ function bindMain(){
   $("#exportBtn", m)?.addEventListener("click", exportJson);
   $("#restoreFile", m)?.addEventListener("change", ev => { const f = ev.target.files[0]; if (f) restoreJson(f); });
   m.querySelectorAll("[data-smap]").forEach(b => b.addEventListener("click", () => { S.settings.sectorMap = {...(S.settings.sectorMap || {}), [b.dataset.smap]: b.dataset.v}; saveSettings(); render(); }));
+  // 「最新のデータを取得」：毎月自動で用意している東証のExcel（data/perpbr-latest.xlsx）を読み込む
+  $("#peerFetch", m)?.addEventListener("click", async ev => { const b = ev.currentTarget; b.disabled = true; b.textContent = "取得中…";
+    try { const r = await fetch("data/perpbr-latest.xlsx", {cache:"no-store"}); if (!r.ok) throw new Error("最新のデータがまだ用意されていません");
+      const T = await importPeerFile(await r.blob()); const cur = peerTable();
+      if (cur !== PEER_BUILTIN && cur.asof === T.asof) { toast("すでに最新のデータです（" + T.asof + "）"); }
+      else { S.settings.peerTable = T; saveSettings(); toast("業種別PERを更新しました（" + T.asof + "）"); }
+      render(); } catch(err) { toast(err.message || "取得できませんでした"); b.disabled = false; b.textContent = "最新のデータを取得"; } });
   $("#peerFile", m)?.addEventListener("change", async ev => { const f = ev.target.files && ev.target.files[0]; if (!f) return; try { S.settings.peerTable = await importPeerFile(f); saveSettings(); render(); toast("業種別PERを更新しました（" + S.settings.peerTable.asof + "）"); } catch (err) { toast("読み込めませんでした：" + (err && err.message || "")); } });
   $("#peerReset", m)?.addEventListener("click", () => { delete S.settings.peerTable; saveSettings(); render(); toast("内蔵のデータに戻しました"); });
   $("#smapReset", m)?.addEventListener("click", () => { S.settings.sectorMap = {}; saveSettings(); render(); toast("初期設定に戻しました"); });
