@@ -93,7 +93,7 @@ window.METRICS = [
   // ---- 割安さ ----
   {g:"value", id:"per", t:"per", name:"PER（株価収益率）", calc:"株価 ÷ EPS",
    know:"株価が利益の何年分か。市場がその会社の将来にどれくらい期待しているかを表す。1 ÷ PER は「株価に対して1年で稼ぐ利益の割合」",
-   scale:[["ok","同業より15%以上低い","割安（レビュー帳の判定）"],["warn","同業と同じくらい","妥当"],["bad","同業より15%以上高い","割高。期待が外れると大きく下がりやすい"]],
+   scale:[["ok","同業の0.85倍以下","割安（レビュー帳の判定）。例：同業が20倍なら17倍以下"],["warn","同業の0.85〜1.15倍","妥当"],["bad","同業の1.15倍より上","割高。期待が外れると大きく下がりやすい"]],
    trap:"一時的な利益の年や景気の山の年は、PERが低く見える。低すぎるときは、市場が何を心配しているかを確認"},
   {g:"value", id:"pbr", t:"pbr", name:"PBR（株価純資産倍率）", calc:"株価 ÷ 1株あたり純資産",
    know:"会社の純資産（持ち物 − 借金）に対して、株価が何倍か。1倍未満は「会社をたたんで分けたら株価より多くもらえる」状態",
@@ -122,3 +122,17 @@ window.METRICS = [
    scale:[["ok","100%未満","保険の引き受けで黒字"],["bad","100%以上","災害が多かった年など。続くなら保険料の値上げが追いついていない"]],
    trap:"大きな自然災害の年は一時的に悪化する。数年の平均で見る"}
 ];
+
+// 英語3文字などの略語に、略す前の英語の正式名称を添える（例：PER → PER（Price Earnings Ratio））
+window.ABBR_EN = {PER:"Price Earnings Ratio", PBR:"Price Book-value Ratio", ROE:"Return On Equity", EPS:"Earnings Per Share",
+  BPS:"Book-value Per Share", DOE:"Dividend On Equity ratio", FCF:"Free Cash Flow", YoC:"Yield on Cost",
+  ESR:"Economic Solvency Ratio", CET1:"Common Equity Tier 1", OHR:"Overhead Ratio"};
+window.withEn = function(text, ab){
+  var en = window.ABBR_EN[ab]; if (!en || !text || text.indexOf(en) >= 0) return text;
+  var re = new RegExp("(^|[^A-Za-z0-9])" + ab + "(?![A-Za-z0-9])"), m = re.exec(text); if (!m) return text;
+  var i = m.index + m[1].length, j = i + ab.length;
+  if (text.charAt(j) === "（") return text.slice(0, j + 1) + en + "、" + text.slice(j + 1);          // PER（株価収益率） → PER（Price Earnings Ratio、株価収益率）
+  if (text.charAt(i - 1) === "（" && text.charAt(j) === "）") return text.slice(0, j) + "：" + en + text.slice(j);   // 経費率（OHR） → 経費率（OHR：Overhead Ratio）
+  return text.slice(0, j) + "（" + en + "）" + text.slice(j);                                        // PER。 → PER（Price Earnings Ratio）。
+};
+window.METRICS.forEach(function(m){ for (var ab in window.ABBR_EN) m.name = window.withEn(m.name, ab); });

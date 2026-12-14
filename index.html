@@ -612,6 +612,9 @@ const TERMS = {
     TERMS[m.t] = [TERMS[m.t][0], TERMS[m.t][1] + "\n\n分かること：" + m.know + "\n\n目安\n" + m.scale.map(([st, a, b]) => `${mk[st]} ${a}：${b}`).join("\n") + "\n\n詳しくは「決算の読み方」→「指標の読み方」"]; } })();
 // 画面に出てくる略語に、カーソルを当てると説明が出るようにする（描き直すたびに自動で付ける）
 const ABBR = {ROE:"roe", EPS:"eps", PER:"per", PBR:"pbr", BPS:"bps", DOE:"doe", ESR:"esr", CET1:"cet1", OHR:"ohr", FCF:"fcf", YoC:"yoc"};
+// 用語の説明に、略す前の英語の正式名称を添える（metrics.js の withEn）
+if (window.withEn) for (const [ab, k] of Object.entries({...ABBR, FCF:"fcfPayout"}).concat([["FCF", "fcf"]])) { const t = TERMS[k]; if (!t) continue;
+  const d = window.withEn(t[1], ab); TERMS[k] = [t[0], d !== t[1] ? d : `${ab}（${window.ABBR_EN[ab]}）。` + t[1]]; }
 const ABBR_RE = new RegExp("(?<![A-Za-z0-9])(" + Object.keys(ABBR).join("|") + ")(?![A-Za-z0-9])", "g");
 function markAbbr(root){
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:n => {
@@ -2192,7 +2195,7 @@ function calcOut(kind, e, c, pe){
     else v = ["ok", "利益どおりお金が入っている"];
   } else {
     const r = c.per != null && c.peerPer ? c.per / c.peerPer : null;
-    cells = cell("per") + cell("pbr", false) + cell("roe", false) + `<div class="cell"><span class="k">同業と比べたPER</span><span class="v">${r == null ? "—" : fmt(r, 2) + "倍"}</span><span class="f">自分のPER ÷ 同業のPER（${c.peerAuto ? esc(fmt(c.peerPer)) + "倍：" + esc(peerNote(c.peerAuto)) : c.peerPer != null ? esc(fmt(c.peerPer)) + "倍：自分で入れた値" : "未入力"}）。1倍より小さければ同業より割安</span></div>`;
+    cells = cell("per") + cell("pbr", false) + cell("roe", false) + `<div class="cell"><span class="k">同業と比べたPER</span><span class="v">${r == null ? "—" : fmt(r, 2) + "倍"}</span><span class="f">自分のPER ÷ 同業のPER（${c.peerAuto ? esc(fmt(c.peerPer)) + "倍：" + esc(peerNote(c.peerAuto)) : c.peerPer != null ? esc(fmt(c.peerPer)) + "倍：自分で入れた値" : "未入力"}）。0.85倍以下なら割安、1.15倍より上なら割高</span></div>`;
     if (c.eps == null) need.push("EPS"); if (!c.pbrAuto) need.push("1株あたり純資産（BPS）"); if (!c.roeAuto) need.push("自己資本"); if (c.peerPer == null) need.push("同業のPER");
     if (r == null) v = c.per == null ? null : ["na", "同業のPERを入れると判定します"];
     else if (r <= 0.85) v = ["ok", "割安（同業より安い）"];
