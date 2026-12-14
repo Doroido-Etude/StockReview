@@ -1865,6 +1865,21 @@ function bindLookup(m, p){
 const stopLabel = e => e.qResult === "stop" ? (e.stopAt === "review" ? "本レビューで見送り" : "ざっと見て見送り") : "候補から外した";
 const stageOf = e => e && (e.stage === "quick" || e.stage === "hold") ? e.stage : "review";
 const isLite = st => st === "quick" || st === "hold";
+// 売上の伸びに利益（EPS）がついてきているか。売上だけ伸びて利益が伸びないのは、値上げや仕入れ値の上昇で売上が膨らんだだけ、
+// または費用が増えて利益が残っていない可能性がある。売上が5年で1割以上伸びたときだけ判定する
+function salesEpsGap(e){
+  const a = e._auto || {}, sp = a.t_sales && a.t_sales.pts, ep = a.t_eps && a.t_eps.pts;
+  const tip = "原材料高などで値上げした分だけ売上が増えたか、費用が増えて利益が残っていない可能性。営業利益率の推移を確かめる";
+  if (sp && ep && sp.length >= 3 && ep.length >= 3){
+    const ts = trendStats(sp), te = trendStats(ep); if (ts.total == null || ts.total < 10) return null;
+    const head = `売上 ${pct(ts.total, 0, true)}・EPS ${te.total == null ? "—" : pct(te.total, 0, true)}（${ts.n}年前→直近）`;
+    if (te.neg || te.total == null || te.total <= -10) return {z:"bad", note:`${head}。売上は伸びたのに利益は減った。${tip}`};
+    if (te.total < ts.total / 2) return {z:"warn", note:`${head}。利益の伸びが売上の半分未満。${tip}`};
+    return {z:"ok", note:`${head}。利益も売上と一緒に伸びている`};
+  }
+  if (e.t_sales === "○" && (e.t_eps === "△" || e.t_eps === "×")) return {z:e.t_eps === "×" ? "bad" : "warn", note:`売上の推移は○なのに、EPSの推移は${e.t_eps}。${tip}`};
+  return null;
+}
 function quickChecks(e, c){
   const st = S.settings, y = c.nyld ?? c.yld;
   const tri = v => v === "○" ? "ok" : v === "△" ? "warn" : v === "×" ? "bad" : null;
@@ -1874,6 +1889,7 @@ function quickChecks(e, c){
     [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, c.payout == null ? null : c.payout >= st.payoutMin && c.payout <= st.payoutMax ? "ok" : c.payout > 100 ? "bad" : "warn", c.payout == null ? "1株配当とEPSを入れると自動" : pct(c.payout) + (c.payout > 100 ? "（警戒項目）" : ""), "重要"],
     // 元の点数の基準（補助）
     [lblOf("t_sales", e, "売上の推移"), tri(e.t_sales), e.t_sales || "未入力", "補助"],
+    ...(g => g ? [["売上の伸びに利益がついてきている", g.z, g.note, "補助"]] : [])(salesEpsGap(e)),
     ...(k3 => [[k3.opm[0], k3.opm[1], k3.opm[2], "補助", k3.opm[3]], [k3.eq[0], k3.eq[1], k3.eq[2], "補助", k3.eq[3]], [k3.cf[0], k3.cf[1], k3.cf[3] === "cf" && e.t_cf === "×" && k3.cfCut ? "×（赤字があれば警戒項目）" : k3.cf[2], "補助", k3.cf[3]]])(crit3(e, c)),
     ...(finKind(e) ? [] : [["現金等の推移", tri(e.t_cash), e.t_cash || "未入力", "補助"]]),
     ["1株配当の推移", tri(e.t_dps), e.t_dps || "未入力", "補助"],
@@ -2338,6 +2354,7 @@ function renderDrawer(){
         [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, `<span class="qpair">1株配当 ${qi("dps", "円")}</span><span class="qpair">÷ EPS ${qi("eps", "円")}</span>`, "どちらも最新の決算短信サマリー情報の実績：1株配当は「配当の状況」の年間配当金、EPSは「経営成績」の1株当たり当期純利益"]]],
       ["補助（各1点）", [
         [lblOf("t_sales", e, "売上の推移"), seg("t_sales") + autoT("t_sales"), `過去5年の${lblOf("sales", e, "売上高")}が増えているか`],
+        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>`, "売上が5年で1割以上伸びたときに、EPSも伸びているかを見る。EPSの伸びが売上の半分未満なら△、EPSが減っていたら×"]] : [])(salesEpsGap(e))),
         ...[k3.opm, k3.eq, k3.cf].map(([lab, , , kind]) => [lab, IN3[kind](), HINT3[kind] + (k3.std && lab === k3.opm[0] ? `／標準の基準は営業利益率 ${st.opmMin}%以上` : k3.std && lab === k3.eq[0] ? `／標準の基準は${lblOf("eq", e, "自己資本比率")} ${st.eqMin}%以上` : "")]),
         ...(finKind(e) ? [] : [["現金等の推移", seg("t_cash") + autoT("t_cash"), "過去5年の現金等が増えているか"]]),
         ["1株配当の推移", seg("t_dps") + autoT("t_dps"), "過去5年で増配が続いているか"]]],
