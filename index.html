@@ -774,22 +774,24 @@ const S = {
 try { const t = localStorage.getItem("hr_tab"); if (t) S.tab = t; const v = localStorage.getItem("hr_view"); if (v) S.view = v; S.full = localStorage.getItem("hr_full") === "1"; S.cmp = JSON.parse(localStorage.getItem("hr_cmp") || "[]"); S.wtab = localStorage.getItem("hr_wtab") || ""; S.sim = JSON.parse(localStorage.getItem("hr_sim") || "{}") || {}; } catch(e) {}
 if (!Array.isArray(S.cmp)) S.cmp = [];
 
+// 普通配当：1株配当から特別・記念配当を除いた額。配当性向・利回り・増配率・減配の判定はすべてこれで計算する
+function normDps(e){ const d = num(e.dps); return d == null ? null : Math.max(0, d - (num(e.spDps) || 0)); }
 function calc(e){
-  const qty = num(e.qty) || 0, cost = num(e.cost), price = num(e.price), dps = num(e.dps), eps = num(e.eps);
+  const qty = num(e.qty) || 0, cost = num(e.cost), price = num(e.price), dps = normDps(e), dpsAll = num(e.dps), spDps = num(e.spDps) || 0, eps = num(e.eps);
   const bank = isBank(e), sales = num(e.sales), op = num(e.op) ?? (bank && num(e.sales) != null && num(e.bankExp) != null ? num(e.sales) - num(e.bankExp) : null), eq = num(e.eq);
   const opcf = num(e.opcf), invcf = num(e.invcf), netIncome = num(e.netIncome), cash = num(e.cash), debt = num(e.debt), equity = num(e.equity), bps = num(e.bps);
   const divEst = num(e.divTotal) == null && dps != null && equity && bps ? dps * equity / bps : null, divTotal = num(e.divTotal) ?? divEst;
   const costT = cost != null ? cost * qty : null, valT = price != null ? price * qty : null, divT = dps != null ? dps * qty : null;
   const fcf = opcf != null && invcf != null ? opcf + invcf : null;
   return {
-    qty, cost, price, dps, eps, eq, costT, valT, divT, fcf, opcf, invcf, divTotal, divEst, netIncome, cash, debt, equity, bps, sales, op,
+    qty, cost, price, dps, dpsAll, spDps, eps, eq, costT, valT, divT, fcf, opcf, invcf, divTotal, divEst, netIncome, cash, debt, equity, bps, sales, op,
     ocfRatio: opcf != null && netIncome ? opcf / netIncome : null,
     netCash: cash != null && debt != null ? cash - debt : null,
     ret: costT && valT != null ? (valT / costT - 1) * 100 : null,
     yoc: costT && divT != null ? divT / costT * 100 : null,
     yld: price && dps != null ? dps / price * 100 : null,
-    ndps: dps != null ? Math.max(0, dps - (num(e.spDps) || 0)) : null,
-    nyld: price && num(e.nextDps) != null ? num(e.nextDps) / price * 100 : price && dps != null ? Math.max(0, dps - (num(e.spDps) || 0)) / price * 100 : null,
+    ndps: dps,
+    nyld: price && num(e.nextDps) != null ? num(e.nextDps) / price * 100 : price && dps != null ? dps / price * 100 : null,
     nextDps: num(e.nextDps),
     nextEps: num(e.nextEps),
     payout: eps != null && eps > 0 && dps != null ? dps / eps * 100 : null,
@@ -972,7 +974,7 @@ function rowsFor(doc = curDoc()){
   return entries(doc).map(e => {
     const c = calc(e), s = score(e, c);
     const pe = prev && prev.entries ? prev.entries[e.code] : null;
-    if (pe){ const pd = num(pe.dps); c.dpsGrowth = pd && c.dps != null ? (c.dps / pd - 1) * 100 : null; const pw = withTrends({...pe, code:e.code}, prevK); c.prevJudge = score(pw, calc(pw)).judge; }
+    if (pe){ const pd = normDps(pe); c.dpsGrowth = pd && c.dps != null ? (c.dps / pd - 1) * 100 : null; const pw = withTrends({...pe, code:e.code}, prevK); c.prevJudge = score(pw, calc(pw)).judge; }
     return {e, c, s};
   });
 }
@@ -1336,7 +1338,7 @@ function reportCard(rows, T){
   const cuts = rows.filter(r => r.e.cut).length;
   let growth = null;
   if (prev){ let a = 0, bb = 0; for (const e of entries(prev)){ const now = doc.entries[e.code]; const q = num(e.qty) || 0;
-    if (now && num(now.dps) != null && num(e.dps) != null){ a += num(now.dps) * q; bb += num(e.dps) * q; } } if (bb) growth = (a / bb - 1) * 100; }
+    if (now && normDps(now) != null && normDps(e) != null){ a += normDps(now) * q; bb += normDps(e) * q; } } if (bb) growth = (a / bb - 1) * 100; }
   const C = [];
   const push = (k, t, v, d) => C.push({k, t, v, d});
   push(T.yoc == null ? "na" : T.yoc >= st.targetYield ? "ok" : T.yoc >= st.targetYield - 0.5 ? "warn" : "bad", "買値に対する利回り", pct(T.yoc, 2), `目標 ${st.targetYield}%以上`);
@@ -1375,7 +1377,7 @@ function simRows(simArg){
     const c = calcC(e, "h|" + r.e.code + "|" + q + "|" + p); out.push({...r, e, c, add:q}); }
   for (const [code, it] of Object.entries(sim)){ const w = S.watch[code], q = num(it && it.qty) || 0;
     if (held.has(code) || !w || w.archived || !q) continue;
-    const ew = withTrendsW(w), p = num(it.price) ?? num(w.price), d = num(w.nextDps) ?? num(w.dps);
+    const ew = withTrendsW(w), p = num(it.price) ?? num(w.price), d = num(w.nextDps) ?? normDps(w);
     const e = {...ew, code, qty:q, cost:p, price:p, dps:d}; const c = calcC(e, "w|" + code + "|" + q + "|" + p);
     out.push({e, c, s:SIMC ? null : score(e, c), add:q, isNew:true}); }
   return out;
@@ -1411,9 +1413,9 @@ const penOf = terms => terms.reduce((a, t) => a + t.pen, 0);
 function suggestCombo(budget, withHold, withCut, fill){ return withSimCache(() => suggestCombo0(budget, withHold, withCut, fill)); }
 function suggestCombo0(budget, withHold, withCut, fill){
   const pool = [];
-  for (const r of watchRows()){ const p = num(r.e.price), d = num(r.e.nextDps) ?? num(r.e.dps); if (!p || d == null) continue;
+  for (const r of watchRows()){ const p = num(r.e.price), d = num(r.e.nextDps) ?? normDps(r.e); if (!p || d == null) continue;
     if (!withCut && quickCuts(r.e, r.c).length) continue; pool.push({code:r.e.code, name:r.e.name || r.e.code, price:p, d, kind:stageOf(r.e) === "review" ? "本レビュー" : stageOf(r.e) === "hold" ? "保留" : "ざっと見る"}); }
-  if (withHold && curDoc()) for (const r of rowsFor()){ if (/^new-/.test(r.e.code)) continue; const p = num(r.e.price), d = num(r.e.nextDps) ?? num(r.e.dps); if (!p || d == null) continue;
+  if (withHold && curDoc()) for (const r of rowsFor()){ if (/^new-/.test(r.e.code)) continue; const p = num(r.e.price), d = num(r.e.nextDps) ?? normDps(r.e); if (!p || d == null) continue;
     if (sellReasons(r).length) continue; pool.push({code:r.e.code, name:r.e.name || r.e.code, price:p, d, kind:"買い増し"}); }
   const qty = {}, mk = () => Object.fromEntries(Object.entries(qty).map(([c, q]) => [c, {qty:q, price:pool.find(x => x.code === c).price}]));
   const t0 = balanceTerms(simRows({})); let cur = penOf(t0), left = budget, steps = 0;
@@ -1482,7 +1484,7 @@ function renderSim(){
   const l0 = l => l.replace(/^一番多い業種（(.*)）$/, "$1の割合").replace("1銘柄の最大の割合", "1銘柄への集中").replace("買値に対する利回り", "利回り").replace("円安で得と円安で損の差", "為替の偏り").replace("基準を緩めた業種", "緩めた業種").replace("国内中心（内需）", "国内中心").replace("海外中心（外需）", "海外中心");
   const effCell = r => { const x = eff[r.e.code]; if (!x) return `<span class="muted small">株価が未入力</span>`;
     return `${x.helps.map(h => `<span class="eff up">${esc(shortL(h, true))}</span>`).join("")}${x.hurts.filter(h => h.mx).map(h => `<span class="eff dn">${esc(shortL(h, false))}</span>`).join("")}${x.near.map(n => `<span class="eff nr">${esc(shortL(n, false))}（${n.mx ? "上限" : "下限"}まであと${n.pct2 ? fmt(n.left, 2) : fmt(n.left, 0)}）</span>`).join("")}${!x.helps.length && !x.hurts.some(h => h.mx) && !x.near.length ? `<span class="muted small">変わらない</span>` : ""}`; };
-  const line = r => { const it = sim[r.e.code] || {}, q = num(it.qty) || 0, p = num(it.price) ?? num(r.e.price), d = r.kind === "買い増し" ? num(r.e.nextDps) ?? num(r.e.dps) : num(r.e.nextDps) ?? num(r.e.dps);
+  const line = r => { const it = sim[r.e.code] || {}, q = num(it.qty) || 0, p = num(it.price) ?? num(r.e.price), d = r.kind === "買い増し" ? num(r.e.nextDps) ?? normDps(r.e) : num(r.e.nextDps) ?? normDps(r.e);
     return `<tr${q ? ' class="on"' : ""}><td class="l name">${esc(r.e.name || r.e.code)}<small class="mono">${esc(r.e.code)}・${esc(r.e.sector || "業種未設定")}</small></td><td class="l effc">${effCell(r)}</td>
       <td class="num"><input type="number" step="any" min="0" data-simp="${esc(r.e.code)}" value="${p ?? ""}" placeholder="株価" style="width:90px"></td>
       <td class="num"><input type="number" step="1" min="0" data-simq="${esc(r.e.code)}" value="${q || ""}" placeholder="0" style="width:70px"></td>
@@ -2171,7 +2173,7 @@ function calcOut(kind, e, c, pe){
     let d = "";
     if (pc && sub !== false){ const pv = g.f(pc); if (pv != null && v != null && isFinite(pv) && isFinite(v)){
       d = g.fm === oku ? "前の年から " + (v - pv > 0 ? "+" : "") + oku(v - pv) : /%$/.test(g.fm(1)) ? "前の年から " + (v - pv > 0 ? "+" : "") + fmt(v - pv) + "pt" : "前の年から " + (pv ? pct((v / pv - 1) * 100, 1, true) : "—"); } }
-    return `<div class="cell"><span class="k">${esc(g.l)}</span><span class="v">${v == null || !isFinite(v) ? (k === "fcfPayout" && c.fcfPayout === Infinity ? "FCFがマイナス" : "—") : g.fm(v)}</span>${z ? `<span><span class="chip tiny ${z[0]}">${esc(z[1])}</span></span>` : ""}${d ? `<span class="f">${esc(d)}</span>` : ""}<span class="f">${esc(gread(k))}</span></div>`; };
+    return `<div class="cell"><span class="k">${esc(g.l)}</span><span class="v">${v == null || !isFinite(v) ? (k === "fcfPayout" && c.fcfPayout === Infinity ? "FCFがマイナス" : "—") : g.fm(v)}</span>${z ? `<span><span class="chip tiny ${z[0]}">${esc(z[1])}</span></span>` : ""}${d ? `<span class="f">${esc(d)}</span>` : ""}${k === "dps" && c.spDps ? `<span class="f">普通配当です。特別・記念配当 ${esc(fmt(c.spDps, c.spDps % 1 ? 2 : 0))}円を含めると ${esc(fmt(c.dpsAll, c.dpsAll % 1 ? 2 : 0))}円</span>` : ""}<span class="f">${esc(gread(k))}</span></div>`; };
   let cells = "", v = null, need = [], extra = "";
   if (kind === "bs"){
     cells = cell("eq") + cell("netCash") + `<div class="cell"><span class="k">現金 / 有利子負債</span><span class="v" style="font-size:14px">${oku(c.cash)} / ${oku(c.debt)}</span><span class="f">有利子負債＝利息を払う借金（借入金・社債など）</span></div>`;
@@ -2292,7 +2294,7 @@ function renderDrawer(){
   if (root.contains(document.activeElement) && editing()) return;
   const isW = S.sel.kind === "watch";
   const c = calc(e), s = score(e, c), m = S.memos[e.code] || {}, rs = S.research[e.code] || {};
-  if (!isW){ const pk = prevYearKey(); const pe = pk && S.years[pk].entries ? S.years[pk].entries[e.code] : null; if (pe){ const pd = num(pe.dps); c.dpsGrowth = pd && c.dps != null ? (c.dps / pd - 1) * 100 : null; } }
+  if (!isW){ const pk = prevYearKey(); const pe = pk && S.years[pk].entries ? S.years[pk].entries[e.code] : null; if (pe){ const pd = normDps(pe); c.dpsGrowth = pd && c.dps != null ? (c.dps / pd - 1) * 100 : null; } }
   const tier = tierOf({e, c, s}, isW), tp = tierProgress(e, tier), lvl = needLevel({e, c, s}, isW);
   const ho = isW ? null : handoffOf(e.code, S.year), hoNew = !!ho;
   const isQ = isW && isLite(stageOf(e));
@@ -2465,7 +2467,7 @@ function renderDrawer(){
           <label class="field">当時の同業のPER（倍）<input type="number" step="any" data-f="bsPeer" value="${esc(e.bsPeer ?? "")}"><span class="hint2" id="bsPeerNote">${e.bsPeerAsof ? "東証の業種平均（" + esc(e.bsPeerAsof) + "）" : "年月を入れると自動で入ります"}</span></label></div>
           <p class="small" style="margin:4px 0 0">${bv.r != null ? `買ったときのPER <b>${fmt(bv.per)}倍</b> ÷ 同業 <b>${fmt(bv.peer)}倍</b> ＝ 同業の <b>${fmt(bv.r, 2)}倍</b>` : "買値・当時のEPS・同業のPERがそろうと、買ったときの割安度を出します"}</p></details>`; })()}</div>
       <div class="numsec"><h4>1株あたりの数字</h4><p class="where">どこを見る：決算短信サマリー情報。上の表の「1株当たり当期純利益」、財政状態の表の「1株当たり純資産」、「配当の状況」の年間配当金の合計</p><div class="fgrid">
-        ${nf("dps", "1株配当（円）", "any", "年間の合計。会社の予想を使う年はメモに書いておく")}${nf("eps", "EPS・1株あたり利益（円）", "any", "1株当たり当期純利益")}${nf("bps", "BPS・1株あたり純資産（円）", "any", "PBRの計算に使う")}${nf("streak", "連続増配（年）", 1)}${nf("spDps", "うち特別・記念配当（円）", "any", "1株配当に含まれる特別配当・記念配当。利回りは普通配当（この分を除いた額）でも計算します")}${nf("nextEps", "来期の予想EPS（円）", "any", "決算短信サマリー情報「次期の業績予想」の表の「1株当たり当期純利益」")}${nf("nextDps", "予想1株配当（円）", "any", "会社が出している今期の予想配当。入れると、利回りは今の株価とこの値で計算します")}
+        ${nf("dps", "1株配当（円）", "any", "年間の合計。会社の予想を使う年はメモに書いておく")}${nf("eps", "EPS・1株あたり利益（円）", "any", "1株当たり当期純利益")}${nf("bps", "BPS・1株あたり純資産（円）", "any", "PBRの計算に使う")}${nf("streak", "連続増配（年）", 1)}${nf("spDps", "うち特別・記念配当（円）", "any", "1株配当に含まれる特別配当・記念配当。配当性向・利回り・増配率・年間配当は、この分を除いた普通配当で計算します")}${nf("nextEps", "来期の予想EPS（円）", "any", "決算短信サマリー情報「次期の業績予想」の表の「1株当たり当期純利益」")}${nf("nextDps", "予想1株配当（円）", "any", "会社が出している今期の予想配当。入れると、利回りは今の株価とこの値で計算します")}
         ${autoOut("payout", c, "決算短信の「配当性向」とほぼ同じ値になります")}</div></div>
       ${(() => { const fk = finKind(e);
         if (fk === "bank") return `<div class="numsec"><h4>もうけ（銀行）</h4><p class="where">銀行には売上高・営業利益がないので、代わりの項目で見ます。どこを見る：決算説明資料（「決算の概要」など）の損益の表。決算短信の本体には載っていないことが多い。純利益は決算短信サマリー情報の「親会社株主に帰属する当期純利益」</p><div class="fgrid">
