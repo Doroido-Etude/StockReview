@@ -2445,6 +2445,7 @@ function renderDrawer(){
           if (a){ const p0 = a.pts[0], p1 = a.pts[a.pts.length - 1], ch = p0.v > 0 ? (p1.v / p0.v - 1) * 100 : null;
             return `<div class="field">${l}<span data-tip="${esc(a.pts.map(p => p.x + "：" + fmt(p.v, Math.abs(p.v) < 1000 ? 1 : 0)).join("\n"))}"><span class="chip ${a.v === "○" ? "ok" : a.v === "×" ? "bad" : "warn"}">${a.v}</span> <span class="small">${a.pts.length}期で ${ch == null ? "—" : pct(ch, 1, true)}</span></span></div>`; }
           return `<div class="field">${l}${seg(k)}<span class="small">${isW ? "「数値」の「過去の決算」に入れると自動になります" : "数値が2年分そろうと自動になります"}</span></div>`; }).join("")}</div>
+        ${(g => g ? `<div class="field" style="margin-top:6px">売上の伸びに利益がついてきているか <span><span class="chip ${g.z}">${g.z === "ok" ? "○" : g.z === "bad" ? "×" : "△"}</span> <span class="small">${esc(g.note)}</span></span></div>` : "")(salesEpsGap(e))}
         <p class="small" style="margin:8px 0 0">○：最初より増えていて、減った年が半分以下　×：最初より5%以上減った（営業CF・EPSは赤字のとき、1株配当は最初より減ったとき）　△：それ以外</p>
         <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
           <label class="check"><input type="checkbox" data-c="cut"${e.cut ? " checked" : ""}> 今年、減配した</label>
