@@ -286,6 +286,7 @@ function draw(box, rows){
     const a = Math.min(X(r.a), X(r.b)), b = Math.max(X(r.a), X(r.b));
     if (isG) el("rect", {x:a, y:y + barY + 2, width:Math.max(2, b - a), height:bh - 4, rx:2, fill:"var(--grp)", stroke:"var(--total)", "stroke-dasharray":"3 2", "stroke-width":1}, g);
     else el("rect", {x:a, y:y + barY, width:Math.max(2, b - a), height:bh, rx:3, fill:isT ? "var(--total)" : r.val >= 0 ? "var(--plus)" : "var(--minus)", opacity:r.ref ? .55 : 1}, g);
+    if ((r.k === "ni" || r.k === "nii") && Math.abs(X(r.b) - X(r.a)) > 70) el("text", {x:Math.min(X(r.a), X(r.b)) + 8, y:y + barY + bh / 2 + 4, fill:"var(--panel)", "font-size":12, "font-weight":700}, g).textContent = "＝最終利益";
     const next = show[i + 1];
     if (next && !isG && !(isT && next.t === "r")) el("line", {x1:X(r.b), x2:X(r.b), y1:y + barY + bh, y2:y + rowH + barY, class:"link"}, g);
     el("text", {x:W - pad, y:narrow ? y + 15 : y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "gval" : "val", "font-weight":isT ? 600 : 400}, g).textContent = isT || isG || /c[56]$/.test(box.id) ? fmtT(r.val) : fmtS(r.val);
