@@ -482,10 +482,14 @@ function build(){
         <div class="rows"><div class="r rh"><span>行の名前（決算短信に合わせて直せます）</span><span>種類</span><span></span><span style="text-align:right">金額</span><span>計算した合計</span><span></span></div>
         ${(ROWS[id] || []).map((r, i) => rowHtml(id, r, i)).join("")}</div>
         <p class="small muted" style="margin-top:6px">種類：<b>足す</b>＝書いてあるとおりに足す（△はマイナス）／<b>引く</b>＝正の数で書いてある費用を引く／<b>段階の合計</b>＝表の最初からここまでの合計（営業利益など）／<b>小計</b>＝見出しからここまでの合計（流動資産合計など）／<b>見出し</b>＝小計の数え始め／<b>中見出し</b>＝見出しの中の小さなまとまり（有形固定資産など）。中見出しの小計を出したあとも、外側の見出しの小計（固定資産合計など）は数え続ける。合計の行は自動で計算し、決算短信の合計を「確認」に入れると、計算と合っているか確かめられます。</p>
+        <p style="margin-top:8px"><button type="button" class="ib" style="width:auto;padding:0 10px;color:var(--bad)" data-reset="${id}">この図の数字と行を消して、最初の並びに戻す</button></p>
       </details></section>`).join("");
   if (!first) document.querySelectorAll("details.inp").forEach(d => { d.open = openNow.has(d.closest("section").id); });
   document.getElementById("cards").insertAdjacentHTML("beforeend", `<section class="card" id="card-links"><h2>表どうしのつながり</h2><p class="small muted">①〜⑥の図には、同じものを別の見方で数えている行があります。図の行の名前に付いた「⇄番号」が同じ行どうしがつながっています。棒にカーソルを当てても出ます。</p><div id="links"></div></section>`);
   document.querySelectorAll(".r[data-id]").forEach(bindRow);
+  document.querySelectorAll("[data-reset]").forEach(b => b.addEventListener("click", () => { const id = b.dataset.reset, t = CARDS.find(c => c[0] === id)[1][STD];
+    if (!confirm(`「${t}」に入れた数字と、足したり直したりした行を全部消して、最初の並びに戻します。ほかの図はそのままです。よいですか？`)) return;
+    ROWS[id] = clone(TPL[STD][id]); save(); build(); }));
   refresh(C);
   if (!first) scrollTo(0, sy);
 }
