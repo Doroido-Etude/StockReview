@@ -495,7 +495,11 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 .gapy{display:grid;width:max-content;grid-template-columns:auto auto auto auto;gap:1px 14px;margin-top:4px;font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
 .gapy span:nth-child(4n+1){text-align:left}
 .gapy .h{color:var(--muted);font-size:11px}
+.gapy.o{grid-template-columns:auto auto auto auto auto}
+.gapy.o span:nth-child(4n+1){text-align:right}
+.gapy.o span:nth-child(5n+1){text-align:left}
 .gapy .off{color:var(--warn);font-weight:600}
+.gapy .tmp{color:var(--muted)}
 </style>
 
 <header class="top">
@@ -1873,31 +1877,50 @@ const isLite = st => st === "quick" || st === "hold";
 // または費用が増えて利益が残っていない可能性がある。売上が5年で1割以上伸びたときだけ判定する
 function gapYearsHtml(ys){
   if (!ys || !ys.length) return "";
-  const f = v => v == null ? "—" : pct(v, 0, true);
-  return `<div class="gapy"><span class="h">年</span><span class="h">売上</span><span class="h">EPS</span><span class="h">1円あたりの利益</span>${ys.map(y => { const c = y.off ? ' class="off"' : ""; return `<span${c}>${esc(y.x.replace(/の/, ""))}</span><span${c}>${f(y.ds)}</span><span${c}>${f(y.de)}</span><span${c}>${f(y.mc)}${y.off ? " ずれ" : ""}</span>`; }).join("")}</div>`;
+  const f = v => v == null ? "—" : pct(v, 0, true), hasO = ys.some(y => y.opm != null);
+  const tag = y => !y.off ? "" : y.core === true ? " 本業" : y.core === false ? " 一時的" : " ずれ";
+  return `<div class="gapy${hasO ? " o" : ""}"><span class="h">年</span><span class="h">売上</span><span class="h">EPS</span><span class="h">1円あたりの利益</span>${hasO ? `<span class="h">営業利益率</span>` : ""}${ys.map(y => { const c = y.off ? (y.core === false ? ' class="tmp"' : ' class="off"') : "";
+    return `<span${c}>${esc(y.x.replace(/の/, ""))}</span><span${c}>${f(y.ds)}</span><span${c}>${f(y.de)}</span><span${c}>${f(y.mc)}${tag(y)}</span>${hasO ? `<span${c}>${y.opm == null ? "—" : pct(y.opm, 1)}</span>` : ""}`; }).join("")}</div>`;
+}
+// 営業利益の推移（売上・EPSと同じ年の並び）
+function opSeries(e){
+  if (finKind(e) || isShosha(e)) return [];
+  if (e._y) return seriesOf(e.code, e._y, "op");
+  const arr = Array.isArray((e.past || {}).op) ? e.past.op : [];
+  return [...arr.map((v, i) => ({x:(arr.length - i) + "期前", v:num(v)})), {x:"今", v:num(e.op)}].filter(p => p.v != null);
 }
 function salesEpsGap(e){
   const a = e._auto || {}, sp = a.t_sales && a.t_sales.pts, ep = a.t_eps && a.t_eps.pts;
   const tip = "営業利益率を確かめる";
   if (sp && ep && sp.length >= 3 && ep.length >= 3){
     const ts = trendStats(sp), te = trendStats(ep);
-    // 年ごとに見る：同じ年の売上とEPSを並べ、売上が増えたのにEPSが減った年（ずれた年）を数える
-    const em = new Map(ep.map(p => [p.x, p.v])), pair = sp.filter(p => em.has(p.x)).map(p => ({x:p.x, s:p.v, e:em.get(p.x)}));
+    const em = new Map(ep.map(p => [p.x, p.v])), om = new Map(opSeries(e).map(p => [p.x, p.v]));
+    const pair = sp.filter(p => em.has(p.x)).map(p => ({x:p.x, s:p.v, e:em.get(p.x), m:om.has(p.x) && p.v > 0 ? om.get(p.x) / p.v * 100 : null}));
     const yrs = [];
     for (let i = 1; i < pair.length; i++){ const p0 = pair[i - 1], p1 = pair[i];
       const ds = p0.s > 0 ? (p1.s / p0.s - 1) * 100 : null, de = p0.e > 0 ? (p1.e / p0.e - 1) * 100 : null;
       // 売上1円あたりのもうけの変化 ＝ 利益が何倍になったか ÷ 売上が何倍になったか − 1
       const mc = ds != null && de != null ? ((1 + de / 100) / (1 + ds / 100) - 1) * 100 : null;
-      yrs.push({x:p1.x, ds, de, mc, off:ds != null && ds > 0 && (mc == null ? p1.e < p0.e : mc <= -10)}); }
-    const off = yrs.filter(y => y.off), grown = ts.total != null && ts.total >= 10;
-    if (!grown && off.length < 2) return null;
-    const head = `${ts.n}年で売上${ts.total == null ? "—" : pct(ts.total, 0, true)}・EPS${te.total == null ? "—" : pct(te.total, 0, true)}`;
+      const off = ds != null && ds > 0 && (mc == null ? p1.e < p0.e : mc <= -10);
+      // ずれた年に営業利益率も1割以上下がっていれば本業、保てていれば一時的な損益
+      const core = off && p0.m != null && p1.m != null && p0.m > 0 ? p1.m / p0.m - 1 <= -0.1 : null;
+      yrs.push({x:p1.x, ds, de, mc, off, core, opm:p1.m}); }
+    if (pair.length && pair[0].m != null && yrs.length) yrs.unshift({x:pair[0].x, ds:null, de:null, mc:null, off:false, core:null, opm:pair[0].m, base:true});
+    const real = yrs.filter(y => !y.base), off = real.filter(y => y.off), offCore = off.filter(y => y.core !== false), tmp = off.length - offCore.length;
+    const grown = ts.total != null && ts.total >= 10;
+    const ms = pair.filter(p => p.m != null), mHeld = ms.length >= 2 && ms[0].m > 0 ? ms[ms.length - 1].m / ms[0].m - 1 > -0.1 : null;
+    if (!grown && offCore.length < 2) return null;
+    const head = `${ts.n}年で売上${ts.total == null ? "—" : pct(ts.total, 0, true)}・EPS${te.total == null ? "—" : pct(te.total, 0, true)}${ms.length >= 2 ? `・営業利益率${pct(ms[0].m, 1)}→${pct(ms[ms.length - 1].m, 1)}` : ""}`;
+    const after = mHeld === false ? "営業利益率も下がっている" : mHeld === true ? "" : tip;
     let z, msg;
-    if (grown && (te.neg || te.total == null || te.total <= -10)){ z = "bad"; msg = "売上は伸びたが利益は減った。営業利益率を確かめる"; }
-    else if (grown && te.total < ts.total / 2){ z = "warn"; msg = "利益の伸びが売上の半分未満。営業利益率を確かめる"; }
-    else if (off.length >= 2){ z = "warn"; msg = `利益がついてこない年が${off.length}回`; }
+    if (grown && (te.neg || te.total == null || te.total <= -10)){
+      if (mHeld === true){ z = "warn"; msg = "EPSは減ったが営業利益率は保てている。特別損益を確かめる"; }
+      else { z = "bad"; msg = `売上は伸びたが利益は減った。${after}`; } }
+    else if (grown && te.total < ts.total / 2 && mHeld !== true){ z = "warn"; msg = `利益の伸びが売上の半分未満。${after}`; }
+    else if (offCore.length >= 2){ z = "warn"; msg = `${off.some(y => y.core === true) ? "本業の" : ""}利益がついてこない年が${offCore.length}回`; }
     else { z = "ok"; msg = "利益も一緒に伸びている"; }
-    return {z, note:`${head}。${msg}`, years:yrs};
+    if (tmp && !/特別損益/.test(msg)) msg += `（ずれ${tmp}回は一時的）`;
+    return {z, note:`${head}。${msg.replace(/。$/, "")}`, years:yrs, hasOp:ms.length >= 2};
   }
   if (e.t_sales === "○" && (e.t_eps === "△" || e.t_eps === "×")) return {z:e.t_eps === "×" ? "bad" : "warn", note:`売上の推移は○なのに、EPSの推移は${e.t_eps}。${tip}`, years:[]};
   return null;
@@ -2359,6 +2382,8 @@ function renderDrawer(){
       return `${a ? `<span class="small muted">自動：${esc(trendWhy(k, a.pts))}</span>` : ""}
         <details class="tnum" data-tnum="${k}"${open ? " open" : ""}><summary>${a ? "数字を見る・直す" : "（迷ったら）数字で判定"}</summary><div class="tnrow">${pad.map(cell).join("")}<span class="tnlast">${cur}<span class="small muted">${u}</span></span></div>
         <p class="small muted" style="margin:4px 0 0">${esc(TREND_RULE_TEXT(k))}</p></details>`; };
+    const opIn = g => { if (finKind(e) || isShosha(e)) return ""; const P = e.past || {}, arr = Array.isArray(P.op) ? P.op : [], pad = Array(Math.max(0, 4 - arr.length)).fill(null).concat(arr).slice(-4), open = S.tnum && S.tnum.op;
+      return `<details class="tnum" data-tnum="op"${open ? " open" : ""}><summary>${g.hasOp ? "営業利益を見る・直す" : "営業利益も入れると、ずれの原因が分かる"}</summary><div class="tnrow">${pad.map((v, i) => `<label class="tn"><span>${4 - i}年前</span><input type="number" step="any" data-past="op.${i}" data-unit="oku" value="${num(v) == null ? "" : +(num(v) / 100).toFixed(4)}"></label>`).join("")}<span class="tnlast"><label class="tn"><span>直近</span><input type="number" step="any" data-f="op" data-unit="oku" value="${num(e.op) == null ? "" : +(num(e.op) / 100).toFixed(4)}"></label><span class="small muted">億円</span></span></div></details>`; };
     const qi = (k, unit, w = 90, step = "any") => `<span class="qin"><input type="number" step="${step}" data-f="${k}" value="${esc(e[k] ?? "")}" style="width:${w}px"${S.readOnly ? " disabled" : ""}>${unit}</span>`;
     const st = S.settings, qc = quickChecks(e, c), n = qCount(qc), cuts = quickCuts(e, c), byL = Object.fromEntries(qc.map(x => [x[0], x]));
     const opmHasPL = num(e.sales) && num(e.op) != null;
@@ -2376,7 +2401,7 @@ function renderDrawer(){
         [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, `<span class="qpair">1株配当 ${qi("dps", "円")}</span><span class="qpair">÷ EPS ${qi("eps", "円")}</span>`, "どちらも最新の決算短信サマリー情報の実績：1株配当は「配当の状況」の年間配当金、EPSは「経営成績」の1株当たり当期純利益"]]],
       ["補助（各1点）", [
         [lblOf("t_sales", e, "売上の推移"), seg("t_sales") + autoT("t_sales"), `過去5年の${lblOf("sales", e, "売上高")}が増えているか`],
-        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>${gapYearsHtml(g.years)}`, "売上が増えたのに「売上1円あたりの利益」が1割以上減った年を「ずれ」とする。ずれた年は一時的な損益でないか確かめる"]] : [])(salesEpsGap(e))),
+        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>${gapYearsHtml(g.years)}${opIn(g)}`, "売上が増えたのに「売上1円あたりの利益」が1割以上減った年を「ずれ」とする。その年に営業利益率も1割以上下がっていれば本業、保てていれば一時的"]] : [])(salesEpsGap(e))),
         ...[k3.opm, k3.eq, k3.cf].map(([lab, , , kind]) => [lab, IN3[kind](), HINT3[kind] + (k3.std && lab === k3.opm[0] ? `／標準の基準は営業利益率 ${st.opmMin}%以上` : k3.std && lab === k3.eq[0] ? `／標準の基準は${lblOf("eq", e, "自己資本比率")} ${st.eqMin}%以上` : "")]),
         ...(finKind(e) ? [] : [["現金等の推移", seg("t_cash") + autoT("t_cash"), "過去5年の現金等が増えているか"]]),
         ["1株配当の推移", seg("t_dps") + autoT("t_dps"), "過去5年で増配が続いているか"]]],
@@ -2541,7 +2566,7 @@ function renderDrawer(){
         ${(() => { const pa = peerAuto(e); return `<label class="field">同業のPER（倍）<input type="number" step="any" data-f="peerPer" value="${esc(e.peerPer ?? "")}" placeholder="${pa ? esc(fmt(pa.per)) + "（自動）" : ""}"><span class="hint2">${pa ? `空欄なら${esc(peerNote(pa))}の${esc(fmt(pa.per))}倍を使います。ライバル会社と比べたいときだけ入力` : "業種が分からないので手で入れてください"}</span></label>`; })()}${autoOut("per", c)}${autoOut("pbr", c, c.pbrAuto || c.pbr == null ? "" : "BPSが未入力なので以前入れた値")}${autoOut("roe", c, c.roeAuto || c.roe == null ? "" : "自己資本が未入力なので以前入れた値")}</div></div>
       ${isFirst ? `<div class="numsec"><h4>過去の決算（推移の判定用）</h4><p class="where">${isW ? "買う前の過去4期分を入れると、EPS・売上・配当などの推移（○△×）が自動で判定されます。IRBANKの「決算まとめ」が見やすいです" : "この銘柄の最初の年より前の決算です。入れると推移（○△×）の判定に使われます"}</p>
         <div class="tablewrap pasttbl"><table><thead><tr><th class="l">項目</th><th>4期前</th><th>3期前</th><th>2期前</th><th>1期前</th><th>${isW ? "今" : esc(S.year) + "年"}</th></tr></thead><tbody>
-          ${pastRow("sales", lblOf("sales", e, "売上高") + "（億円）", true)}${pastRow("eps", "EPS（円）")}${finKind(e) ? "" : pastRow("opcf", "営業CF（億円）", true) + pastRow("cash", "現金等（億円）", true)}${pastRow("dps", "1株配当（円）")}
+          ${pastRow("sales", lblOf("sales", e, "売上高") + "（億円）", true)}${finKind(e) || isShosha(e) ? "" : pastRow("op", lblOf("op", e, "営業利益") + "（億円）", true)}${pastRow("eps", "EPS（円）")}${finKind(e) ? "" : pastRow("opcf", "営業CF（億円）", true) + pastRow("cash", "現金等（億円）", true)}${pastRow("dps", "1株配当（円）")}
         </tbody></table></div></div>` : ""}
       ${isW ? `<div class="numsec"><h4>保有に移す</h4><div class="toolbar"><input id="mvQty" type="number" min="1" step="1" placeholder="株数" style="width:90px"><input id="mvCost" type="number" step="any" placeholder="取得単価" style="width:120px"><button class="btn primary" type="button" id="mvBtn"${!curDoc() || S.readOnly ? " disabled" : ""}>${esc(S.year || "")}年の保有に移す</button></div><p class="small" style="margin:0">調査・投資メモはそのまま引き継がれます。</p></div>`
       : `<div class="numsec"><h4>株式分割を反映</h4><div class="toolbar" style="margin:0"><span class="small">1株 →</span><input id="splitN" type="number" min="2" step="1" value="3" style="width:70px"><span class="small">株</span><button class="btn" type="button" id="splitBtn"${S.readOnly ? " disabled" : ""}>反映する</button></div></div>`}`;
