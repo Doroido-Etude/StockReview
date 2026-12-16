@@ -500,6 +500,7 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 .gapy.o span:nth-child(5n+1){text-align:left}
 .gapy .off{color:var(--warn);font-weight:600}
 .gapy .tmp{color:var(--muted)}
+@media (max-width:640px){.gapy{gap:1px 7px;font-size:11.5px;max-width:100%;overflow-x:auto}}
 </style>
 
 <header class="top">
@@ -1878,9 +1879,9 @@ const isLite = st => st === "quick" || st === "hold";
 function gapYearsHtml(ys){
   if (!ys || !ys.length) return "";
   const f = v => v == null ? "—" : pct(v, 0, true), hasO = ys.some(y => y.opm != null);
-  const tag = y => y.gain ? " 特別な利益？" : !y.off ? "" : y.core === true ? " 本業" : y.rebound ? " 反動" : y.core === false ? " 一時的" : " ずれ";
+  const tag = y => y.gain ? " 特別利益？" : !y.off ? "" : y.core === true ? " 本業" : y.rebound ? " 反動" : y.core === false ? " 一時的" : " ずれ";
   return `<div class="gapy${hasO ? " o" : ""}"><span class="h">年</span><span class="h">売上</span><span class="h">EPS</span><span class="h">1円あたりの利益</span>${hasO ? `<span class="h">営業利益率</span>` : ""}${ys.map(y => { const c = y.off ? (y.core === false ? ' class="tmp"' : ' class="off"') : y.gain ? ' class="tmp"' : "";
-    return `<span${c}>${esc(y.x.replace(/の/, ""))}</span><span${c}>${f(y.ds)}</span><span${c}>${f(y.de)}</span><span${c}>${f(y.mc)}${tag(y)}</span>${hasO ? `<span${c}>${y.opm == null ? "—" : pct(y.opm, 1)}</span>` : ""}`; }).join("")}</div>`;
+    return `<span${c}>${esc(y.x.replace(/の/, ""))}</span><span${c}>${f(y.ds)}</span><span${c}>${f(y.de)}</span><span${c} style="display:flex;justify-content:space-between;gap:8px"><i style="font-style:normal">${tag(y).trim()}</i><span>${f(y.mc)}</span></span>${hasO ? `<span${c}>${y.opm == null ? "—" : pct(y.opm, 1)}</span>` : ""}`; }).join("")}</div>`;
 }
 // 営業利益の推移（売上・EPSと同じ年の並び）
 function opSeries(e){
