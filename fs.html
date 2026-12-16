@@ -238,7 +238,9 @@ const hasVal = () => Object.values(ROWS).some(rs => rs.some(r => r.v != null));
 const toNum = t => { let x = String(t).replace(/[０-９．]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/[,，\s]/g, "").replace(/^[△▲−\-]/, "-"); return x === "" || x === "-" ? null : isFinite(+x) ? +x : null; };
 const inU = v => UNIT === "m" ? v * 100 : v;
 // 決算短信は行ごとに百万円未満を切り捨て（四捨五入）して載せるので、足した数と合計が行の数くらいまでずれることがある
-const chkState = r => { const d = Math.abs(r.val - r.chk); return d < 0.005 ? "eq" : d <= (r.cnt || 1) * 0.01 + 1e-9 ? "round" : "ng"; };
+// 「引く」の行だけの小計（営業外費用合計など）は、決算短信では正の数で書かれているので、マイナスとして比べる
+const ce = r => r.neg ? -Math.abs(r.chk) : r.chk;
+const chkState = r => { const d = Math.abs(r.val - ce(r)); return d < 0.005 ? "eq" : d <= (r.cnt || 1) * 0.01 + 1e-9 ? "round" : "ng"; };
 const fmtU = v => { const x = inU(v); return (x < 0 ? "△" : "") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "m" ? 0 : 1}); };
 const fmtS = v => { const x = inU(v); return (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "m" ? 0 : 1}); };
 const fmtT = v => { const x = inU(v); return (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "m" ? 0 : 1}); };
@@ -250,17 +252,17 @@ function calcAll(){
   const K = {}, out = {};
   const setK = (k, v, add) => { for (const kk of [k, ALIAS[k]]) if (kk) K[kk] = add ? (K[kk] || 0) + v : v; };
   for (const [id] of CARDS){
-    let run = 0, grp = 0, nRun = 0, nGrp = 0; const rs = ROWS[id] || [];
+    let run = 0, grp = 0, nRun = 0, nGrp = 0, nGrpS = 0; const rs = ROWS[id] || [];
     out[id] = rs.map(r => {
-      if (r.t === "h"){ grp = 0; nGrp = 0; return {...r, val:null}; }
-      if (r.t === "c"){ const v = K[r.from] ?? 0; run = v; grp = 0; nRun = 1; nGrp = 0; return {...r, val:v, a:0, b:v, has:K[r.from] != null}; }
+      if (r.t === "h"){ grp = 0; nGrp = 0; nGrpS = 0; return {...r, val:null}; }
+      if (r.t === "c"){ const v = K[r.from] ?? 0; run = v; grp = 0; nRun = 1; nGrp = 0; nGrpS = 0; return {...r, val:v, a:0, b:v, has:K[r.from] != null}; }
       if (r.t === "a" || r.t === "s"){
         const v = r.v == null ? null : r.t === "s" ? (r.pm ? -r.v : -Math.abs(r.v)) : r.v; const a = run;
-        if (v != null){ run += v; grp += v; nRun++; nGrp++; if (r.k) setK(r.k, v, true); if (r.debt) K.debt = (K.debt || 0) + v; }
+        if (v != null){ run += v; grp += v; nRun++; nGrp++; if (r.t === "s") nGrpS++; if (r.k) setK(r.k, v, true); if (r.debt) K.debt = (K.debt || 0) + v; }
         return {...r, val:v, a, b:run}; }
       const has = rs.some(x => (x.t === "a" || x.t === "s") && x.v != null) || rs.some(x => x.t === "c" && K[x.from] != null);
       const v = r.t === "r" ? run : grp; if (r.k && has) setK(r.k, v);
-      return {...r, val:v, cnt:r.t === "r" ? nRun : nGrp, a:r.t === "r" ? 0 : run - grp, b:run};
+      return {...r, val:v, neg:r.t === "g" && nGrp > 0 && nGrpS === nGrp, cnt:r.t === "r" ? nRun : nGrp, a:r.t === "r" ? 0 : run - grp, b:run};
     });
   }
   return {K, out};
@@ -310,7 +312,7 @@ function draw(box, rows){
       (r.lk || []).forEach(x => add(`⇄${x.n} ${x.kind === "same" ? "同じ数字" : "つながり"}：${x.other}。${x.text}`, 1));
       if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
       if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
-      if (r.chk != null){ const st = chkState(r); add(st === "eq" ? "決算短信の数字と一致" : st === "round" ? `決算短信の数字と${fmtU(r.val - r.chk)}違うが、端数の切り捨てによる差で問題ない` : `決算短信の数字（${fmtU(r.chk)}）と ${fmtU(r.val - r.chk)} ずれ。入れ忘れた行がないか確かめる`, 1); }
+      if (r.chk != null){ const st = chkState(r); add(st === "eq" ? "決算短信の数字と一致" : st === "round" ? `決算短信の数字と${fmtU(r.val - ce(r))}違うが、端数の切り捨てによる差で問題ない` : `決算短信の数字（${fmtU(ce(r))}）と ${fmtU(r.val - ce(r))} ずれ。入れ忘れた行がないか確かめる`, 1); }
       tip.hidden = false;
       const rr = g.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = document.documentElement.clientWidth, vh = innerHeight;
       const cx = ev && ev.clientX != null ? ev.clientX : rr.left + rr.width / 2;
@@ -501,7 +503,7 @@ function refresh(C = calcAll()){
     document.getElementById("v-" + id).innerHTML = (vs.length ? vs : [["na","—","数字を入れると判定が出ます"]]).map(([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`).join("");
     document.querySelectorAll(`.r[data-id="${id}"]`).forEach(div => { const r = C.out[id][+div.dataset.i], c = div.querySelector("[data-calc]"); if (!r || !c) return;
       c.className = "calc"; c.textContent = "";
-      if (r.t === "r" || r.t === "g"){ c.textContent = "= " + fmtU(r.val); if (r.chk != null){ const st = chkState(r), ok = st !== "ng"; c.classList.add(ok ? "okk" : "ng"); c.textContent += st === "eq" ? " ✓" : st === "round" ? `  ✓ 端数の差 ${fmtU(r.val - r.chk)}` : `（${fmtU(r.val - r.chk)} ずれ）`; } }
+      if (r.t === "r" || r.t === "g"){ c.textContent = "= " + fmtU(r.val); if (r.chk != null){ const st = chkState(r), ok = st !== "ng"; c.classList.add(ok ? "okk" : "ng"); c.textContent += st === "eq" ? " ✓" : st === "round" ? `  ✓ 端数の差 ${fmtU(r.val - ce(r))}` : `（${fmtU(r.val - ce(r))} ずれ）`; } }
       if (r.t === "c") c.textContent = r.has ? "= " + fmtU(r.val) : "上の表に入れると入ります"; });
   }
 }
@@ -550,7 +552,7 @@ function asText(){
       if ((r.t === "a" || r.t === "s") && r.val == null) return;
       const kind = r.t === "r" ? "（合計）" : r.t === "g" ? "（小計）" : r.t === "c" ? "（前の図から）" : "";
       let line = `${r.n}${kind}：${fmtU(r.val)}`;
-      if (r.chk != null){ const st = chkState(r); line += st === "eq" ? "　確認：一致" : st === "round" ? `　確認：端数の差 ${fmtU(r.val - r.chk)}` : `　確認：決算短信は${fmtU(r.chk)}で ${fmtU(r.val - r.chk)} ずれ`; }
+      if (r.chk != null){ const st = chkState(r); line += st === "eq" ? "　確認：一致" : st === "round" ? `　確認：端数の差 ${fmtU(r.val - ce(r))}` : `　確認：決算短信は${fmtU(ce(r))}で ${fmtU(r.val - ce(r))} ずれ`; }
       L.push(line);
     });
     verdicts(id, C.K, C).forEach(([, l, h]) => L.push(`判定 ${l} ${h.replace(/<[^>]+>/g, "")}`));
