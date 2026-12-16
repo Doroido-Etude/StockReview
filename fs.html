@@ -51,6 +51,12 @@ svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke
 .v.ok .chip{background:var(--okbg);color:var(--ok)} .v.warn .chip{background:var(--warnbg);color:var(--warn)}
 .v.bad .chip{background:var(--badbg);color:var(--bad)} .v.na .chip{background:var(--line);color:var(--muted)}
 .v b{font-family:var(--num);font-variant-numeric:tabular-nums}
+svg .lkt{fill:var(--plus);font-size:11px;font-weight:600}
+#links h3{font-size:.92rem;margin:10px 0 4px}
+.lks{display:flex;flex-direction:column;gap:6px}
+.lk{display:grid;grid-template-columns:44px 1fr;gap:8px;font-size:.86rem;padding:6px 10px;border-radius:8px;background:var(--hl)}
+.lkn{color:var(--plus);font-weight:700;font-family:var(--num)}
+.lk b{font-weight:600} .lok{color:var(--ok);font-weight:600;font-size:.8rem} .lng{color:var(--bad);font-weight:600;font-size:.8rem}
 details.inp summary{cursor:pointer;color:var(--plus);font-weight:600;font-size:.9rem}
 .rows{display:flex;flex-direction:column;margin-top:8px;font-size:.85rem}
 .r{display:grid;grid-template-columns:minmax(150px,1fr) 118px 30px 130px 1fr 92px;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
@@ -252,7 +258,8 @@ function draw(box, rows){
     if (isT && i > 0) el("line", {x1:0, x2:W, y1:y, y2:y, class:"sep"}, g);
     const lb = el("text", narrow ? {x:pad + (isG ? 10 : 0), y:y + 15, class:isG ? "glbl" : "lbl", "font-weight":isT ? 700 : 400}
       : {x:labelW, y:y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "glbl" : "lbl", "font-weight":isT ? 700 : 400}, g);
-    lb.textContent = r.n.length > 22 && !narrow ? r.n.slice(0, 21) + "…" : r.n;
+    lb.textContent = r.n.length > (r.lk ? 18 : 22) && !narrow ? r.n.slice(0, r.lk ? 17 : 21) + "…" : r.n;
+    if (r.lk){ const ts = el("tspan", {class:"lkt", dx:narrow ? 6 : 0}, lb); ts.textContent = (narrow ? "" : " ") + "⇄" + r.lk.map(x => x.n).join(","); if (!narrow){ lb.insertBefore(ts, lb.firstChild); ts.textContent = "⇄" + r.lk.map(x => x.n).join(",") + " "; } }
     const a = Math.min(X(r.a), X(r.b)), b = Math.max(X(r.a), X(r.b));
     if (isG) el("rect", {x:a, y:y + barY + 2, width:Math.max(2, b - a), height:bh - 4, rx:2, fill:"var(--grp)", stroke:"var(--total)", "stroke-dasharray":"3 2", "stroke-width":1}, g);
     else el("rect", {x:a, y:y + barY, width:Math.max(2, b - a), height:bh, rx:3, fill:isT ? "var(--total)" : r.val >= 0 ? "var(--plus)" : "var(--minus)", opacity:r.ref ? .55 : 1}, g);
@@ -263,6 +270,7 @@ function draw(box, rows){
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
       if (noteFor(r)) add(noteFor(r));
+      (r.lk || []).forEach(x => add(`⇄${x.n} ${x.kind === "same" ? "同じ数字" : "つながり"}：${x.other}。${x.text}`, 1));
       if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
       if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
       if (r.chk != null){ const st = chkState(r); add(st === "eq" ? "決算短信の数字と一致" : st === "round" ? `決算短信の数字と${fmtU(r.val - r.chk)}違うが、端数の切り捨てによる差で問題ない` : `決算短信の数字（${fmtU(r.chk)}）と ${fmtU(r.val - r.chk)} ずれ。入れ忘れた行がないか確かめる`, 1); }
@@ -355,11 +363,66 @@ function build(){
         <p class="small muted" style="margin-top:6px">種類：<b>足す</b>＝書いてあるとおりに足す（△はマイナス）／<b>引く</b>＝正の数で書いてある費用を引く／<b>段階の合計</b>＝表の最初からここまでの合計（営業利益など）／<b>小計</b>＝見出しからここまでの合計（流動資産合計など）／<b>見出し</b>＝小計の数え始め。合計の行は自動で計算し、決算短信の合計を「確認」に入れると、計算と合っているか確かめられます。</p>
       </details></section>`).join("");
   if (!first) document.querySelectorAll("details.inp").forEach(d => { d.open = openNow.has(d.closest("section").id); });
+  document.getElementById("cards").insertAdjacentHTML("beforeend", `<section class="card" id="card-links"><h2>表どうしのつながり</h2><p class="small muted">①〜⑥の図には、同じものを別の見方で数えている行があります。図の行の名前に付いた「⇄番号」が同じ行どうしがつながっています。棒にカーソルを当てても出ます。</p><div id="links"></div></section>`);
   document.querySelectorAll(".r[data-id]").forEach(bindRow);
   refresh(C);
   if (!first) scrollTo(0, sy);
 }
+// ---- 表どうしのつながり（同じものを指している行） ----
+// 種類 same=同じ数字 / rev=損益に入っているがお金は動いていないので③で取り消す / cash=同じものを損益の額と実際のお金で見る / bal=⑤⑥の残高の1年の増減が③④に出る
+const LK = [
+  ["same", ["c1", /^営業利益$/], ["c2", /^営業利益$/], "②は①の営業利益をそのまま引き継いでいる"],
+  ["same", ["c2", /^(税金等調整前当期純利益|税引前利益)$/], ["c3", /^(税金等調整前当期純利益|税引前利益)$/], "③は②の税金を引く前の利益からスタートする"],
+  ["same", ["c3", /^営業活動によるキャッシュ・フロー$/], ["c4", /^営業活動によるキャッシュ・フロー$/], "④は③の営業CFからスタートする"],
+  ["same", ["c4", /期末残高/, "last"], ["c5", /^現金及び(預金|現金同等物)$/], "1年のお金の動きを足し引きした結果が、期末の現金の残高。日本基準の「現金及び預金」は3か月を超える定期預金も含むので、少し違うことがある。国際会計基準で合わないときは、④の最後に「売却目的で保有する資産への振替額」のような行が抜けていないか確かめる"],
+  ["same", ["c5", /^資産合計$/], ["c6", /^(負債純資産合計|負債及び資本合計)$/], "持っているもの（⑤）と、そのお金の出どころ（⑥）は必ず同じ金額"],
+  ["rev", ["c2", /^金融収益$|^受取利息$|^受取配当金$/, "sum"], ["c3", /^金融収益$|受取利息及び受取配当金/], "利息・配当の収益は②に入っているが、お金の受け取りは下の「利息及び配当金の受取額」で数えるので、③ではいったん取り消す"],
+  ["rev", ["c2", /^金融費用$|^支払利息$/, "sum"], ["c3", /^金融費用$|^支払利息$/], "利息の費用は②に入っているが、お金の支払いは下の「利息の支払額」で数えるので、③ではいったん取り消す"],
+  ["rev", ["c2", /持分法による投資/, "sum"], ["c3", /持分法/], "関連会社の利益の取り込み分。お金はもらっていないので③で取り消す"],
+  ["rev", ["c2", /為替差(益|損)/, "sum"], ["c3", /為替差損益/], "為替の評価の損益。お金は動いていないので③で取り消す"],
+  ["rev", ["c1", /減損/, "sum", "c2"], ["c3", /減損/], "設備などの価値を減らした損。お金は出ていないので③で足し戻す。国際会計基準では「その他の費用」の中に入っていることが多い"],
+  ["rev", ["c2", /固定資産.*(売却|除売却)(益|損)/, "sum"], ["c3", /固定資産.*売却損益/], "固定資産を売った・捨てた損益。売ったお金は④の投資CFで数えるので③では取り消す"],
+  ["cash", ["c2", /^(法人所得税費用|法人税等合計)$/], ["c3", /(法人所得税|法人税等)の支払額/], "同じ税金。②はその年の利益にかかる税金の計算上の額、③は実際に払った額。前の年の分の支払いや、繰延税金でずれる"],
+  ["cash", ["c2", /^金融収益$|^受取利息$|^受取配当金$/, "sum"], ["c3", /利息及び配当金の受取額/], "同じ利息・配当。②は計上した額（為替差益なども入る）、③は実際に受け取ったお金"],
+  ["cash", ["c2", /^金融費用$|^支払利息$/, "sum"], ["c3", /利息の支払額/], "同じ利息。②は計上した額（為替差損なども入る）、③は実際に払ったお金"],
+  ["bal", ["c3", /(営業債権|売上債権).*増減/], ["c5", /営業債権|売掛金|受取手形/, "sum"], "売ったが代金をまだもらっていない分。⑤の残高が1年で増えた分だけお金が寝るので、③ではマイナス"],
+  ["bal", ["c3", /棚卸資産.*増減/], ["c5", /^棚卸資産$/], "在庫。⑤の残高が1年で増えた分だけお金が寝るので、③ではマイナス"],
+  ["bal", ["c3", /前渡金.*増減/], ["c5", /前渡金/, "sum"], "先に払った代金。⑤の残高が増えた分だけお金が出ているので、③ではマイナス"],
+  ["bal", ["c3", /(営業債務|仕入債務).*増減/], ["c6", /営業債務|買掛金|支払手形/, "sum"], "仕入れたが代金をまだ払っていない分。⑥の残高が増えた分だけ支払いを待ってもらっているので、③ではプラス"],
+  ["bal", ["c3", /引当金.*増減/], ["c6", /引当金/, "sum"], "将来払う費用を先に計上した分。費用でもお金はまだ出ていないので、⑥の残高が増えた分だけ③ではプラス"],
+  ["bal", ["c3", /契約負債.*増減/], ["c6", /契約負債/, "sum"], "先にお金をもらった分。⑥の残高が増えた分だけ③ではプラス。あとで売上に変わってもお金は入ってこない"],
+  ["bal", ["c3", /退職給付.*増減/], ["c6", /退職給付/, "sum"], "将来払う退職金。⑥の残高が増えた分は、費用でもお金は出ていないので③ではプラス"],
+  ["bal", ["c3", /減価償却/], ["c5", /有形固定資産|無形|使用権資産/, "sum"], "⑤の設備やソフトウエアの価値を毎年減らす費用。お金は出ていないので③で足し戻す"],
+  ["bal", ["c4", /有形固定資産の(取得|売却)/, "sum"], ["c5", /^有形固定資産$/], "設備を買うと⑤の有形固定資産が増える（減価償却で減る）"],
+  ["bal", ["c4", /無形(固定)?資産の取得/, "sum"], ["c5", /無形/, "sum"], "ソフトウエアや販売権を買うと⑤の無形資産が増える"],
+  ["bal", ["c4", /投資(有価証券)?の(取得|売却)/, "sum"], ["c5", /その他の金融資産|投資有価証券/, "sum"], "株や債券を買う・売ると⑤の残高が増減する"],
+  ["bal", ["c4", /社債|借入/, "sum"], ["c6", /社債|借入金/, "sum"], "借りる・返すと⑥の残高が増減する"],
+  ["bal", ["c4", /リース(負債|債務)の返済/], ["c6", /リース(負債|債務)/, "sum"], "借りている建物などの賃料の支払い。⑥のリース負債が減る"],
+  ["bal", ["c4", /自己株式の取得/], ["c6", /^自己株式$/], "自社株買い。⑥の自己株式（マイナス）が大きくなり、資本が減る"],
+  ["bal", ["c4", /^配当金の支払額$/], ["c6", /利益剰余金/], "配当を払うと⑥の利益剰余金が減る"],
+  ["bal", ["c2", /親会社(の所有者|株主)に帰属する当期(純)?利益/], ["c6", /利益剰余金/], "最終利益は⑥の利益剰余金に積み上がる（配当の分は減る）"]
+];
+const LKH = {same:"同じ数字（必ず一致する）", rev:"同じ損益。②には入っているが、お金は動いていないので③で取り消している", cash:"同じもの。②は損益の計算上の額、③は実際に受け払いしたお金", bal:"⑤⑥の残高が1年で増減した分が、③④のお金の動きに出ている"};
+const NUM = ["","①","②","③","④","⑤","⑥"];
+function linkAll(C){
+  const pick = ([cid, re, mode, cid2]) => { const rs = []; for (const c of [cid, cid2].filter(Boolean)) C.out[c].forEach((r, i) => { if (r.t !== "h" && re.test(r.n)) rs.push({c, i, r}); });
+    const use = rs.filter(x => x.r.val != null); if (!use.length) return null; const sel = mode === "sum" ? use : mode === "last" ? [use[use.length - 1]] : [use[0]];
+    return {c:sel[0].c, rows:sel, name:sel.length > 1 ? [...new Set(sel.map(x => x.r.n))].join("・") + (new Set(sel.map(x => x.r.n)).size < sel.length ? "（合計）" : "") : sel[0].r.n, val:sel.reduce((a, x) => a + x.r.val, 0)}; };
+  const out = []; let n = 0;
+  LK.forEach(([kind, A, B, text]) => { const a = pick(A), b = pick(B); if (!a || !b) return; n++; out.push({n, kind, a, b, text}); });
+  for (const L of out) for (const [me, ot] of [[L.a, L.b], [L.b, L.a]]) me.rows.forEach(({c, i}) => { const r = C.out[c][i]; (r.lk = r.lk || []).push({n:L.n, kind:L.kind, other:`${NUM[+ot.c.slice(1)]} ${ot.name} ${fmtT(ot.val)}`, text:L.text}); });
+  return out;
+}
+function renderLinks(L){
+  const box = document.getElementById("links"); if (!box) return;
+  if (!L.length){ box.innerHTML = '<p class="empty">数字を入れると、どの行とどの行が同じものを指しているかが出ます。</p>'; return; }
+  const chk = l => { if (l.kind === "same"){ const d = Math.abs(l.a.val - l.b.val); return d < 0.005 ? ' <span class="lok">✓ 一致</span>' : d <= 0.1 ? ` <span class="lok">✓ 端数の差</span>` : ` <span class="lng">${fmtU(l.a.val - l.b.val)} 違う</span>`; }
+    if (l.kind === "rev" && l.a.rows.length === 1 && l.b.rows.length === 1){ const d = Math.abs(l.a.val + l.b.val); return d < 0.05 ? ' <span class="lok">✓ 符号が逆で同じ額</span>' : ""; } return ""; };
+  box.innerHTML = Object.keys(LKH).map(k => { const ls = L.filter(l => l.kind === k); if (!ls.length) return "";
+    return `<h3>${LKH[k]}</h3><div class="lks">${ls.map(l => `<div class="lk"><span class="lkn">⇄${l.n}</span><span><b>${NUM[+l.a.c.slice(1)]} ${esc(l.a.name)}</b> ${fmtT(l.a.val)} ⇄ <b>${NUM[+l.b.c.slice(1)]} ${esc(l.b.name)}</b> ${fmtT(l.b.val)}${chk(l)}<br><span class="muted">${l.text}</span></span></div>`).join("")}</div>`; }).join("");
+}
 function refresh(C = calcAll()){
+  const LL = linkAll(C); renderLinks(LL);
   for (const [id] of CARDS){
     draw(document.getElementById(`ch-${id}`), C.out[id]);
     const vs = verdicts(id, C.K);
