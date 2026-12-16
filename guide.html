@@ -897,7 +897,7 @@ let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() 
   const show = g => { chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === g))); try { localStorage.setItem("kf_mg", g); } catch(x) {}
     grid.innerHTML = M.filter(m => m.g === g).map(m => `<article class="mcard" id="m-${e(m.id)}"><h3>${e(m.name)}</h3><div class="mcalc">計算：${e(m.calc)}</div><p class="mknow">${e(m.know)}</p>
       <ul class="mscale">${m.scale.map(([st, a, b]) => `<li><span class="mk ${st}">${mk[st]}</span><span class="mv">${e(a)}</span><span class="md">${e(b)}</span></li>`).join("")}</ul>
-      <p style="margin:6px 0 0"><b>だまされやすいところ：</b>${e(m.trap)}</p></article>`).join(""); };
+      <p style="margin:6px 0 0"><b>だまされやすいところ</b><br>${e(m.trap)}</p></article>`).join(""); };
   chips.innerHTML = G.map(([k, l]) => `<button type="button" role="tab" data-g="${k}">${e(l)}</button>`).join("");
   chips.addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) show(b.dataset.g); });
   let g0 = G[0] && G[0][0]; try { g0 = localStorage.getItem("kf_mg") || g0; } catch(x) {} if (!G.some(([k]) => k === g0)) g0 = G[0][0];
