@@ -51,6 +51,7 @@ svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke
 .v.ok .chip{background:var(--okbg);color:var(--ok)} .v.warn .chip{background:var(--warnbg);color:var(--warn)}
 .v.bad .chip{background:var(--badbg);color:var(--bad)} .v.na .chip{background:var(--line);color:var(--muted)}
 .v b{font-family:var(--num);font-variant-numeric:tabular-nums}
+.v .mt{border-collapse:collapse;margin:4px 0;font-size:.82rem} .v .mt td,.v .mt th{padding:1px 12px 1px 0;text-align:left;font-weight:400} .v .mt th{color:var(--muted);font-size:.75rem} .v .mt td.n{text-align:right;font-family:var(--num);font-variant-numeric:tabular-nums}
 svg .lkt{fill:var(--plus);font-size:11px;font-weight:600}
 #links h3{font-size:.92rem;margin:10px 0 4px}
 .lks{display:flex;flex-direction:column;gap:6px}
@@ -399,11 +400,13 @@ function verdicts(id, K, C){
       ((C && C.out.c2) || []).forEach(r => { if (r.t === "h" || r.t === "h2"){ head = r.n; return; } if ((r.t !== "a" && r.t !== "s") || r.val == null || !r.val || /法人税|法人所得税|非支配/.test(r.n + head)) return;
         const k = recKind(r, head); sum[k] += r.val; if (Math.abs(r.val) >= Math.abs(K.op) * .01) nm[k].push(r.n.replace(/（.*?）/g, "")); });
       const taxd = has("tax") ? K.pre * .3 + K.tax : 0, parts = [];
-      const P = (k, label) => { if (Math.abs(sum[k]) >= Math.abs(K.op) * .01) parts.push(`${label} <b>${fmtS(sum[k])}</b>${nm[k].length ? "（" + nm[k].slice(0, 4).join("・") + "）" : ""}`); };
-      P("rec", "毎年あるもの"); P("fx", "年によって大きく変わるもの"); P("one", "1回きりのもの");
-      if (Math.abs(taxd) >= Math.abs(K.op) * .01) parts.push(`税金が普通（30%）より少ない分 <b>${fmtS(taxd)}</b>（税金の調整は1回きりのことが多い）`);
+      const rowsT = [], T = (label, v, names) => { if (Math.abs(v) >= Math.abs(K.op) * .01) rowsT.push(`<tr><td>${label}</td><td class="n">${fmtS(v)}</td><td class="muted">${names}</td></tr>`); };
+      T("毎年ある", sum.rec, nm.rec.slice(0, 4).join("・")); T("年による", sum.fx, nm.fx.slice(0, 4).join("・")); T("1回きり", sum.one, nm.one.slice(0, 4).join("・")); T("税金の差", taxd, "普通（30%）より少ない分");
       const core = (K.op + sum.rec) * .7 * share, cg = K.ni / core - 1;
-      V(big ? "warn" : "ok", `段差の大きさ：本業以外の損益も一時的な損益もなく、税金が30%なら、最終利益は営業利益 × 0.7${share < .999 ? "（非支配株主の取り分を除く）" : ""}で約<b>${u(exp)}</b>になる。実際は<b>${u(K.ni)}</b>で<b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。` + (big ? `2割を超えていて段差が大きい。${parts.length ? "内訳（税金を引く前）：" + parts.join("、") + "。" : ""}毎年あるものだけを足して計算すると、最終利益の実力の目安は約<b>${u(core)}</b>。` + (Math.abs(cg) > .2 ? `実際の最終利益はこれより${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多く、今年は1回きりの分で膨らんでいる。来年は減りやすい" : "少なく、今年は1回きりの損でしぼんでいる。来年は戻りやすい"}` : "実際の最終利益との差は2割以内で、段差の多くは毎年ある分。心配は小さい") : "2割以内で段差は小さい。最終利益はほぼ本業の実力どおり") + "。毎年か1回きりかは行の名前で見分けた目安なので、決算短信の前期の列にも同じ行があるか（あれば毎年ある可能性が高い）で確かめる"); }
+      V(big ? "warn" : "ok", `<b>段差</b>：営業利益 × 0.7${share < .999 ? "（非支配株主の分を除く）" : ""} ＝ ${fmtT(exp)} → 実際の最終利益 ${fmtT(K.ni)}（<b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>）。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}`
+        + (big && rowsT.length ? `<table class="mt"><tr><th>差の内訳（税引前）</th><th></th><th></th></tr>${rowsT.join("")}</table>`
+          + `<b>実力の目安</b>（毎年ある分だけで計算）：${fmtT(core)}。` + (Math.abs(cg) > .2 ? `実際はこれより<b>${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多い → 来年は減りやすい" : "少ない → 来年は戻りやすい"}</b>` : "実際との差は2割以内 → 心配は小さい")
+          + `<br><span class="muted small">分け方は行の名前による目安。決算短信の前期の列にも同じ行があれば、毎年ある可能性が高い</span>` : "")); }
     if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op, ok = Math.abs(gap) <= Math.abs(K.op) * .1;
       V(ok ? "ok" : "warn", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。` + (ok ? "本業以外の影響は少なく、経常利益は本業の実力に近い" : "本業以外（利息・為替・持分法など）の影響が大きい。為替などは毎年変わるので、来年の利益が読みにくい。営業外収益・費用の中身を見る")); }
     if (STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord;
@@ -628,7 +631,7 @@ function asText(){
       if (r.chk != null){ const st = chkState(r); line += st === "eq" ? "　確認：一致" : st === "round" ? `　確認：端数の差 ${fmtU((r.calcv ?? r.val) - ce(r))}` : `　確認：決算短信は${fmtU(ce(r))}で ${fmtU((r.calcv ?? r.val) - ce(r))} ずれ`; }
       L.push(line);
     });
-    verdicts(id, C.K, C).forEach(([, l, h]) => L.push(`判定 ${l} ${h.replace(/<[^>]+>/g, "")}`));
+    verdicts(id, C.K, C).forEach(([, l, h]) => L.push(`判定 ${l} ${h.replace(/<\/tr>/g, "／").replace(/<\/t[dh]>/g, " ").replace(/<br>|<table[^>]*>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()}`));
   }
   return L.join("\n");
 }
