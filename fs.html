@@ -254,6 +254,12 @@ const NAME_NOTE = [
   [/減価償却/, "昔買った設備の費用を、何年かに分けて計上したもの。お金は出ていない"]
 ];
 const noteFor = r => { const byK = r.k ? noteOf(r.k, STD) : ""; if (byK) return byK; const m = NAME_NOTE.find(([re]) => re.test(r.n || "")); return m ? m[1] : ""; };
+// 営業利益から最終利益までの行が、毎年あるものか、1回きりかを名前で見分ける（特別利益・特別損失の中は全部1回きり）
+const KIND_ONE = /売却|除却|減損|評価損|評価益|債務免除|構造改善|リストラ|事業整理|災害|訴訟|和解|補償|移転|閉鎖|清算|整理損|負ののれん|段階取得|受取保険|特別/;
+const KIND_FX = /為替|デリバティブ/;
+const KIND_REC = /受取利息|受取配当|支払利息|持分法|金融収益|金融費用|賃貸|受取ロイヤリ|手数料|雑収入|雑損失|^その他/;
+function recKind(r, head){ if (/特別/.test(head || "")) return "one"; if (KIND_ONE.test(r.n)) return "one"; if (KIND_FX.test(r.n)) return "fx"; if (KIND_REC.test(r.n)) return "rec"; return "rec"; }
+const KIND_JA = {rec:"毎年あることが多い", fx:"年によって大きく変わる（為替など）", one:"1回きりのことが多い"};
 // 判定で使う名前にそろえる
 const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf", fcfi:"fcf", f_div:"div", f_tsy:"tsy", f_leasei:"lease", f_lease:"lease", ffini:"ffin",
   b_cash:"cash", bi_cash:"cash", b_recv:"recv", bi_recv:"recv", b_inv:"inv", b_gw:"gw", bi_gw:"gw", b_ca:"ca", bi_ca:"ca", b_ta:"ta", bi_ta:"ta",
@@ -350,6 +356,7 @@ function draw(box, rows){
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
       if (noteFor(r)) add(noteFor(r));
+      if (box.id === "ch-c2" && (r.t === "a" || r.t === "s") && !/法人税|法人所得税|非支配/.test(r.n)){ let hd = ""; for (const x of rows){ if (x === r) break; if (x.t === "h" || x.t === "h2") hd = x.n; } add("→ " + KIND_JA[recKind(r, hd)], 1); }
       (r.lk || []).forEach(x => add(`⇄${x.n} ${x.kind === "same" ? "同じ数字" : "つながり"}：${x.other}。${x.text}`, 1));
       if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
       if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
@@ -387,10 +394,16 @@ function verdicts(id, K, C){
     // 段差の大きさ：本業以外も一時的な損益もなく、税金が普通（30%）なら、最終利益は「営業利益 × 0.7」（非支配株主の分は除く）になるはず。それとの差で見る
     if (has("op", "ni", "pre") && K.op > 0){
       const share = has("niall") && K.niall > 0 ? K.ni / K.niall : 1, exp = K.op * .7 * share, g = K.ni / exp - 1, big = Math.abs(g) > .2;
-      const parts = [], P = (n, v) => { if (v != null && Math.abs(v) >= Math.abs(K.op) * .02) parts.push(`${n} ${fmtS(v)}`); };
-      if (STD === "j" && has("ord")){ P("本業以外の損益（経常利益 − 営業利益）", K.ord - K.op); P("特別利益・特別損失", K.pre - K.ord); } else P("本業以外の損益（金融収益・費用、持分法など）", K.pre - K.op);
-      if (has("tax")) P("税金が普通（30%）より少ない分", K.pre * .3 + K.tax);
-      V(big ? "warn" : "ok", `段差の大きさ：本業以外の損益も一時的な損益もなく、税金が30%なら、最終利益は営業利益 × 0.7${share < .999 ? "（非支配株主の取り分を除く）" : ""}で約<b>${u(exp)}</b>になる。実際は<b>${u(K.ni)}</b>で<b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。` + (big ? `2割を超えていて段差が大きい。${parts.length ? "内訳（税金を引く前）：" + parts.join("、") + "。" : ""}このうち、持分法の利益や受取利息のように毎年ある分は問題ない。為替差益・資産の売却益・債務免除益・税金の調整のように1回きりの分が大きければ、最終利益は実力より${g >= 0 ? "膨らんでいる" : "しぼんでいる"}` : "2割以内で段差は小さい。最終利益はほぼ本業の実力どおり")); }
+      // 営業利益〜税引前の行を「毎年ある／年による／1回きり」に分けて足す
+      const sum = {rec:0, fx:0, one:0}, nm = {rec:[], fx:[], one:[]}; let head = "";
+      ((C && C.out.c2) || []).forEach(r => { if (r.t === "h" || r.t === "h2"){ head = r.n; return; } if ((r.t !== "a" && r.t !== "s") || r.val == null || !r.val || /法人税|法人所得税|非支配/.test(r.n + head)) return;
+        const k = recKind(r, head); sum[k] += r.val; if (Math.abs(r.val) >= Math.abs(K.op) * .01) nm[k].push(r.n.replace(/（.*?）/g, "")); });
+      const taxd = has("tax") ? K.pre * .3 + K.tax : 0, parts = [];
+      const P = (k, label) => { if (Math.abs(sum[k]) >= Math.abs(K.op) * .01) parts.push(`${label} <b>${fmtS(sum[k])}</b>${nm[k].length ? "（" + nm[k].slice(0, 4).join("・") + "）" : ""}`); };
+      P("rec", "毎年あるもの"); P("fx", "年によって大きく変わるもの"); P("one", "1回きりのもの");
+      if (Math.abs(taxd) >= Math.abs(K.op) * .01) parts.push(`税金が普通（30%）より少ない分 <b>${fmtS(taxd)}</b>（税金の調整は1回きりのことが多い）`);
+      const core = (K.op + sum.rec) * .7 * share, cg = K.ni / core - 1;
+      V(big ? "warn" : "ok", `段差の大きさ：本業以外の損益も一時的な損益もなく、税金が30%なら、最終利益は営業利益 × 0.7${share < .999 ? "（非支配株主の取り分を除く）" : ""}で約<b>${u(exp)}</b>になる。実際は<b>${u(K.ni)}</b>で<b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。` + (big ? `2割を超えていて段差が大きい。${parts.length ? "内訳（税金を引く前）：" + parts.join("、") + "。" : ""}毎年あるものだけを足して計算すると、最終利益の実力の目安は約<b>${u(core)}</b>。` + (Math.abs(cg) > .2 ? `実際の最終利益はこれより${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多く、今年は1回きりの分で膨らんでいる。来年は減りやすい" : "少なく、今年は1回きりの損でしぼんでいる。来年は戻りやすい"}` : "実際の最終利益との差は2割以内で、段差の多くは毎年ある分。心配は小さい") : "2割以内で段差は小さい。最終利益はほぼ本業の実力どおり") + "。毎年か1回きりかは行の名前で見分けた目安なので、決算短信の前期の列にも同じ行があるか（あれば毎年ある可能性が高い）で確かめる"); }
     if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op, ok = Math.abs(gap) <= Math.abs(K.op) * .1;
       V(ok ? "ok" : "warn", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。` + (ok ? "本業以外の影響は少なく、経常利益は本業の実力に近い" : "本業以外（利息・為替・持分法など）の影響が大きい。為替などは毎年変わるので、来年の利益が読みにくい。営業外収益・費用の中身を見る")); }
     if (STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord;
