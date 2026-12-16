@@ -1877,12 +1877,14 @@ function salesEpsGap(e){
     const yrs = [];
     for (let i = 1; i < pair.length; i++){ const p0 = pair[i - 1], p1 = pair[i];
       const ds = p0.s > 0 ? (p1.s / p0.s - 1) * 100 : null, de = p0.e > 0 ? (p1.e / p0.e - 1) * 100 : null;
-      yrs.push({x:p1.x, ds, de, off:ds != null && ds >= 2 && (de == null ? p1.e < p0.e : de <= -5)}); }
+      // 売上1円あたりのもうけの変化 ＝ 利益が何倍になったか ÷ 売上が何倍になったか − 1
+      const mc = ds != null && de != null ? ((1 + de / 100) / (1 + ds / 100) - 1) * 100 : null;
+      yrs.push({x:p1.x, ds, de, mc, off:ds != null && ds > 0 && (mc == null ? p1.e < p0.e : mc <= -10)}); }
     const off = yrs.filter(y => y.off), grown = ts.total != null && ts.total >= 10;
     if (!grown && off.length < 2) return null;
-    const yrTxt = yrs.map(y => `${y.x.replace(/の/, "")}：売上${y.ds == null ? "—" : pct(y.ds, 0, true)}・EPS${y.de == null ? "—" : pct(y.de, 0, true)}${y.off ? "（ずれ）" : ""}`);
+    const yrTxt = yrs.map(y => `${y.x.replace(/の/, "")}：売上${y.ds == null ? "—" : pct(y.ds, 0, true)}・EPS${y.de == null ? "—" : pct(y.de, 0, true)} → 1円あたりのもうけ${y.mc == null ? "—" : pct(y.mc, 0, true)}${y.off ? "（ずれ）" : ""}`);
     const head = `売上 ${ts.total == null ? "—" : pct(ts.total, 0, true)}・EPS ${te.total == null ? "—" : pct(te.total, 0, true)}（${ts.n}年前→直近）`;
-    const offTxt = off.length ? `売上が増えたのにEPSが減った年が${off.length}回。` : "毎年、売上とEPSが同じ向きに動いている。";
+    const offTxt = off.length ? `売上が増えたのに、売上1円あたりのもうけが1割以上減った年が${off.length}回。` : "売上1円あたりのもうけが大きく減った年はない。";
     let z, msg;
     if (grown && (te.neg || te.total == null || te.total <= -10)){ z = "bad"; msg = `売上は伸びたのに利益は減った。${offTxt}${tip}`; }
     else if (grown && te.total < ts.total / 2){ z = "warn"; msg = `利益の伸びが売上の半分未満。${offTxt}${tip}`; }
@@ -2367,7 +2369,7 @@ function renderDrawer(){
         [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, `<span class="qpair">1株配当 ${qi("dps", "円")}</span><span class="qpair">÷ EPS ${qi("eps", "円")}</span>`, "どちらも最新の決算短信サマリー情報の実績：1株配当は「配当の状況」の年間配当金、EPSは「経営成績」の1株当たり当期純利益"]]],
       ["補助（各1点）", [
         [lblOf("t_sales", e, "売上の推移"), seg("t_sales") + autoT("t_sales"), `過去5年の${lblOf("sales", e, "売上高")}が増えているか`],
-        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>${g.years.length ? `<span class="small muted" style="display:block">${g.years.map(esc).join("<br>")}</span>` : ""}`, "売上とEPSを年ごとに並べて、一緒に動いているかを見る。売上が増えたのにEPSが減った年が2回以上、またはEPSの伸びが売上の半分未満なら△、売上は伸びたのにEPSが減っていたら×"]] : [])(salesEpsGap(e))),
+        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>${g.years.length ? `<span class="small muted" style="display:block">${g.years.map(esc).join("<br>")}</span>` : ""}`, "年ごとに「売上1円あたりのもうけ」（EPSが何倍になったか÷売上が何倍になったか）を出す。売上が増えたのに、これが1割以上減った年を「ずれ」と数える。ずれが2回以上、または全体でEPSの伸びが売上の半分未満なら△、売上は伸びたのにEPSが減っていたら×。ずれた年は、土地の売却益や減損など一時的な損益のせいでないか決算短信で確かめる"]] : [])(salesEpsGap(e))),
         ...[k3.opm, k3.eq, k3.cf].map(([lab, , , kind]) => [lab, IN3[kind](), HINT3[kind] + (k3.std && lab === k3.opm[0] ? `／標準の基準は営業利益率 ${st.opmMin}%以上` : k3.std && lab === k3.eq[0] ? `／標準の基準は${lblOf("eq", e, "自己資本比率")} ${st.eqMin}%以上` : "")]),
         ...(finKind(e) ? [] : [["現金等の推移", seg("t_cash") + autoT("t_cash"), "過去5年の現金等が増えているか"]]),
         ["1株配当の推移", seg("t_dps") + autoT("t_dps"), "過去5年で増配が続いているか"]]],
