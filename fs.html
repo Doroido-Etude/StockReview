@@ -97,62 +97,52 @@ if (!O || !O.code){ document.getElementById("cards").innerHTML = '<div class="ca
 
 // 行の種類：a=足す（△はマイナス） s=引く（正の数で書いてある費用） r=段階の合計（表の最初からここまで） g=小計（見出しからここまで） h=見出し c=前の表から引き継ぐ
 const TYPES = [["a","足す"],["s","引く"],["r","段階の合計"],["g","小計"],["h","見出し"]];
-const R = (n, t, k, x) => ({n, t, ...(k ? {k} : {}), ...(x || {})});
-const D = {debt:true};
-const TPL = {
-  j:{
-    pl:[R("売上高","a","sales"),R("売上原価","s","cogs"),R("売上総利益","r","gross"),R("販売費及び一般管理費","s","sga"),R("営業利益","r","op"),
-        R("営業外収益","a","noi"),R("営業外費用","s","noe"),R("経常利益","r","ord"),R("特別利益","a","spi"),R("特別損失","s","spl"),
-        R("税金等調整前当期純利益","r","pre"),R("法人税等合計","s","tax"),R("当期純利益","r"),R("非支配株主に帰属する当期純利益","s"),R("親会社株主に帰属する当期純利益","r","ni")],
-    cfo:[R("税金等調整前当期純利益","a"),R("減価償却費","a","dep"),R("減損損失","a"),R("のれん償却額","a"),R("売上債権の増減額（△は増加）","a"),R("棚卸資産の増減額（△は増加）","a"),
-        R("仕入債務の増減額（△は減少）","a"),R("その他","a"),R("小計","r"),R("利息及び配当金の受取額","a"),R("利息の支払額","a"),R("法人税等の支払額","a"),R("営業活動によるキャッシュ・フロー","r","ocf")],
-    cfi:[R("営業活動によるキャッシュ・フロー","c","",{from:"ocf"}),R("投資活動","h"),R("有形固定資産の取得による支出","a","capex"),R("有形固定資産の売却による収入","a"),R("無形固定資産の取得による支出","a"),
-        R("投資有価証券の取得による支出","a"),R("投資有価証券の売却による収入","a"),R("その他","a"),R("投資活動によるキャッシュ・フロー","g","icf"),R("（参考）フリーキャッシュフロー","r","fcf",{ref:true}),
-        R("財務活動","h"),R("短期借入金の純増減額（△は減少）","a"),R("長期借入れによる収入","a"),R("長期借入金の返済による支出","a"),R("自己株式の取得による支出","a","tsy"),R("配当金の支払額","a","div"),R("その他","a"),
-        R("財務活動によるキャッシュ・フロー","g","ffin"),R("現金及び現金同等物に係る換算差額","a"),R("現金及び現金同等物の増減額（△は減少）","r","chg"),R("現金及び現金同等物の期首残高","a"),R("現金及び現金同等物の期末残高","r")],
-    ba:[R("流動資産","h"),R("現金及び預金","a","cash"),R("受取手形、売掛金及び契約資産","a","recv"),R("棚卸資産","a","inv"),R("その他","a"),R("流動資産合計","g","ca"),
-        R("固定資産","h"),R("有形固定資産","a"),R("のれん","a","gw"),R("その他の無形固定資産","a"),R("投資有価証券","a"),R("その他","a"),R("固定資産合計","g"),R("資産合計","r","ta")],
-    bl:[R("流動負債","h"),R("支払手形及び買掛金","a"),R("短期借入金","a","",D),R("1年内返済予定の長期借入金","a","",D),R("未払法人税等","a"),R("その他","a"),R("流動負債合計","g","cl"),
-        R("固定負債","h"),R("社債","a","",D),R("長期借入金","a","",D),R("退職給付に係る負債","a"),R("その他","a"),R("固定負債合計","g"),R("負債合計","r","tl"),
-        R("純資産","h"),R("資本金","a"),R("資本剰余金","a"),R("利益剰余金","a"),R("自己株式","a"),R("その他の包括利益累計額合計","a"),R("非支配株主持分","a","ncib"),R("純資産合計","g","na"),R("負債純資産合計","r")]
-  },
-  i:{
-    pl:[R("売上収益","a","sales"),R("売上原価","s","cogs"),R("売上総利益","r","gross"),R("販売費及び一般管理費","s","sga"),R("その他の収益","a","oinc"),R("その他の費用","s","oexp"),R("営業利益","r","op"),
-        R("金融収益","a"),R("金融費用","s"),R("持分法による投資損益（△は損失）","a"),R("税引前利益","r","pre"),R("法人所得税費用","s","tax"),R("当期利益","r"),
-        R("非支配持分に帰属する当期利益","s"),R("親会社の所有者に帰属する当期利益","r","ni")],
-    cfo:[R("税引前利益","a"),R("減価償却費及び償却費","a","dep"),R("減損損失","a"),R("営業債権及びその他の債権の増減額（△は増加）","a"),R("棚卸資産の増減額（△は増加）","a"),
-        R("営業債務及びその他の債務の増減額（△は減少）","a"),R("その他","a"),R("小計","r"),R("利息及び配当金の受取額","a"),R("利息の支払額","a"),R("法人所得税の支払額","a"),R("営業活動によるキャッシュ・フロー","r","ocf")],
-    cfi:[R("営業活動によるキャッシュ・フロー","c","",{from:"ocf"}),R("投資活動","h"),R("有形固定資産の取得による支出","a","capex"),R("有形固定資産の売却による収入","a"),R("無形資産の取得による支出","a"),
-        R("投資の取得による支出","a"),R("投資の売却及び償還による収入","a"),R("その他","a"),R("投資活動によるキャッシュ・フロー","g","icf"),R("（参考）フリーキャッシュフロー","r","fcf",{ref:true}),
-        R("財務活動","h"),R("社債の発行及び借入れによる収入","a"),R("社債の償還及び借入金の返済による支出","a"),R("自己株式の取得による支出","a","tsy"),R("配当金の支払額","a","div"),
-        R("リース負債の返済による支出","a","lease"),R("その他","a"),R("財務活動によるキャッシュ・フロー","g","ffin"),R("現金及び現金同等物に係る換算差額","a"),
-        R("現金及び現金同等物の増減額（△は減少）","r","chg"),R("現金及び現金同等物の期首残高","a"),R("現金及び現金同等物の期末残高","r")],
-    ba:[R("流動資産","h"),R("現金及び現金同等物","a","cash"),R("営業債権及びその他の債権","a","recv"),R("棚卸資産","a","inv"),R("その他の金融資産","a"),R("その他の流動資産","a"),R("流動資産合計","g","ca"),
-        R("非流動資産","h"),R("有形固定資産","a"),R("使用権資産","a"),R("のれん","a","gw"),R("無形資産","a"),R("その他の金融資産","a"),R("その他の非流動資産","a"),R("非流動資産合計","g"),R("資産合計","r","ta")],
-    bl:[R("流動負債","h"),R("営業債務及びその他の債務","a"),R("社債及び借入金","a","",D),R("リース負債","a"),R("未払法人所得税","a"),R("その他の流動負債","a"),R("流動負債合計","g","cl"),
-        R("非流動負債","h"),R("社債及び借入金","a","",D),R("リース負債","a"),R("退職給付に係る負債","a"),R("その他の非流動負債","a"),R("非流動負債合計","g"),R("負債合計","r","tl"),
-        R("資本","h"),R("資本金","a"),R("資本剰余金","a"),R("自己株式","a"),R("その他の資本の構成要素","a"),R("利益剰余金","a"),R("非支配持分","a","ncib"),R("資本合計","g","na"),R("負債及び資本合計","r")]
+// 決算の読み方ガイドの図と同じ並び（ガイドの定義をそのまま使う）
+const G = {"NOTE": {"sales": "本業で売れた金額の合計。不動産会社が土地を売ればここ、メーカーが土地を売れば特別利益", "cogs": "作る・仕入れるのにかかった費用（材料費・工場の人件費・工場の減価償却費など）", "gross": "粗利（あらり）。作る段階のもうけ", "sga": "売る・会社を回す費用（営業の人件費・広告費・本社費・研究開発費・のれん償却額など）", "op": "本業のもうけ", "noi_int": "預金や貸したお金の利息", "noi_div": "持っている他社の株からの配当", "noi_eq": "20〜50%持っている関連会社の利益のうち、自分の持ち分。お金はまだ入っていない", "noi_fx": "外貨の資産・負債が円に直して増えた分。円安・円高で毎年変わる", "noi_oth": "その他の小さな収益（受取賃貸料など）", "noe_int": "借金の利息。借金が多いほど大きい", "noe_eq": "関連会社が赤字のときの持ち分", "noe_fx": "外貨の資産・負債が円に直して減った分", "noe_oth": "その他の小さな費用", "ord": "毎年ふつうに起きることを全部入れたもうけ。日本の会社が一番よく使う利益", "spi_fa": "土地・建物・設備を帳簿の値段より高く売れた分", "spi_sec": "持っていた他社の株を売ってもうかった分（持ち合い株の売却など）", "spi_oth": "その他の特別利益（補助金の受け取りなど）", "spl_fa": "古い設備を捨てた・安く売った損", "spl_imp": "工場・のれんなどの価値が下がったと判断して、帳簿の金額を下げたもの。お金は出ていない", "spl_sec": "持っている他社の株が大きく値下がりした分", "spl_oth": "その他の特別損失（災害・事業整理・訴訟など）", "pre": "税金を引く前の利益", "tax_cur": "その年の利益にかかる税金", "tax_def": "会計と税法のずれを調整する額。プラスにもマイナスにもなる。お金は動いていない", "ni_all": "会社グループ全体の最終利益。100%は持っていない子会社の利益も、他の株主の分まで丸ごと入っている", "nci": "100%持っていない子会社の利益のうち、他の株主の取り分", "ni": "自分たち株主の取り分の最終利益。EPS・ROE・配当性向はここから計算", "c_pre": "②の、税金を引く前の利益からスタート", "c_dep": "昔買った設備の費用を毎年分けて計上したもの。この年にお金は出ていないので足し戻す", "c_imp": "②で引いた減損を取り消す。お金は出ていない", "c_gw": "買収の上乗せ分を毎年少しずつ費用にしたもの。お金は出ていない", "c_allow": "売掛金が回収できない場合に備えて計上した費用。お金は出ていない", "c_ret": "将来払う退職金の積み立て分。まだ払っていない", "c_intrev": "②で足した分をいったん取り消し、下の「利息及び配当金の受取額」で実際に受け取った額を足し直す", "c_intexp": "②で引いた分をいったん取り消し、下の「利息の支払額」で実際に払った額を引き直す", "c_fx": "お金が動いていない為替の損益を取り消す", "c_eq": "関連会社の利益はまだ入っていないので取り消す", "c_fa": "設備を売ったお金は④の投資CFに入れるので、ここでは利益・損失を取り消す", "c_sec": "株を売ったお金は④の投資CFに入れるので、ここでは取り消す", "c_recv": "売ったけれど代金をまだもらっていない分（売掛金）が増えるとマイナス、回収できて減るとプラス", "c_inv": "在庫が増えるとマイナス（お金が在庫に変わった）、減るとプラス", "c_pay": "まだ払っていない仕入代金（買掛金）が増えるとプラス（支払いを待ってもらっている）、減るとマイナス", "c_oth": "未払金・前受金などの増減をまとめたもの", "sub": "本業の動きだけで生まれたお金", "c_rcvint": "実際に受け取った利息と配当（関連会社からの配当を含む）", "c_payint": "実際に払った借金の利息", "c_tax": "実際に払った税金（前の年の利益にかかる分も含む）", "ocf": "略して営業CF。本業で実際に入ってきたお金", "i_ppe": "工場・設備・店舗などを買ったお金。毎年の設備投資", "i_ppes": "設備・土地を売って入ったお金", "i_int": "ソフトウェアなどを買ったお金", "i_sec": "他社の株や債券を買ったお金", "i_secs": "他社の株や債券を売って入ったお金", "i_sub": "会社を買収したお金。大きいとのれんが増える", "i_dep": "預けた額と引き出した額の差。3か月を超える長い定期預金は「現金」に数えないので、ここで出し入れを記録する", "i_oth": "その他の投資のお金", "icf": "略して投資CF。設備・株・会社を買うとマイナス、売るとプラス。ふつうはマイナス", "fcf": "営業CF＋投資CF。決算短信には載っていないので自分で計算する。配当はここから払えているのが理想", "f_st": "1年以内に返す借金を増やした（プラス）・減らした（マイナス）", "f_lt": "長く借りたお金", "f_ltr": "長く借りたお金を返した額", "f_bond": "社債でお金を借りた", "f_bondr": "社債を返した", "f_tsy": "自社株買い。配当と並ぶ株主への還元", "f_div": "株主に払った配当の総額", "f_ncidiv": "子会社の他の株主に払った配当", "f_lease": "リースで借りている設備の支払い", "f_oth": "その他の財務のお金", "ffin": "略して財務CF。借りた・返した・株主に払ったお金の合計", "fx_cash": "海外子会社の現金が為替で増減した分", "chg": "1年間で現金がどれだけ増えたか・減ったか", "cash0": "1年の始めの現金", "chg2": "上の行と同じ金額。期首の残高に足すと期末の残高になる", "cash1": "1年の終わりの現金。⑤の「現金及び預金」とは、長い定期預金の分だけずれることがある", "b_cash": "手元のお金と預金", "b_recv": "売ったけれど代金をまだもらっていない分", "b_inv": "在庫（商品・製品・材料・作りかけのもの）", "b_caoth": "その他の流動資産（前払費用など）", "b_ca": "1年以内に現金になる（使う）もの", "b_ppe": "土地・建物・機械など形のあるもの", "b_gw": "会社を買ったときに、相手の純資産より多く払った分。価値が下がると減損になる", "b_intan": "ソフトウェア・特許・顧客との関係など", "b_sec": "長く持つつもりの他社の株・債券", "b_dta": "将来払う税金が減る見込みの分。利益が出なくなると取り崩され、損失になる", "b_iooth": "投資その他の資産のその他（差入保証金など）", "b_nca": "長く使うもの", "b_ta": "会社が持っているものの合計。総資産とも呼ぶ", "l_pay": "仕入れたけれどまだ払っていない代金", "l_st": "1年以内に返す借金（有利子負債）", "l_cltd": "長期の借金のうち、1年以内に返す分（有利子負債）", "l_tax": "まだ払っていない税金", "l_cloth": "その他の流動負債（未払金・契約負債・賞与引当金など）", "l_cl": "1年以内に払うもの", "l_bond": "投資家から借りたお金（有利子負債）", "l_lt": "銀行から長く借りたお金（有利子負債）", "l_ret": "将来払う退職金のうち、まだ積み立てていない分", "l_ncloth": "その他の固定負債（リース債務・繰延税金負債など）", "l_ncl": "1年より先に払うもの", "l_tl": "返さないといけないお金", "e_cap": "株主が出資したお金", "e_csur": "株主が出資したお金のうち、資本金にしなかった分", "e_re": "毎年の利益から配当を払った残りの積み上げ。会社が自分で稼いでためたお金", "e_tsy": "自社株買いで買い戻した自分の株。純資産からマイナスする", "e_sh": "資本金・資本剰余金・利益剰余金から自己株式を引いたもの。株主のお金の中心", "e_oci": "持っている株の含み益、為替で海外子会社の価値が変わった分など", "e_own": "株主資本＋その他の包括利益累計額。自己資本比率とROEの計算に使う", "e_nci": "100%持っていない子会社の、他の株主の持ち分", "e_na": "株主のお金の合計。子会社の他の株主の分（非支配株主持分）も含む", "b_tlna": "返すお金と株主のお金の合計。⑤の資産合計と必ず同じ"}, "NOTE_I": {"sales": "本業で売れた金額の合計。日本基準の売上高と同じもの", "sgai": "売る・会社を回す費用。国際会計基準ではのれんを毎年償却しないので、のれん償却額は入らない。医薬品などは研究開発費を別の行に分けることが多い", "core": "売上総利益から販管費を引いた、一時的な損益を含まない本業のもうけ。損益計算書には載らず、会社が決算説明資料などで公表する数字（会社によって定義が少し違う）。ここに一時的な「その他の収益・費用」を足し引きしたものが、下の営業利益", "oinc": "固定資産の売却益・子会社株式の譲渡益など、本業以外のたまにしか起きない利益。日本基準なら特別利益に入るものが多いが、ここでは営業利益の中に入る", "oexp": "減損損失・固定資産の除却損・構造改革費用など。日本基準なら特別損失に入るものが多いが、ここでは営業利益の中に入る", "opi": "国際会計基準の営業利益。一時的な損益（その他の収益・費用）も入っているので、本業の実力は会社が出す「コア営業利益」で見る", "finc": "受取利息・受取配当金・為替の得など。日本基準の営業外収益にあたる", "fcost": "支払利息・為替の損など。日本基準の営業外費用にあたる", "eqi": "20〜50%持っている関連会社の利益の持ち分。お金はまだ入っていない。営業利益の上に置く会社もある", "prei": "税金を引く前の利益。日本基準の税金等調整前当期純利益にあたる", "taxi": "税金。日本基準の法人税等合計にあたる（法人税等調整額も含む）", "nialli": "会社グループ全体の最終利益", "nci": "100%は持っていない子会社の利益のうち、他の株主の取り分", "nii": "自分たち株主の取り分の最終利益。EPS・ROE・配当性向はここから計算", "c_prei": "②の税引前利益からスタート", "c_depi": "設備の減価償却費に加えて、リースで借りている物（使用権資産）の減価償却費も入る。お金は出ていないので足し戻す。日本基準より大きくなる", "c_allow": "将来の支払いに備えて計上した費用。お金はまだ出ていない", "c_fin": "②の金融収益・金融費用をいったん取り消し、下の段で実際に受け払いした利息・配当を足し引きし直す", "c_fa": "設備を売ったお金は④の投資CFに入れるので、ここでは利益・損失を取り消す", "c_recv": "売ったけれど代金をまだもらっていない分（営業債権）が増えるとマイナス、回収できて減るとプラス", "c_pay": "まだ払っていない仕入代金など（営業債務）が増えるとプラス、減るとマイナス", "subi": "本業の動きだけで生まれたお金", "c_tax": "実際に払った税金", "ocfi": "略して営業CF。家賃（リース）の支払いが④の財務CFに移っているので、日本基準の会社より大きく見える", "ocfi2": "③のゴール", "i_sub": "会社を買収したお金。大きいとのれんが増える", "fcfi": "営業CF＋投資CF。国際会計基準では家賃の支払いが財務CFに入るので、配当を払えるかは、下のリース負債の返済も引いて考える", "f_leasei": "借りている店舗・事務所・設備の家賃にあたる支払い。日本基準では多くが営業CFに入るが、国際会計基準ではここに入る", "ffini": "略して財務CF。借りた・返した・株主に払ったお金の合計", "bi_cash": "手元のお金と、すぐ現金にできる短い預金", "bi_recv": "売ったけれど代金をまだもらっていない分など", "bi_ofac": "3か月を超える定期預金など", "bi_rou": "リースで借りている店舗・事務所・設備。国際会計基準では借りている物も資産に載る（同じ額のリース負債が負債に載る）", "bi_gw": "会社を買ったときに、相手の純資産より多く払った分。国際会計基準では毎年は減らさず、価値が下がったときに減損する", "bi_intan": "ソフトウェア・特許・販売権など", "bi_eqinv": "20〜50%持っている関連会社への投資", "bi_ofan": "長く持つつもりの他社の株・債券など", "bi_nca": "長く使うもの。日本基準の固定資産にあたる", "bi_ta": "会社が持っているものの合計", "li_pay": "仕入れたけれどまだ払っていない代金など", "li_debtc": "1年以内に返す借金・社債（有利子負債）", "li_leasec": "1年以内に払うリースの残り", "li_tax": "まだ払っていない税金", "li_debtn": "1年より先に返す借金・社債（有利子負債）", "li_leasen": "1年より先に払うリースの残り。有利子負債に含めて考える人もいる", "li_ncl": "1年より先に払うもの。日本基準の固定負債にあたる", "ei_oci": "持っている株の含み益、為替で海外子会社の価値が変わった分など。日本基準のその他の包括利益累計額にあたる", "ei_re": "毎年の利益から配当を払った残りの積み上げ", "ei_own": "株主のお金。日本基準の自己資本にあたり、親会社所有者帰属持分比率とROEの計算に使う", "ei_nci": "100%は持っていない子会社の、他の株主の持ち分", "ei_na": "株主のお金の合計（非支配持分を含む）", "bi_tlna": "⑤の資産合計と必ず同じ"}, "LABEL": {"sales": "売上高", "cogs": "売上原価", "gross": "売上総利益", "sga": "販売費及び一般管理費", "op": "営業利益", "noi_int": "受取利息", "noi_div": "受取配当金", "noi_eq": "持分法による投資利益", "noi_fx": "為替差益", "noi_oth": "その他", "noi": "営業外収益合計", "noe_int": "支払利息", "noe_eq": "持分法による投資損失", "noe_fx": "為替差損", "noe_oth": "その他", "noe": "営業外費用合計", "ord": "経常利益", "spi_fa": "固定資産売却益", "spi_sec": "投資有価証券売却益", "spi_oth": "その他", "spi": "特別利益合計", "spl_fa": "固定資産除売却損", "spl_imp": "減損損失", "spl_sec": "投資有価証券評価損", "spl_oth": "その他", "spl": "特別損失合計", "pre": "税金等調整前当期純利益", "tax_cur": "法人税、住民税及び事業税", "tax_def": "法人税等調整額", "tax": "法人税等合計", "ni_all": "当期純利益", "nci": "非支配株主に帰属する当期純利益", "ni": "親会社株主に帰属する当期純利益", "c_pre": "税金等調整前当期純利益", "c_dep": "減価償却費 ★", "c_imp": "減損損失 ★", "c_gw": "のれん償却額 ★", "c_allow": "貸倒引当金の増減額 ★", "c_ret": "退職給付に係る負債の増減額 ★", "c_intrev": "受取利息及び受取配当金", "c_intexp": "支払利息", "c_fx": "為替差損益 ★", "c_eq": "持分法による投資損益 ★", "c_fa": "固定資産売却損益", "c_sec": "投資有価証券売却損益", "c_recv": "売上債権の増減額", "c_inv": "棚卸資産の増減額", "c_pay": "仕入債務の増減額", "c_oth": "その他", "sub": "小計", "c_rcvint": "利息及び配当金の受取額", "c_payint": "利息の支払額", "c_tax": "法人税等の支払額", "ocf": "営業活動によるキャッシュ・フロー", "ocf2": "営業活動によるキャッシュ・フロー", "i_ppe": "有形固定資産の取得による支出", "i_ppes": "有形固定資産の売却による収入", "i_int": "無形固定資産の取得による支出", "i_sec": "投資有価証券の取得による支出", "i_secs": "投資有価証券の売却による収入", "i_sub": "子会社株式の取得による支出", "i_dep": "定期預金の預入・払戻", "i_oth": "その他", "icf": "投資活動によるキャッシュ・フロー", "fcf": "（参考）フリーキャッシュフロー", "f_st": "短期借入金の純増減額", "f_lt": "長期借入れによる収入", "f_ltr": "長期借入金の返済による支出", "f_bond": "社債の発行による収入", "f_bondr": "社債の償還による支出", "f_tsy": "自己株式の取得による支出", "f_div": "配当金の支払額", "f_ncidiv": "非支配株主への配当金の支払額", "f_lease": "リース債務の返済による支出", "f_oth": "その他", "ffin": "財務活動によるキャッシュ・フロー", "fx_cash": "現金及び現金同等物に係る換算差額", "chg": "現金及び現金同等物の増減額", "cash0": "現金及び現金同等物の期首残高", "chg2": "現金及び現金同等物の増減額", "cash1": "現金及び現金同等物の期末残高", "b_cash": "現金及び預金", "b_recv": "受取手形、売掛金及び契約資産", "b_inv": "棚卸資産", "b_caoth": "その他", "b_ca": "流動資産合計", "b_ppe": "有形固定資産", "b_gw": "のれん", "b_intan": "その他の無形固定資産", "b_sec": "投資有価証券", "b_dta": "繰延税金資産", "b_iooth": "その他", "b_nca": "固定資産合計", "b_ta": "資産合計", "l_pay": "支払手形及び買掛金", "l_st": "短期借入金", "l_cltd": "1年内返済予定の長期借入金", "l_tax": "未払法人税等", "l_cloth": "その他", "l_cl": "流動負債合計", "l_bond": "社債", "l_lt": "長期借入金", "l_ret": "退職給付に係る負債", "l_ncloth": "その他", "l_ncl": "固定負債合計", "l_tl": "負債合計", "e_cap": "資本金", "e_csur": "資本剰余金", "e_re": "利益剰余金", "e_tsy": "自己株式", "e_sh": "株主資本合計", "e_oci": "その他の包括利益累計額", "e_own": "（参考）自己資本", "e_nci": "非支配株主持分", "e_na": "純資産合計", "b_tlna": "負債純資産合計"}, "LABEL_I": {"sales": "売上収益", "core": "（参考）コア営業利益", "sgai": "販売費及び一般管理費", "oinc": "その他の収益", "oexp": "その他の費用", "opi": "営業利益", "finc": "金融収益", "fcost": "金融費用", "eqi": "持分法による投資損益", "prei": "税引前利益", "taxi": "法人所得税費用", "nialli": "当期利益", "nci": "非支配持分に帰属する当期利益", "nii": "親会社の所有者に帰属する当期利益", "c_prei": "税引前利益", "c_depi": "減価償却費及び償却費 ★", "c_allow": "引当金の増減額 ★", "c_fin": "金融収益及び金融費用", "c_fa": "固定資産売却損益", "c_recv": "営業債権及びその他の債権の増減額", "c_pay": "営業債務及びその他の債務の増減額", "subi": "小計", "c_tax": "法人所得税の支払額", "ocfi": "営業活動によるキャッシュ・フロー", "ocfi2": "営業活動によるキャッシュ・フロー", "i_sub": "子会社の取得による支出", "i_ppe": "有形固定資産の取得による支出", "i_int": "無形資産の取得による支出", "i_sec": "投資の取得による支出", "i_secs": "投資の売却による収入", "fcfi": "（参考）フリーキャッシュフロー", "f_leasei": "リース負債の返済による支出", "ffini": "財務活動によるキャッシュ・フロー", "bi_cash": "現金及び現金同等物", "bi_recv": "営業債権及びその他の債権", "b_inv": "棚卸資産", "bi_ofac": "その他の金融資産", "b_caoth": "その他の流動資産", "bi_ca": "流動資産合計", "b_ppe": "有形固定資産", "bi_rou": "使用権資産", "bi_gw": "のれん", "bi_intan": "無形資産", "bi_eqinv": "持分法で会計処理されている投資", "bi_ofan": "その他の金融資産", "b_dta": "繰延税金資産", "b_iooth": "その他の非流動資産", "bi_nca": "非流動資産合計", "bi_ta": "資産合計", "li_pay": "営業債務及びその他の債務", "li_debtc": "社債及び借入金", "li_leasec": "リース負債", "li_tax": "未払法人所得税", "l_cloth": "その他の流動負債", "li_cl": "流動負債合計", "li_debtn": "社債及び借入金", "li_leasen": "リース負債", "l_ret": "退職給付に係る負債", "l_ncloth": "その他の非流動負債", "li_ncl": "非流動負債合計", "li_tl": "負債合計", "e_cap": "資本金", "e_csur": "資本剰余金", "e_tsy": "自己株式", "ei_oci": "その他の資本の構成要素", "ei_re": "利益剰余金", "ei_own": "親会社の所有者に帰属する持分合計", "ei_nci": "非支配持分", "ei_na": "資本合計", "bi_tlna": "負債及び資本合計"}, "HEAD": {"noi": "営業外収益", "noe": "営業外費用", "spi": "特別利益", "spl": "特別損失", "icf": "投資活動", "ffin": "財務活動", "b_ca": "流動資産", "b_nca": "固定資産", "l_cl": "流動負債", "l_ncl": "固定負債", "e_sh": "純資産"}, "CH": {"c1": [["sales", "s"], ["cogs", "i"], ["gross", "s"], ["sga", "i"], ["op", "s"]], "c2": [["op", "r"], ["noi_int", "i"], ["noi_div", "i"], ["noi_eq", "i"], ["noi_fx", "i"], ["noi_oth", "i"], ["noi", "g", 5], ["noe_int", "i"], ["noe_eq", "i"], ["noe_fx", "i"], ["noe_oth", "i"], ["noe", "g", 4], ["ord", "s"], ["spi_fa", "i"], ["spi_sec", "i"], ["spi_oth", "i"], ["spi", "g", 3], ["spl_fa", "i"], ["spl_imp", "i"], ["spl_sec", "i"], ["spl_oth", "i"], ["spl", "g", 4], ["pre", "s"], ["tax_cur", "i"], ["tax_def", "i"], ["tax", "g", 2], ["ni_all", "s"], ["nci", "i"], ["ni", "s"]], "c3": [["c_pre", "r"], ["c_dep", "i"], ["c_imp", "i"], ["c_gw", "i"], ["c_allow", "i"], ["c_ret", "i"], ["c_intrev", "i"], ["c_intexp", "i"], ["c_fx", "i"], ["c_eq", "i"], ["c_fa", "i"], ["c_sec", "i"], ["c_recv", "i"], ["c_inv", "i"], ["c_pay", "i"], ["c_oth", "i"], ["sub", "s"], ["c_rcvint", "i"], ["c_payint", "i"], ["c_tax", "i"], ["ocf", "s"]], "c4": [["ocf2", "r"], ["i_ppe", "i"], ["i_ppes", "i"], ["i_int", "i"], ["i_sec", "i"], ["i_secs", "i"], ["i_sub", "i"], ["i_dep", "i"], ["i_oth", "i"], ["icf", "g", 8], ["fcf", "s"], ["f_st", "i"], ["f_lt", "i"], ["f_ltr", "i"], ["f_bond", "i"], ["f_bondr", "i"], ["f_tsy", "i"], ["f_div", "i"], ["f_ncidiv", "i"], ["f_lease", "i"], ["f_oth", "i"], ["ffin", "g", 10], ["fx_cash", "i"], ["chg", "s"], ["cash0", "r"], ["chg2", "i"], ["cash1", "s"]], "c5": [["b_cash", "i"], ["b_recv", "i"], ["b_inv", "i"], ["b_caoth", "i"], ["b_ca", "g", 4], ["b_ppe", "i"], ["b_gw", "i"], ["b_intan", "i"], ["b_sec", "i"], ["b_dta", "i"], ["b_iooth", "i"], ["b_nca", "g", 6], ["b_ta", "s"]], "c6": [["l_pay", "i"], ["l_st", "i"], ["l_cltd", "i"], ["l_tax", "i"], ["l_cloth", "i"], ["l_cl", "g", 5], ["l_bond", "i"], ["l_lt", "i"], ["l_ret", "i"], ["l_ncloth", "i"], ["l_ncl", "g", 4], ["l_tl", "s"], ["e_cap", "i"], ["e_csur", "i"], ["e_re", "i"], ["e_tsy", "i"], ["e_sh", "g", 4], ["e_oci", "i"], ["e_own", "g", 5], ["e_nci", "i"], ["e_na", "g", 6], ["b_tlna", "s"]]}, "CH_I": {"c1": [["sales", "s"], ["cogs", "i"], ["gross", "s"], ["sgai", "i"], ["core", "s"], ["oinc", "i"], ["oexp", "i"], ["opi", "s"]], "c2": [["opi", "r"], ["finc", "i"], ["fcost", "i"], ["eqi", "i"], ["prei", "s"], ["taxi", "i"], ["nialli", "s"], ["nci", "i"], ["nii", "s"]], "c3": [["c_prei", "r"], ["c_depi", "i"], ["c_imp", "i"], ["c_allow", "i"], ["c_ret", "i"], ["c_fin", "i"], ["c_eq", "i"], ["c_fa", "i"], ["c_recv", "i"], ["c_inv", "i"], ["c_pay", "i"], ["c_oth", "i"], ["subi", "s"], ["c_rcvint", "i"], ["c_payint", "i"], ["c_tax", "i"], ["ocfi", "s"]], "c4": [["ocfi2", "r"], ["i_ppe", "i"], ["i_ppes", "i"], ["i_int", "i"], ["i_sec", "i"], ["i_secs", "i"], ["i_sub", "i"], ["i_dep", "i"], ["i_oth", "i"], ["icf", "g", 8], ["fcfi", "s"], ["f_st", "i"], ["f_lt", "i"], ["f_ltr", "i"], ["f_bond", "i"], ["f_bondr", "i"], ["f_tsy", "i"], ["f_div", "i"], ["f_ncidiv", "i"], ["f_leasei", "i"], ["f_oth", "i"], ["ffini", "g", 10], ["fx_cash", "i"], ["chg", "s"], ["cash0", "r"], ["chg2", "i"], ["cash1", "s"]], "c5": [["bi_cash", "i"], ["bi_recv", "i"], ["b_inv", "i"], ["bi_ofac", "i"], ["b_caoth", "i"], ["bi_ca", "g", 5], ["b_ppe", "i"], ["bi_rou", "i"], ["bi_gw", "i"], ["bi_intan", "i"], ["bi_eqinv", "i"], ["bi_ofan", "i"], ["b_dta", "i"], ["b_iooth", "i"], ["bi_nca", "g", 8], ["bi_ta", "s"]], "c6": [["li_pay", "i"], ["li_debtc", "i"], ["li_leasec", "i"], ["li_tax", "i"], ["l_cloth", "i"], ["li_cl", "g", 5], ["li_debtn", "i"], ["li_leasen", "i"], ["l_ret", "i"], ["l_ncloth", "i"], ["li_ncl", "g", 4], ["li_tl", "s"], ["e_cap", "i"], ["e_csur", "i"], ["e_tsy", "i"], ["ei_oci", "i"], ["ei_re", "i"], ["ei_own", "g", 5], ["ei_nci", "i"], ["ei_na", "g", 6], ["bi_tlna", "s"]]}};
+const lab = (k, std) => (std === "i" && G.LABEL_I[k]) || G.LABEL[k] || k;
+const noteOf = (k, std) => (std === "i" && G.NOTE_I[k]) || G.NOTE[k] || "";
+const CARRY = {op:"op", c_pre:"pre", ocf2:"ocf", opi:"opi", c_prei:"prei", ocfi2:"ocfi"};
+const HEAD_I = {bi_ca:"流動資産", bi_nca:"非流動資産", li_cl:"流動負債", li_ncl:"非流動負債", ei_own:"資本", ffini:"財務活動", tax:"法人税等"};
+const DEBT = new Set(["l_st","l_cltd","l_bond","l_lt","li_debtc","li_debtn"]);
+const isCost = (k, std) => std === "i" ? ["cogs","sgai","oexp","fcost","taxi","nci"].includes(k) : ["cogs","sga","nci"].includes(k) || /^(noe_|spl_|tax_)/.test(k);
+function makeTpl(std){
+  const spec = std === "i" ? G.CH_I : G.CH, out = {};
+  for (const cid of Object.keys(spec)){
+    const rows = [];
+    spec[cid].forEach(([k, t, n], idx) => {
+      if (k === "chg2") return;
+      const name = lab(k, std).replace(" ★", ""), ref = /（参考）/.test(name) ? {ref:true} : {};
+      if (t === "r"){ rows.push(idx === 0 ? {n:name, t:"c", from:CARRY[k] || k} : {n:name, t:"a", k}); return; }
+      if (t === "s"){ rows.push(idx === 0 ? {n:name, t:"a", k} : {n:name, t:"r", k, ...ref}); return; }
+      if (t === "i"){ const c = (cid === "c1" || cid === "c2") && isCost(k, std); rows.push({n:name, t:c ? "s" : "a", k, ...(c && (k === "tax_def" || k === "nci") ? {pm:true} : {}), ...(DEBT.has(k) ? {debt:true} : {})}); return; }
+      if (t === "g"){
+        let cnt = 0, at = rows.length; for (let i = rows.length - 1; i >= 0 && cnt < n; i--){ if (rows[i].t === "a" || rows[i].t === "s"){ cnt++; at = i; } }
+        if (!(rows[at - 1] && rows[at - 1].t === "h")) rows.splice(at, 0, {n:(std === "i" && HEAD_I[k]) || G.HEAD[k] || lab(k, std).replace(/合計$|によるキャッシュ・フロー$/, ""), t:"h"});
+        rows.push({n:name, t:"g", k, ...ref});
+      }
+    });
+    out[cid] = rows;
   }
-};
+  return out;
+}
+const TPL = {j:makeTpl("j"), i:makeTpl("i")};
 const CARDS = [
-  ["pl","損益計算書","売上から最終利益まで。決算短信の「連結損益計算書」"],
-  ["cfo","営業活動によるキャッシュ・フロー","本業で実際にお金が入ってきたか。「連結キャッシュ・フロー計算書」の上の部分"],
-  ["cfi","投資・財務活動によるキャッシュ・フロー","設備や株を買ったお金、借りた・返した・株主に払ったお金。「連結キャッシュ・フロー計算書」の下の部分"],
-  ["ba","貸借対照表：資産","会社が持っているもの。日本基準は「連結貸借対照表」、国際会計基準は「連結財政状態計算書」"],
-  ["bl","貸借対照表：負債と純資産","返さないといけないお金と、株主のお金"]
+  ["c1", {j:"① 売上から本業のもうけ（営業利益）まで", i:"① 売上から本業のもうけ（営業利益）まで"}, {j:"「連結損益計算書」の上の部分", i:"「連結損益計算書」の上の部分。一時的な損益も「その他の収益・その他の費用」として営業利益の中に入る"}],
+  ["c2", {j:"② 営業利益から最終利益（親会社株主に帰属する当期純利益）まで", i:"② 営業利益から最終利益（親会社の所有者に帰属する当期利益）まで"}, {j:"「連結損益計算書」の下の部分", i:"「連結損益計算書」の下の部分"}],
+  ["c3", {j:"③ 本業で実際に入ってきたお金（営業活動によるキャッシュ・フロー）まで", i:"③ 本業で実際に入ってきたお金（営業活動によるキャッシュ・フロー）まで"}, {j:"「連結キャッシュ・フロー計算書」の一番上の部分", i:"「連結キャッシュ・フロー計算書」の一番上の部分"}],
+  ["c4", {j:"④ 投資と財務のお金の動き、現金の残高まで", i:"④ 投資と財務のお金の動き、現金の残高まで"}, {j:"「連結キャッシュ・フロー計算書」の後半", i:"「連結キャッシュ・フロー計算書」の後半"}],
+  ["c5", {j:"⑤ 貸借対照表：資産（会社が持っているもの）", i:"⑤ 財政状態計算書：資産（会社が持っているもの）"}, {j:"「連結貸借対照表」の資産の部", i:"「連結財政状態計算書」の資産"}],
+  ["c6", {j:"⑥ 貸借対照表：負債の部・純資産の部（お金の出どころ）", i:"⑥ 財政状態計算書：負債・資本（お金の出どころ）"}, {j:"「連結貸借対照表」の負債の部・純資産の部", i:"「連結財政状態計算書」の負債・資本"}]
 ];
-const NOTE = {sales:"本業で売れた金額の合計", cogs:"作る・仕入れるのにかかった費用", gross:"作る段階のもうけ（粗利）", sga:"売る・会社を回す費用", op:"本業のもうけ",
-  ord:"毎年ふつうに起きることを全部入れたもうけ", spl:"減損・事業整理など、たまにしか起きない損", oexp:"減損・事業整理など。国際会計基準では営業利益の中に入る", pre:"税金を引く前の利益",
-  ni:"株主の取り分の最終利益。EPS・ROE・配当性向はここから", dep:"昔買った設備の費用。お金は出ていないので足し戻す", ocf:"本業で実際に入ってきたお金",
-  icf:"設備・株・会社を買うとマイナス。ふつうはマイナス", fcf:"営業CF＋投資CF。決算短信には載っていない。配当はここから払えているのが理想", div:"株主に払った配当の総額",
-  tsy:"自社株買い。配当と並ぶ株主への還元", ffin:"借りた・返した・株主に払ったお金の合計", cash:"手元のお金と預金", recv:"売ったけれど代金をまだもらっていない分",
-  inv:"在庫", gw:"会社を買ったときに相手の純資産より多く払った分。価値が下がると減損", ca:"1年以内に現金になるもの", ta:"会社が持っているものの合計",
-  cl:"1年以内に払うもの", tl:"返さないといけないお金", na:"株主のお金の合計", ncib:"100%は持っていない子会社の、他の株主の持ち分"};
+// 判定で使う名前にそろえる
+const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf", fcfi:"fcf", f_div:"div", f_tsy:"tsy", f_leasei:"lease", f_lease:"lease", ffini:"ffin",
+  b_cash:"cash", bi_cash:"cash", b_recv:"recv", bi_recv:"recv", b_inv:"inv", b_gw:"gw", bi_gw:"gw", b_ca:"ca", bi_ca:"ca", b_ta:"ta", bi_ta:"ta",
+  l_cl:"cl", li_cl:"cl", e_na:"na", ei_na:"na", e_nci:"ncib", ei_nci:"ncib", e_own:"own", ei_own:"own"};
 
 let STD = (O.d && O.d.std) || O.std || "j"; if (!TPL[STD]) STD = "j";
 let UNIT = O.unit || "m";
 const clone = x => JSON.parse(JSON.stringify(x));
-let ROWS = O.d && O.d.rows ? O.d.rows : clone(TPL[STD]);
+let ROWS = O.d && O.d.rows && O.d.rows.c1 ? O.d.rows : clone(TPL[STD]);
 const save = () => { O.d = {std:STD, rows:ROWS}; O.unit = UNIT; O.dirty = true; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} };
 const hasVal = () => Object.values(ROWS).some(rs => rs.some(r => r.v != null));
 
@@ -168,16 +158,18 @@ const pct = v => (v * 100).toFixed(1) + "%";
 // 計算：行ごとに、棒の始まり(a)と終わり(b)
 function calcAll(){
   const K = {}, out = {};
+  const setK = (k, v, add) => { for (const kk of [k, ALIAS[k]]) if (kk) K[kk] = add ? (K[kk] || 0) + v : v; };
   for (const [id] of CARDS){
     let run = 0, grp = 0; const rs = ROWS[id] || [];
     out[id] = rs.map(r => {
       if (r.t === "h"){ grp = 0; return {...r, val:null}; }
       if (r.t === "c"){ const v = K[r.from] ?? 0; run = v; grp = 0; return {...r, val:v, a:0, b:v, has:K[r.from] != null}; }
       if (r.t === "a" || r.t === "s"){
-        const v = r.v == null ? null : r.t === "s" ? -Math.abs(r.v) : r.v; const a = run;
-        if (v != null){ run += v; grp += v; if (r.k){ if (r.k === "debt") {} K[r.k] = (K[r.k] || 0) + v; } if (r.debt) K.debt = (K.debt || 0) + v; }
+        const v = r.v == null ? null : r.t === "s" ? (r.pm ? -r.v : -Math.abs(r.v)) : r.v; const a = run;
+        if (v != null){ run += v; grp += v; if (r.k) setK(r.k, v, true); if (r.debt) K.debt = (K.debt || 0) + v; }
         return {...r, val:v, a, b:run}; }
-      const v = r.t === "r" ? run : grp; if (r.k) K[r.k] = v;
+      const has = rs.some(x => (x.t === "a" || x.t === "s") && x.v != null) || rs.some(x => x.t === "c" && K[x.from] != null);
+      const v = r.t === "r" ? run : grp; if (r.k && has) setK(r.k, v);
       return {...r, val:v, a:r.t === "r" ? 0 : run - grp, b:run};
     });
   }
@@ -192,7 +184,7 @@ const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = t
 function draw(box, rows){
   box.innerHTML = "";
   if (!rows.some(r => (r.t === "a" || r.t === "s") && r.val != null)){ box.innerHTML = '<p class="empty">まだ数字が入っていません。下の「数字を入れる・直す」から入れると図になります。</p>'; return; }
-  const show = rows.filter(r => r.t === "h" ? false : (r.t === "a" || r.t === "s") ? r.val != null && r.val !== 0 : r.t === "c" ? r.has : true);
+  const show = rows.filter(r => r.t === "h" ? false : r.t === "g" ? r.val !== 0 : (r.t === "a" || r.t === "s") ? r.val != null && r.val !== 0 : r.t === "c" ? r.has : true);
   const W = Math.max(box.clientWidth, 260), narrow = W < 560;
   const labelW = narrow ? 0 : 250, valW = narrow ? 0 : 70, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
   const H = top + show.length * rowH + 8;
@@ -218,11 +210,11 @@ function draw(box, rows){
     else el("rect", {x:a, y:y + barY, width:Math.max(2, b - a), height:bh, rx:3, fill:isT ? "var(--total)" : r.val >= 0 ? "var(--plus)" : "var(--minus)", opacity:r.ref ? .55 : 1}, g);
     const next = show[i + 1];
     if (next && !isG && !(isT && next.t === "r")) el("line", {x1:X(r.b), x2:X(r.b), y1:y + barY + bh, y2:y + rowH + barY, class:"link"}, g);
-    el("text", {x:W - pad, y:narrow ? y + 15 : y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "gval" : "val", "font-weight":isT ? 600 : 400}, g).textContent = isT || isG || /^b/.test(box.id) ? fmtT(r.val) : fmtS(r.val);
+    el("text", {x:W - pad, y:narrow ? y + 15 : y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "gval" : "val", "font-weight":isT ? 600 : 400}, g).textContent = isT || isG || /c[56]$/.test(box.id) ? fmtT(r.val) : fmtS(r.val);
     const sh = ev => {
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
-      if (r.k && NOTE[r.k]) add(NOTE[r.k]);
+      if (r.k && noteOf(r.k, STD)) add(noteOf(r.k, STD));
       if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
       if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
       if (r.chk != null){ const d = r.val - r.chk; add(Math.abs(inU(d)) < 1 ? "決算短信の数字と一致" : `決算短信の数字（${fmtU(r.chk)}）と ${fmtU(d)} ずれ。入れ忘れた行がないか確かめる`, 1); }
@@ -241,36 +233,36 @@ addEventListener("scroll", () => tip.hidden = true, {passive:true});
 // ---- 判定（入っている数字だけで出す）----
 function verdicts(id, K){
   const o = [], has = (...ks) => ks.every(k => K[k] != null), V = (s, l, h) => o.push([s, l, h]);
-  if (id === "pl"){
-    if (has("sales", "op") && K.sales > 0){ const m = K.op / K.sales;
+  if (id === "c1" || id === "c2"){ const p1 = id === "c1";
+    if (p1 && has("sales", "op") && K.sales > 0){ const m = K.op / K.sales;
       V(m >= .1 ? "ok" : m >= 0 ? "warn" : "bad", m >= .1 ? "○" : m >= 0 ? "△" : "×", `営業利益率 <b>${pct(m)}</b>。${m >= .1 ? "10%以上で、本業の稼ぐ力は強い" : m >= .05 ? "業種によっては普通。同業と比べる" : m >= 0 ? "低い。卸売・小売以外なら理由を確かめる" : "本業が赤字"}`); }
-    if (has("sales", "gross") && K.sales > 0) V("na", "—", `売上総利益率（粗利率） <b>${pct(K.gross / K.sales)}</b>${has("sga") ? `、販管費率 <b>${pct(-K.sga / K.sales)}</b>` : ""}。前の年と比べて変化を見る`);
-    if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op; V(Math.abs(gap) <= Math.abs(K.op) * .1 ? "ok" : "warn", Math.abs(gap) <= Math.abs(K.op) * .1 ? "○" : "△", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。${Math.abs(gap) <= Math.abs(K.op) * .1 ? "差が小さく、本業以外の影響は少ない" : "本業以外（利息・為替・持分法など）の影響が大きい。営業外収益・費用の中身を見る"}`); }
-    if (STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `特別損失 <b>${fmtU(-K.spl)}${uName()}</b>は経常利益の${Math.round(r * 100)}%。${r >= .2 ? "大きい。中身と、1回きりかを確かめる" : "小さい"}`); }
-    if (STD === "i" && has("oexp", "op") && K.op > 0){ const r = -K.oexp / K.op; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `その他の費用 <b>${fmtU(-K.oexp)}${uName()}</b>は営業利益の${Math.round(r * 100)}%。${r >= .2 ? "減損など一時的な費用が大きい。会社が出す「コア営業利益」も見る" : "小さい"}`); }
-    if (has("pre", "tax") && K.pre > 0){ const r = -K.tax / K.pre; V(r >= .25 && r <= .35 ? "ok" : "warn", r >= .25 && r <= .35 ? "○" : "△", `税率 <b>${pct(r)}</b>。${r >= .25 && r <= .35 ? "普通の水準" : "普通（25〜35%）から外れている。一時的な理由がないか確かめる"}`); }
-    if (has("ni") && K.ni < 0) V(has("op") && K.op > 0 ? "warn" : "bad", has("op") && K.op > 0 ? "△" : "×", `最終赤字（<b>${fmtT(K.ni)}${uName()}</b>）。${has("op") && K.op > 0 ? "本業は黒字なので、原因は本業以外" : "本業から赤字"}`);
+    if (p1 && has("sales", "gross") && K.sales > 0) V("na", "—", `売上総利益率（粗利率） <b>${pct(K.gross / K.sales)}</b>${has("sga") ? `、販管費率 <b>${pct(-K.sga / K.sales)}</b>` : ""}。前の年と比べて変化を見る`);
+    if (!p1 && STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op; V(Math.abs(gap) <= Math.abs(K.op) * .1 ? "ok" : "warn", Math.abs(gap) <= Math.abs(K.op) * .1 ? "○" : "△", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。${Math.abs(gap) <= Math.abs(K.op) * .1 ? "差が小さく、本業以外の影響は少ない" : "本業以外（利息・為替・持分法など）の影響が大きい。営業外収益・費用の中身を見る"}`); }
+    if (!p1 && STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `特別損失 <b>${fmtU(-K.spl)}${uName()}</b>は経常利益の${Math.round(r * 100)}%。${r >= .2 ? "大きい。中身と、1回きりかを確かめる" : "小さい"}`); }
+    if (p1 && STD === "i" && has("oexp", "op") && K.op > 0){ const r = -K.oexp / K.op; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `その他の費用 <b>${fmtU(-K.oexp)}${uName()}</b>は営業利益の${Math.round(r * 100)}%。${r >= .2 ? "減損など一時的な費用が大きい。会社が出す「コア営業利益」も見る" : "小さい"}`); }
+    if (!p1 && has("pre", "tax") && K.pre > 0){ const r = -K.tax / K.pre; V(r >= .25 && r <= .35 ? "ok" : "warn", r >= .25 && r <= .35 ? "○" : "△", `税率 <b>${pct(r)}</b>。${r >= .25 && r <= .35 ? "普通の水準" : "普通（25〜35%）から外れている。一時的な理由がないか確かめる"}`); }
+    if (!p1 && has("ni") && K.ni < 0) V(has("op") && K.op > 0 ? "warn" : "bad", has("op") && K.op > 0 ? "△" : "×", `最終赤字（<b>${fmtT(K.ni)}${uName()}</b>）。${has("op") && K.op > 0 ? "本業は黒字なので、原因は本業以外" : "本業から赤字"}`);
   }
-  if (id === "cfo"){
+  if (id === "c3"){
     if (has("ocf")) V(K.ocf > 0 ? "ok" : "bad", K.ocf > 0 ? "○" : "×", `営業CF <b>${fmtT(K.ocf)}${uName()}</b>。${K.ocf > 0 ? "本業でお金が入っている" : "本業でお金が出ていっている。一番警戒すべき状態"}`);
     if (has("ocf", "ni") && K.ni > 0){ const r = K.ocf / K.ni; V(r >= 1 ? "ok" : r >= .7 ? "warn" : "bad", r >= 1 ? "○" : r >= .7 ? "△" : "×", `営業CF ÷ 最終利益 = <b>${r.toFixed(2)}倍</b>。${r >= 1 ? "利益どおりにお金が入っている" : r >= .7 ? "やや少ない" : "利益のわりにお金が入っていない。売上債権や在庫が増えていないか見る"}`); }
     else if (has("ocf")) V("na", "—", "損益計算書の最終利益も入れると、利益どおりにお金が入っているかが分かります");
   }
-  if (id === "cfi"){
+  if (id === "c4"){
     if (has("fcf", "ocf", "icf")) V(K.fcf > 0 ? "ok" : "bad", K.fcf > 0 ? "○" : "×", `FCF = 営業CF ${fmtT(K.ocf)} ＋ 投資CF ${fmtT(K.icf)} = <b>${fmtT(K.fcf)}${uName()}</b>。${K.fcf > 0 ? "稼いだお金で投資もまかなえている" : "投資をまかなえていない"}`);
     if (has("fcf", "div") && K.div < 0){ const d = -K.div, lf = K.fcf + (K.lease || 0); const base = STD === "i" && K.lease ? lf : K.fcf;
       V(base > 0 && d < base ? "ok" : "bad", base > 0 && d < base ? "○" : "×", `配当金の支払額 ${fmtT(d)} ÷ ${STD === "i" && K.lease ? "リース返済後の" : ""}FCF ${fmtT(base)} = <b>${base > 0 ? Math.round(d / base * 100) + "%" : "—"}</b>。${base > 0 && d < base ? "配当を稼いだお金から払えている" : "配当を稼いだお金で払えていない"}`);
       if (K.tsy) V(base >= d - K.tsy ? "ok" : "warn", base >= d - K.tsy ? "○" : "△", `配当＋自社株買い = <b>${fmtT(d - K.tsy)}${uName()}</b>。${base >= d - K.tsy ? "FCFの範囲内の還元" : "FCFを超えている"}`); }
     if (has("chg")) V(K.chg >= 0 ? "ok" : "warn", K.chg >= 0 ? "○" : "△", `現金は1年で <b>${fmtS(K.chg)}${uName()}</b>。${K.chg >= 0 ? "" : "減り続けるなら要注意"}`);
   }
-  const own = has("na") ? K.na - (K.ncib || 0) : null;
-  if (id === "ba"){
+  const own = K.own != null ? K.own : has("na") ? K.na - (K.ncib || 0) : null;
+  if (id === "c5"){
     if (has("cash") && K.debt != null && has("ta")){ const n = K.cash - K.debt; V(n >= 0 ? "ok" : "warn", n >= 0 ? "○" : "△", `${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} − 有利子負債 ${fmtT(K.debt)} = <b>${fmtS(n)}${uName()}</b>。${n >= 0 ? "実質無借金" : "借金が現金より多い"}`); }
     if (has("recv", "sales") && K.sales > 0){ const d = K.recv / K.sales * 365; V(d > 90 ? "warn" : "ok", d > 90 ? "△" : "○", `売掛金の回収日数 <b>${Math.round(d)}日</b>。${d > 90 ? "90日を超えている。前の年より長くなっていたら回収が遅れている" : ""}`); }
     if (has("inv", "cogs") && K.cogs < 0){ const d = K.inv / -K.cogs * 365; V(d > 100 ? "warn" : "ok", d > 100 ? "△" : "○", `在庫の日数 <b>${Math.round(d)}日</b>。${d > 100 ? "100日を超えている。前の年より長くなっていたら在庫がたまっている" : ""}`); }
     if (has("gw") && own > 0){ const r = K.gw / own; V(r > .2 ? "warn" : "ok", r > .2 ? "△" : "○", `のれん ÷ 自己資本 = <b>${pct(r)}</b>。${r > .2 ? "減損が出ると影響が大きい" : "小さい"}`); }
   }
-  if (id === "bl"){
+  if (id === "c6"){
     if (own != null && has("ta") && K.ta > 0){ const r = own / K.ta; V(r >= .4 ? "ok" : r >= .3 ? "warn" : "bad", r >= .4 ? "○" : r >= .3 ? "△" : "×", `${STD === "i" ? "親会社所有者帰属持分比率" : "自己資本比率"} = ${fmtT(own)} ÷ ${fmtT(K.ta)} = <b>${pct(r)}</b>${STD === "j" ? "（新株予約権があれば、それも引くと正確）" : ""}`); }
     if (has("ca", "cl") && K.cl > 0){ const r = K.ca / K.cl; V(r >= 1.5 ? "ok" : r >= 1 ? "warn" : "bad", r >= 1.5 ? "○" : r >= 1 ? "△" : "×", `流動比率 = 流動資産 ÷ 流動負債 = <b>${Math.round(r * 100)}%</b>。${r >= 1.5 ? "1年以内に払うお金に余裕がある" : r >= 1 ? "余裕は少ない" : "1年以内に払うお金が足りない"}`); }
     if (own > 0 && has("ni")){ const r = K.ni / own; V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", r >= .08 ? "○" : r >= 0 ? "△" : "×", `ROE = 最終利益 ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"} = <b>${pct(r)}</b>（期末の数字で計算）`); }
@@ -285,7 +277,7 @@ const amtShow = v => v == null ? "" : fmtU(v);
 function rowHtml(id, r, i){
   const tsel = r.t === "c" ? `<span class="small muted">上の表から</span>` : `<select data-a="t" aria-label="行の種類">${TYPES.map(([k, l]) => `<option value="${k}"${r.t === k ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   const isI = r.t === "a" || r.t === "s", isTot = r.t === "r" || r.t === "g";
-  const neg = r.t === "a" ? `<button type="button" class="ib neg" data-a="neg" title="△（マイナス）を付ける・外す">△</button>` : "<span></span>";
+  const neg = r.t === "a" || (r.t === "s" && r.pm) ? `<button type="button" class="ib neg" data-a="neg" title="△（マイナス）を付ける・外す">△</button>` : "<span></span>";
   const amt = isI ? `<input class="amt" data-a="v" inputmode="decimal" value="${amtShow(r.v)}" aria-label="${esc(r.n)}">`
     : isTot && !r.ref ? `<input class="amt" data-a="chk" inputmode="decimal" value="${amtShow(r.chk)}" placeholder="確認（任意）" aria-label="${esc(r.n)}（決算短信の数字）">` : "<span></span>";
   return `<div class="r${r.t === "h" ? " hd" : ""}" data-id="${id}" data-i="${i}">
@@ -303,9 +295,9 @@ function build(){
   seg("unitseg", [["m","百万円（決算短信のまま）"],["o","億円"]], UNIT, k => { UNIT = k; save(); build(); });
   const C = calcAll();
   document.getElementById("cards").innerHTML = CARDS.map(([id, t, d]) => `<section class="card" id="card-${id}">
-      <h2>${t}</h2><p class="small muted">${d}</p>
+      <h2>${t[STD]}</h2><p class="small muted">${d[STD]}</p>
       <div class="legend"><span><i class="sw" style="background:var(--total)"></i>合計</span><span><i class="sw" style="background:var(--plus)"></i>足された</span><span><i class="sw" style="background:var(--minus)"></i>引かれた</span><span><i class="sw g"></i>小計</span><span>単位：${uName()}</span></div>
-      <div class="chart" id="${id === "ba" || id === "bl" ? "b" : "c"}-${id}"></div>
+      <div class="chart" id="ch-${id}"></div>
       <div class="verdicts" id="v-${id}"></div>
       <details class="inp"${(ROWS[id] || []).some(r => r.v != null) ? "" : " open"}><summary>数字を入れる・直す</summary>
         <div class="rows"><div class="r rh"><span>行の名前（決算短信に合わせて直せます）</span><span>種類</span><span></span><span style="text-align:right">金額</span><span>計算した合計</span><span></span></div>
@@ -317,7 +309,7 @@ function build(){
 }
 function refresh(C = calcAll()){
   for (const [id] of CARDS){
-    draw(document.getElementById(`${id === "ba" || id === "bl" ? "b" : "c"}-${id}`), C.out[id]);
+    draw(document.getElementById(`ch-${id}`), C.out[id]);
     const vs = verdicts(id, C.K);
     document.getElementById("v-" + id).innerHTML = (vs.length ? vs : [["na","—","数字を入れると判定が出ます"]]).map(([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`).join("");
     document.querySelectorAll(`.r[data-id="${id}"]`).forEach(div => { const r = C.out[id][+div.dataset.i], c = div.querySelector("[data-calc]"); if (!r || !c) return;
@@ -331,9 +323,9 @@ function bindRow(div){
   div.querySelectorAll("[data-a]").forEach(x => {
     const a = x.dataset.a;
     if (a === "n") x.addEventListener("change", () => { r().n = x.value.trim() || "（名前なし）"; save(); refresh(); });
-    if (a === "t") x.addEventListener("change", () => { const row = r(); row.t = x.value; if (row.t === "s" && row.v != null) row.v = Math.abs(row.v); if (row.t === "h" || row.t === "r" || row.t === "g") delete row.v; if (row.t === "a" || row.t === "s" || row.t === "h") delete row.chk; save(); build(); });
+    if (a === "t") x.addEventListener("change", () => { const row = r(); row.t = x.value; if (row.t === "s" && row.v != null && !row.pm) row.v = Math.abs(row.v); if (row.t === "h" || row.t === "r" || row.t === "g") delete row.v; if (row.t === "a" || row.t === "s" || row.t === "h") delete row.chk; save(); build(); });
     if (a === "v" || a === "chk") x.addEventListener("change", () => { const n = toNum(x.value), row = r();
-      if (n == null){ delete row[a]; x.value = ""; } else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s") v = Math.abs(v); row[a] = v; x.value = amtShow(v); }
+      if (n == null){ delete row[a]; x.value = ""; } else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s" && !row.pm) v = Math.abs(v); row[a] = v; x.value = amtShow(v); }
       save(); refresh(); });
     if (a === "neg") x.addEventListener("click", () => { const inp = div.querySelector('[data-a="v"]'), v = inp.value.trim();
       if (!v){ inp.value = "△"; inp.focus(); inp.setSelectionRange(1, 1); return; }
