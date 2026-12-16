@@ -1871,13 +1871,26 @@ function salesEpsGap(e){
   const a = e._auto || {}, sp = a.t_sales && a.t_sales.pts, ep = a.t_eps && a.t_eps.pts;
   const tip = "原材料高などで値上げした分だけ売上が増えたか、費用が増えて利益が残っていない可能性。営業利益率の推移を確かめる";
   if (sp && ep && sp.length >= 3 && ep.length >= 3){
-    const ts = trendStats(sp), te = trendStats(ep); if (ts.total == null || ts.total < 10) return null;
-    const head = `売上 ${pct(ts.total, 0, true)}・EPS ${te.total == null ? "—" : pct(te.total, 0, true)}（${ts.n}年前→直近）`;
-    if (te.neg || te.total == null || te.total <= -10) return {z:"bad", note:`${head}。売上は伸びたのに利益は減った。${tip}`};
-    if (te.total < ts.total / 2) return {z:"warn", note:`${head}。利益の伸びが売上の半分未満。${tip}`};
-    return {z:"ok", note:`${head}。利益も売上と一緒に伸びている`};
+    const ts = trendStats(sp), te = trendStats(ep);
+    // 年ごとに見る：同じ年の売上とEPSを並べ、売上が増えたのにEPSが減った年（ずれた年）を数える
+    const em = new Map(ep.map(p => [p.x, p.v])), pair = sp.filter(p => em.has(p.x)).map(p => ({x:p.x, s:p.v, e:em.get(p.x)}));
+    const yrs = [];
+    for (let i = 1; i < pair.length; i++){ const p0 = pair[i - 1], p1 = pair[i];
+      const ds = p0.s > 0 ? (p1.s / p0.s - 1) * 100 : null, de = p0.e > 0 ? (p1.e / p0.e - 1) * 100 : null;
+      yrs.push({x:p1.x, ds, de, off:ds != null && ds >= 2 && (de == null ? p1.e < p0.e : de <= -5)}); }
+    const off = yrs.filter(y => y.off), grown = ts.total != null && ts.total >= 10;
+    if (!grown && off.length < 2) return null;
+    const yrTxt = yrs.map(y => `${y.x.replace(/の/, "")}：売上${y.ds == null ? "—" : pct(y.ds, 0, true)}・EPS${y.de == null ? "—" : pct(y.de, 0, true)}${y.off ? "（ずれ）" : ""}`);
+    const head = `売上 ${ts.total == null ? "—" : pct(ts.total, 0, true)}・EPS ${te.total == null ? "—" : pct(te.total, 0, true)}（${ts.n}年前→直近）`;
+    const offTxt = off.length ? `売上が増えたのにEPSが減った年が${off.length}回。` : "毎年、売上とEPSが同じ向きに動いている。";
+    let z, msg;
+    if (grown && (te.neg || te.total == null || te.total <= -10)){ z = "bad"; msg = `売上は伸びたのに利益は減った。${offTxt}${tip}`; }
+    else if (grown && te.total < ts.total / 2){ z = "warn"; msg = `利益の伸びが売上の半分未満。${offTxt}${tip}`; }
+    else if (off.length >= 2){ z = "warn"; msg = `全体では${grown ? "利益もついてきているが" : "大きな差はないが"}、${offTxt}年によって値上げや費用増で利益が削られている可能性`; }
+    else { z = "ok"; msg = `利益も売上と一緒に伸びている。${offTxt}`; }
+    return {z, note:`${head}。${msg}`, years:yrTxt};
   }
-  if (e.t_sales === "○" && (e.t_eps === "△" || e.t_eps === "×")) return {z:e.t_eps === "×" ? "bad" : "warn", note:`売上の推移は○なのに、EPSの推移は${e.t_eps}。${tip}`};
+  if (e.t_sales === "○" && (e.t_eps === "△" || e.t_eps === "×")) return {z:e.t_eps === "×" ? "bad" : "warn", note:`売上の推移は○なのに、EPSの推移は${e.t_eps}。${tip}`, years:[]};
   return null;
 }
 function quickChecks(e, c){
@@ -2354,7 +2367,7 @@ function renderDrawer(){
         [`配当性向 ${st.payoutMin}〜${st.payoutMax}%`, `<span class="qpair">1株配当 ${qi("dps", "円")}</span><span class="qpair">÷ EPS ${qi("eps", "円")}</span>`, "どちらも最新の決算短信サマリー情報の実績：1株配当は「配当の状況」の年間配当金、EPSは「経営成績」の1株当たり当期純利益"]]],
       ["補助（各1点）", [
         [lblOf("t_sales", e, "売上の推移"), seg("t_sales") + autoT("t_sales"), `過去5年の${lblOf("sales", e, "売上高")}が増えているか`],
-        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>`, "売上が5年で1割以上伸びたときに、EPSも伸びているかを見る。EPSの伸びが売上の半分未満なら△、EPSが減っていたら×"]] : [])(salesEpsGap(e))),
+        ...((g => g ? [["売上の伸びに利益がついてきている", `<span class="small">自動：${esc(g.note)}</span>${g.years.length ? `<span class="small muted" style="display:block">${g.years.map(esc).join("<br>")}</span>` : ""}`, "売上とEPSを年ごとに並べて、一緒に動いているかを見る。売上が増えたのにEPSが減った年が2回以上、またはEPSの伸びが売上の半分未満なら△、売上は伸びたのにEPSが減っていたら×"]] : [])(salesEpsGap(e))),
         ...[k3.opm, k3.eq, k3.cf].map(([lab, , , kind]) => [lab, IN3[kind](), HINT3[kind] + (k3.std && lab === k3.opm[0] ? `／標準の基準は営業利益率 ${st.opmMin}%以上` : k3.std && lab === k3.eq[0] ? `／標準の基準は${lblOf("eq", e, "自己資本比率")} ${st.eqMin}%以上` : "")]),
         ...(finKind(e) ? [] : [["現金等の推移", seg("t_cash") + autoT("t_cash"), "過去5年の現金等が増えているか"]]),
         ["1株配当の推移", seg("t_dps") + autoT("t_dps"), "過去5年で増配が続いているか"]]],
@@ -2445,7 +2458,7 @@ function renderDrawer(){
           if (a){ const p0 = a.pts[0], p1 = a.pts[a.pts.length - 1], ch = p0.v > 0 ? (p1.v / p0.v - 1) * 100 : null;
             return `<div class="field">${l}<span data-tip="${esc(a.pts.map(p => p.x + "：" + fmt(p.v, Math.abs(p.v) < 1000 ? 1 : 0)).join("\n"))}"><span class="chip ${a.v === "○" ? "ok" : a.v === "×" ? "bad" : "warn"}">${a.v}</span> <span class="small">${a.pts.length}期で ${ch == null ? "—" : pct(ch, 1, true)}</span></span></div>`; }
           return `<div class="field">${l}${seg(k)}<span class="small">${isW ? "「数値」の「過去の決算」に入れると自動になります" : "数値が2年分そろうと自動になります"}</span></div>`; }).join("")}</div>
-        ${(g => g ? `<div class="field" style="margin-top:6px">売上の伸びに利益がついてきているか <span><span class="chip ${g.z}">${g.z === "ok" ? "○" : g.z === "bad" ? "×" : "△"}</span> <span class="small">${esc(g.note)}</span></span></div>` : "")(salesEpsGap(e))}
+        ${(g => g ? `<div class="field" style="margin-top:6px">売上の伸びに利益がついてきているか <span><span class="chip ${g.z}">${g.z === "ok" ? "○" : g.z === "bad" ? "×" : "△"}</span> <span class="small">${esc(g.note)}</span>${g.years.length ? `<span class="small muted" style="display:block;margin-top:2px">${g.years.map(esc).join("<br>")}</span>` : ""}</span></div>` : "")(salesEpsGap(e))}
         <p class="small" style="margin:8px 0 0">○：最初より増えていて、減った年が半分以下　×：最初より5%以上減った（営業CF・EPSは赤字のとき、1株配当は最初より減ったとき）　△：それ以外</p>
         <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
           <label class="check"><input type="checkbox" data-c="cut"${e.cut ? " checked" : ""}> 今年、減配した</label>
