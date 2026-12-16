@@ -88,6 +88,7 @@ body.dragmode{user-select:none;cursor:grabbing}
     <div class="ctrl">
       <span><span class="lab">会計基準</span><span class="seg" id="stdseg"></span></span>
       <span><span class="lab">入れる単位</span><span class="seg" id="unitseg"></span></span>
+      <span class="seg"><button type="button" id="copyAll" title="入れた数字・計算した合計・判定を文字にしてコピーします。Claudeに貼り付けて見てもらうときに">数字と判定をコピー</button></span>
     </div>
     <p class="small">決算短信の表を上から順に、書いてあるとおりに入れます。行の名前と並びは、その会社の決算短信に合わせて直したり、足したり消したりできます。△の付いた数字は「△」ボタンを押して入れます。合計の行は自動で計算します。決算短信の合計の数字を「確認」に入れておくと、入れ忘れた行がないか分かります。入れた数字は自動で保存され、レビュー帳に戻ると反映されます。</p>
   </div>
@@ -404,6 +405,28 @@ function startDrag(ev, div, id, from){
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   raf = requestAnimationFrame(auto);
 }
+// 入れた数字・合計・判定を文字にしてコピー（Claudeに見せる用）
+function asText(){
+  const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : "日本基準"}　単位：${uName()}`];
+  for (const [id, t] of CARDS){
+    L.push("", "■ " + t[STD]);
+    C.out[id].forEach(r => {
+      if (r.t === "h"){ L.push(`［${r.n}］`); return; }
+      if ((r.t === "a" || r.t === "s") && r.val == null) return;
+      const kind = r.t === "r" ? "（合計）" : r.t === "g" ? "（小計）" : r.t === "c" ? "（前の図から）" : "";
+      let line = `${r.n}${kind}：${fmtU(r.val)}`;
+      if (r.chk != null){ const st = chkState(r); line += st === "eq" ? "　確認：一致" : st === "round" ? `　確認：端数の差 ${fmtU(r.val - r.chk)}` : `　確認：決算短信は${fmtU(r.chk)}で ${fmtU(r.val - r.chk)} ずれ`; }
+      L.push(line);
+    });
+    verdicts(id, C.K).forEach(([, l, h]) => L.push(`判定 ${l} ${h.replace(/<[^>]+>/g, "")}`));
+  }
+  return L.join("\n");
+}
+document.getElementById("copyAll").addEventListener("click", async e => {
+  const b = e.currentTarget, t = asText();
+  try { await navigator.clipboard.writeText(t); } catch(err){ const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  b.textContent = "コピーしました"; setTimeout(() => b.textContent = "数字と判定をコピー", 1800);
+});
 build();
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => refresh(), 150); });
 })();
