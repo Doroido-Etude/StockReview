@@ -1201,7 +1201,7 @@ document.addEventListener("click", ev => { if (ev.target.closest && ev.target.cl
 document.addEventListener("click", ev => {
   if (!ev.target.closest || !ev.target.closest("[data-fsfig]") || !S.sel) return;
   const raw = ctxRaw(); if (!raw) return;
-  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" || raw.acct === "u" ? "i" : "j", d:raw.fs || {}, unit:raw.fsUnit || "m"};
+  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" || raw.acct === "u" ? "i" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", d:raw.fs || {}, unit:raw.fsUnit || "m"};
   if (ev.target.closest("[data-fsfig]").dataset.fsfig === "study"){ const r = ((S.memos[S.sel.code] || {}).study || {})[S.studyId]; if (!r) return;
     o = {...o, study:S.studyId, fy:r.period || "", d:r.fs || {}, unit:r.fsUnit || "m"}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
