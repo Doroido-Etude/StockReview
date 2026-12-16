@@ -139,8 +139,11 @@ body:not([data-tab="fig"]) header .lead, body:not([data-tab="fig"]) header .note
 .mtrap p{margin:0;color:var(--muted);font-size:.8rem;line-height:1.5}
 @media (max-width:640px){ .mgrid{grid-template-columns:1fr} .mchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} .mchips button{flex:none} }
 .finin{margin-top:8px;font-size:.85rem} .finin summary{cursor:pointer;color:var(--plus);font-weight:600}
-.fingrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 18px}
+.fingrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 18px}
+.fingrid label>span:first-child{flex:1;min-width:0}
 .fingrid label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fin-in{display:inline-flex;align-items:center;gap:4px}
+.negbtn{font:inherit;font-size:.8rem;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--minus);cursor:pointer;flex:none}
 .fingrid input{width:120px;text-align:right;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel,#fff);color:inherit}
 .unitsel{display:inline-flex;gap:4px;align-items:center;margin-left:6px;flex-wrap:wrap}
 .unitsel button{font:inherit;font-size:.8rem;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;cursor:pointer}
@@ -818,22 +821,30 @@ const inKeys = c => CH[c].filter(([k, t], i) => (t === "i" && k !== "chg2") || (
 const filled = n => inKeys("c" + n).some(k => P.mine && P.mine.d[k]);
 let UNIT = (MINE && MINE.unit) || "m";
 const toNum = t => { const x = String(t).replace(/[,，\s]/g, "").replace(/^[△▲−ー-]/, "-").replace(/[０-９．]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)); return x === "" || x === "-" ? null : isFinite(+x) ? +x : null; };
-const shown = (k, v) => { if (v == null) return ""; let x = NEG.has(k) ? -v : v; x = UNIT === "m" ? x * 100 : x; return String(Math.round(x * 100) / 100); };
+const shown = (k, v) => { if (v == null) return ""; let x = NEG.has(k) ? -v : v; x = UNIT === "m" ? x * 100 : x; x = Math.round(x * 100) / 100; return x < 0 ? "△" + (-x).toLocaleString("ja-JP") : x.toLocaleString("ja-JP"); };
+// △を付けられる行（費用の行は正の数で入れるので付けない。法人税等調整額だけはどちらもある）
+const canNeg = k => !NEG.has(k) || k === "tax_def";
 function saveMine(){ MINE.d = P.mine.d; MINE.unit = UNIT; MINE.dirty = true; try { localStorage.setItem("kf_fs", JSON.stringify(MINE)); } catch(e) {} }
 function buildInputs(){
   if (!MINE) return;
   Object.keys(CH).forEach(c => {
     const box = document.getElementById(c); let det = document.getElementById("in-" + c);
-    if (!det){ det = document.createElement("details"); det.id = "in-" + c; det.className = "finin"; box.insertAdjacentElement("afterend", det); }
+    if (det){ det.hidden = cur !== "mine"; det.querySelectorAll("input").forEach(inp => { if (inp !== document.activeElement) inp.value = shown(inp.dataset.k, P.mine.d[inp.dataset.k]); }); return; }
+    det = document.createElement("details"); det.id = "in-" + c; det.className = "finin"; box.insertAdjacentElement("afterend", det);
     det.hidden = cur !== "mine";
-    det.innerHTML = `<summary>数字を入れる・直す</summary><p class="note" style="margin:6px 0">決算短信の数字をそのまま入れます（△はマイナス）。費用の行も決算短信と同じく正の数で入れてください。0や空欄の行は図に出しません。</p><div class="fingrid">${inKeys(c).map(k => `<label><span>${LABEL[k].replace(" ★", "")}</span><input inputmode="decimal" data-k="${k}" value="${shown(k, P.mine.d[k])}"></label>`).join("")}</div>`;
-  });
-  document.querySelectorAll(".finin input").forEach(inp => inp.addEventListener("change", () => {
+    det.innerHTML = `<summary>数字を入れる・直す</summary><p class="note" style="margin:6px 0">決算短信の数字をそのまま入れます。△の付いた数字は、左の「△」を押してから入れます（入れたあとに押しても付け外しできます）。費用の行は決算短信と同じく正の数のまま入れてください。0や空欄の行は図に出しません。</p><div class="fingrid">${inKeys(c).map(k => `<label><span>${LABEL[k].replace(" ★", "")}</span><span class="fin-in">${canNeg(k) ? `<button type="button" class="negbtn" data-neg="${k}" title="△（マイナス）を付ける・外す">△</button>` : ""}<input inputmode="decimal" data-k="${k}" value="${shown(k, P.mine.d[k])}"></span></label>`).join("")}</div>`;
+    det.querySelectorAll("[data-neg]").forEach(b => b.addEventListener("click", ev => {
+    ev.preventDefault(); const inp = b.parentElement.querySelector("input"), v = inp.value.trim();
+    if (!v){ inp.value = "△"; inp.focus(); inp.setSelectionRange(1, 1); return; }
+    inp.value = /^[△▲\-−]/.test(v) ? v.replace(/^[△▲\-−]\s*/, "") : "△" + v; inp.dispatchEvent(new Event("change"));
+  }));
+    det.querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
     const k = inp.dataset.k, n = toNum(inp.value);
     if (n == null){ delete P.mine.d[k]; inp.value = ""; }
     else { let v = UNIT === "m" ? n / 100 : n; if (NEG.has(k)) v = k === "tax_def" ? -v : -Math.abs(v); P.mine.d[k] = v; }
     saveMine(); render();
   }));
+  });
 }
 
 function verdictsI(V){
