@@ -103,6 +103,7 @@ const lab = (k, std) => (std === "i" && G.LABEL_I[k]) || G.LABEL[k] || k;
 const noteOf = (k, std) => (std === "i" && G.NOTE_I[k]) || G.NOTE[k] || "";
 const CARRY = {op:"op", c_pre:"pre", ocf2:"ocf", opi:"opi", c_prei:"prei", ocfi2:"ocfi"};
 const HEAD_I = {bi_ca:"流動資産", bi_nca:"非流動資産", li_cl:"流動負債", li_ncl:"非流動負債", ei_own:"資本", ffini:"財務活動", tax:"法人税等"};
+const SPLIT = {i_dep:["定期預金の預入による支出", "定期預金の払戻による収入"], c_fin:["金融収益", "金融費用"]};
 const DEBT = new Set(["l_st","l_cltd","l_bond","l_lt","li_debtc","li_debtn"]);
 const isCost = (k, std) => std === "i" ? ["cogs","sgai","oexp","fcost","taxi","nci"].includes(k) : ["cogs","sga","nci"].includes(k) || /^(noe_|spl_|tax_)/.test(k);
 function makeTpl(std){
@@ -114,9 +115,11 @@ function makeTpl(std){
       const name = lab(k, std).replace(" ★", ""), ref = /（参考）/.test(name) ? {ref:true} : {};
       if (t === "r"){ rows.push(idx === 0 ? {n:name, t:"c", from:CARRY[k] || k} : {n:name, t:"a", k}); return; }
       if (t === "s"){ rows.push(idx === 0 ? {n:name, t:"a", k} : {n:name, t:"r", k, ...ref}); return; }
+      // 支出と収入（費用と収益）が1行にまとまっている行は、決算短信どおり2行に分ける
+      if (t === "i" && SPLIT[k]){ SPLIT[k].forEach((n2, j) => rows.push({n:n2, t:"a", ...(j ? {sp2:true} : {})})); return; }
       if (t === "i"){ const c = (cid === "c1" || cid === "c2") && isCost(k, std); rows.push({n:name, t:c ? "s" : "a", k, ...(c && (k === "tax_def" || k === "nci") ? {pm:true} : {}), ...(DEBT.has(k) ? {debt:true} : {})}); return; }
       if (t === "g"){
-        let cnt = 0, at = rows.length; for (let i = rows.length - 1; i >= 0 && cnt < n; i--){ if (rows[i].t === "a" || rows[i].t === "s"){ cnt++; at = i; } }
+        let cnt = 0, at = rows.length; for (let i = rows.length - 1; i >= 0 && cnt < n; i--){ if (rows[i].t === "a" || rows[i].t === "s"){ if (!rows[i].sp2) cnt++; at = i; } }
         if (!(rows[at - 1] && rows[at - 1].t === "h")) rows.splice(at, 0, {n:(std === "i" && HEAD_I[k]) || G.HEAD[k] || lab(k, std).replace(/合計$|によるキャッシュ・フロー$/, ""), t:"h"});
         rows.push({n:name, t:"g", k, ...ref});
       }
@@ -158,8 +161,10 @@ const NAME_NOTE = [
   [/その他の金融資産|投資有価証券|^投資$/, "持っている株・債券など"],
   [/現金/, "手元のお金と預金"],
   [/研究開発費/, "新しい製品や技術を作るための費用"],
-  [/金融収益/, "受取利息・受取配当金・為替差益など"],
-  [/金融費用/, "支払利息・為替差損など"],
+  [/金融収益/, "受取利息・受取配当金・為替差益など。キャッシュ・フロー計算書では、お金の動きは下の「利息及び配当金の受取額」で数えるので、ここでは△で引く"],
+  [/金融費用/, "支払利息・為替差損など。キャッシュ・フロー計算書では、お金の動きは下の「利息の支払額」で数えるので、ここでは足し戻す"],
+  [/定期預金の預入/, "3か月より長い定期預金に預けた分。現金同等物から外れるので支出になる"],
+  [/定期預金の払戻/, "満期になった定期預金が戻ってきた分"],
   [/その他の資本の構成要素|その他の包括利益累計額/, "持っている株の値上がり分や、海外子会社の為替の換算差など。利益を通さずに資本に直接入った分"],
   [/利益剰余金/, "これまでの利益のうち、配当せずに会社にためてきた分"],
   [/資本剰余金/, "株を発行したときに入ったお金のうち、資本金にしなかった分"],
