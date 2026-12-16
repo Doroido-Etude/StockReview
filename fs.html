@@ -134,6 +134,42 @@ const CARDS = [
   ["c5", {j:"⑤ 貸借対照表：資産（会社が持っているもの）", i:"⑤ 財政状態計算書：資産（会社が持っているもの）"}, {j:"「連結貸借対照表」の資産の部", i:"「連結財政状態計算書」の資産"}],
   ["c6", {j:"⑥ 貸借対照表：負債の部・純資産の部（お金の出どころ）", i:"⑥ 財政状態計算書：負債・資本（お金の出どころ）"}, {j:"「連結貸借対照表」の負債の部・純資産の部", i:"「連結財政状態計算書」の負債・資本"}]
 ];
+// 行の名前から意味を出す（足した行や、名前を書き換えた行にも説明が出るように）
+const NAME_NOTE = [
+  [/繰延税金負債/, "会計上の利益と税金の計算のずれで、将来払うことになる税金。持っている株の値上がり益など。借金ではない"],
+  [/繰延税金資産/, "会計上の利益と税金の計算のずれで、将来払う税金が減る分。将来の利益が見込めないと取り崩されて損になる"],
+  [/契約負債|前受金/, "代金は先にもらったが、商品やサービスをまだ渡していない分。渡し終わると売上に変わる。借金ではない"],
+  [/契約資産/, "商品やサービスは渡したが、まだ請求できる状態になっていない代金"],
+  [/引当金/, "将来払う可能性が高いお金を、先に費用として計上しておいたもの（賞与・保証・訴訟・リストラなど）。借金ではない"],
+  [/退職給付/, "社員に将来払う退職金・年金のうち、まだ積み立てが足りない分"],
+  [/リース負債|リース債務/, "借りている建物や設備の、これから払う賃料。国際会計基準では借金と同じように負債に載る"],
+  [/使用権資産/, "借りている建物や設備を使う権利。国際会計基準では資産に載り、減価償却される"],
+  [/社債|借入/, "利息を払って借りているお金（有利子負債）"],
+  [/未払法人(所得)?税/, "まだ払っていない税金"],
+  [/営業債務|買掛金|支払手形/, "仕入れたけれど代金をまだ払っていない分"],
+  [/営業債権|売掛金|受取手形/, "売ったけれど代金をまだもらっていない分"],
+  [/棚卸資産|商品及び製品|仕掛品|原材料/, "在庫。売れるまでお金が寝ている"],
+  [/のれん/, "会社を買ったときに相手の純資産より多く払った分。価値が下がると減損"],
+  [/無形資産|無形固定資産|ソフトウエア/, "形のない資産（ソフトウエア、特許、買った販売権など）"],
+  [/有形固定資産/, "工場・建物・機械・土地など"],
+  [/持分法/, "20〜50%ほど出資している会社。利益のうち持ち分だけを取り込む"],
+  [/売却目的で保有/, "売ることが決まっていて、1年以内に手放す予定の資産・負債"],
+  [/前渡金|前払/, "代金を先に払ったが、まだ受け取っていない商品やサービス"],
+  [/その他の金融資産|投資有価証券|^投資$/, "持っている株・債券など"],
+  [/現金/, "手元のお金と預金"],
+  [/研究開発費/, "新しい製品や技術を作るための費用"],
+  [/金融収益/, "受取利息・受取配当金・為替差益など"],
+  [/金融費用/, "支払利息・為替差損など"],
+  [/その他の資本の構成要素|その他の包括利益累計額/, "持っている株の値上がり分や、海外子会社の為替の換算差など。利益を通さずに資本に直接入った分"],
+  [/利益剰余金/, "これまでの利益のうち、配当せずに会社にためてきた分"],
+  [/資本剰余金/, "株を発行したときに入ったお金のうち、資本金にしなかった分"],
+  [/資本金/, "株主が出資したお金のうち、資本金にした分"],
+  [/自己株式/, "自社株買いで買い戻した自分の会社の株。資本から引く"],
+  [/非支配/, "100%は持っていない子会社の、他の株主の持ち分"],
+  [/減損/, "買った設備や会社の価値が下がった分を損として計上したもの。お金は出ていない"],
+  [/減価償却/, "昔買った設備の費用を、何年かに分けて計上したもの。お金は出ていない"]
+];
+const noteFor = r => { const byK = r.k ? noteOf(r.k, STD) : ""; if (byK) return byK; const m = NAME_NOTE.find(([re]) => re.test(r.n || "")); return m ? m[1] : ""; };
 // 判定で使う名前にそろえる
 const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf", fcfi:"fcf", f_div:"div", f_tsy:"tsy", f_leasei:"lease", f_lease:"lease", ffini:"ffin",
   b_cash:"cash", bi_cash:"cash", b_recv:"recv", bi_recv:"recv", b_inv:"inv", b_gw:"gw", bi_gw:"gw", b_ca:"ca", bi_ca:"ca", b_ta:"ta", bi_ta:"ta",
@@ -214,7 +250,7 @@ function draw(box, rows){
     const sh = ev => {
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
-      if (r.k && noteOf(r.k, STD)) add(noteOf(r.k, STD));
+      if (noteFor(r)) add(noteFor(r));
       if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
       if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
       if (r.chk != null){ const d = r.val - r.chk; add(Math.abs(inU(d)) < 1 ? "決算短信の数字と一致" : `決算短信の数字（${fmtU(r.chk)}）と ${fmtU(d)} ずれ。入れ忘れた行がないか確かめる`, 1); }
@@ -281,7 +317,7 @@ function rowHtml(id, r, i){
   const amt = isI ? `<input class="amt" data-a="v" inputmode="decimal" value="${amtShow(r.v)}" aria-label="${esc(r.n)}">`
     : isTot && !r.ref ? `<input class="amt" data-a="chk" inputmode="decimal" value="${amtShow(r.chk)}" placeholder="確認（任意）" aria-label="${esc(r.n)}（決算短信の数字）">` : "<span></span>";
   return `<div class="r${r.t === "h" ? " hd" : ""}" data-id="${id}" data-i="${i}">
-    ${r.t === "c" ? `<span><b>${esc(r.n)}</b></span>` : `<input data-a="n" value="${esc(r.n)}" aria-label="行の名前">`}
+    ${r.t === "c" ? `<span><b>${esc(r.n)}</b></span>` : `<input data-a="n" value="${esc(r.n)}" title="${esc(noteFor(r))}" aria-label="行の名前">`}
     ${tsel}${neg}${amt}<span class="calc" data-calc></span>
     <span class="ops">${r.t === "c" ? "" : `<button type="button" class="ib" data-a="add" title="この下に行を足す">＋</button><button type="button" class="ib" data-a="del" title="この行を消す">×</button>`}</span></div>`;
 }
@@ -322,7 +358,7 @@ function bindRow(div){
   const id = div.dataset.id, i = +div.dataset.i, r = () => ROWS[id][i];
   div.querySelectorAll("[data-a]").forEach(x => {
     const a = x.dataset.a;
-    if (a === "n") x.addEventListener("change", () => { r().n = x.value.trim() || "（名前なし）"; save(); refresh(); });
+    if (a === "n") x.addEventListener("change", () => { r().n = x.value.trim() || "（名前なし）"; x.title = noteFor(r()); save(); refresh(); });
     if (a === "t") x.addEventListener("change", () => { const row = r(); row.t = x.value; if (row.t === "s" && row.v != null && !row.pm) row.v = Math.abs(row.v); if (row.t === "h" || row.t === "r" || row.t === "g") delete row.v; if (row.t === "a" || row.t === "s" || row.t === "h") delete row.chk; save(); build(); });
     if (a === "v" || a === "chk") x.addEventListener("change", () => { const n = toNum(x.value), row = r();
       if (n == null){ delete row[a]; x.value = ""; } else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s" && !row.pm) v = Math.abs(v); row[a] = v; x.value = amtShow(v); }
