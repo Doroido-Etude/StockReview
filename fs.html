@@ -335,6 +335,8 @@ function build(){
     STD = k; ROWS = clone(TPL[STD]); save(); build(); });
   seg("unitseg", [["m","百万円（決算短信のまま）"],["o","億円"]], UNIT, k => { UNIT = k; save(); build(); });
   const C = calcAll();
+  // 作り直しても、開いていた入力欄は開いたまま・スクロール位置もそのまま
+  const first = !document.querySelector("details.inp"), openNow = new Set([...document.querySelectorAll("details.inp")].filter(d => d.open).map(d => d.closest("section").id)), sy = scrollY;
   document.getElementById("cards").innerHTML = CARDS.map(([id, t, d]) => `<section class="card" id="card-${id}">
       <h2>${t[STD]}</h2><p class="small muted">${d[STD]}</p>
       <div class="legend"><span><i class="sw" style="background:var(--total)"></i>合計</span><span><i class="sw" style="background:var(--plus)"></i>足された</span><span><i class="sw" style="background:var(--minus)"></i>引かれた</span><span><i class="sw g"></i>小計</span><span>単位：${uName()}</span></div>
@@ -345,8 +347,10 @@ function build(){
         ${(ROWS[id] || []).map((r, i) => rowHtml(id, r, i)).join("")}</div>
         <p class="small muted" style="margin-top:6px">種類：<b>足す</b>＝書いてあるとおりに足す（△はマイナス）／<b>引く</b>＝正の数で書いてある費用を引く／<b>段階の合計</b>＝表の最初からここまでの合計（営業利益など）／<b>小計</b>＝見出しからここまでの合計（流動資産合計など）／<b>見出し</b>＝小計の数え始め。合計の行は自動で計算し、決算短信の合計を「確認」に入れると、計算と合っているか確かめられます。</p>
       </details></section>`).join("");
+  if (!first) document.querySelectorAll("details.inp").forEach(d => { d.open = openNow.has(d.closest("section").id); });
   document.querySelectorAll(".r[data-id]").forEach(bindRow);
   refresh(C);
+  if (!first) scrollTo(0, sy);
 }
 function refresh(C = calcAll()){
   for (const [id] of CARDS){
