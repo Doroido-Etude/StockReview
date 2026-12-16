@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1d5d8f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>決算短信の図</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#f6f8fb; --panel:#ffffff; --fg:#1d2733; --muted:#5d6b7a; --line:#dde3ea;
+  --plus:#2c6aa3; --minus:#c08a10; --total:#3f4b59; --grp:#c9d3de; --hl:#eef4fb;
+  --ok:#1f7a4d; --okbg:#e5f3eb; --warn:#9a6a00; --warnbg:#fbf1d9; --bad:#b3362c; --badbg:#f9e4e1;
+  --sans:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
+  --num:"Inter","Noto Sans JP",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#12171d; --panel:#1a2129; --fg:#e6ebf0; --muted:#9aa7b4; --line:#2c3642;
+  --plus:#5b9bd8; --minus:#d6a531; --total:#aab6c2; --grp:#3a4654; --hl:#1d2a38;
+  --ok:#6fcf9b; --okbg:#18302a; --warn:#e2b54e; --warnbg:#33290f; --bad:#f08a80; --badbg:#3a1d1b; color-scheme:dark}}
+html{overflow-y:scroll}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.7;font-size:15px;word-break:auto-phrase}
+h1{font-size:1.35rem;margin:0;line-height:1.4}
+h2{font-size:1.05rem;margin:0}
+p{margin:0}
+.wrap{padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.back{background:#1d5d8f;color:#fff;text-decoration:none;font:600 13px/1 var(--sans);padding:9px 12px;border-radius:8px;white-space:nowrap}
+.muted{color:var(--muted)} .small{font-size:.85rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.ctrl .lab{font-size:.85rem;color:var(--muted);margin-right:6px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px}
+.seg button{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:4px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--total);color:var(--panel);border-color:var(--total)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:11px;height:11px;border-radius:2px;display:inline-block}
+.sw.g{background:var(--grp);outline:1px dashed var(--total);outline-offset:-1px}
+svg{display:block;width:100%;height:auto;font-family:var(--sans)}
+svg .lbl{fill:var(--fg);font-size:13px} svg .glbl{fill:var(--muted);font-size:12px} svg .hlbl{fill:var(--muted);font-size:12px;font-weight:700}
+svg .sub{fill:var(--muted);font-size:11px}
+svg .val{fill:var(--fg);font-size:12px;font-family:var(--num);font-variant-numeric:tabular-nums}
+svg .gval{fill:var(--muted);font-size:12px;font-family:var(--num);font-variant-numeric:tabular-nums}
+svg .axis{stroke:var(--muted);stroke-width:1} svg .grid{stroke:var(--line);stroke-width:1}
+svg .link{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 3} svg .sep{stroke:var(--line);stroke-width:1}
+svg .row:hover .hit{fill:var(--hl)}
+svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
+.tip{position:fixed;z-index:20;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.82rem;max-width:300px;box-shadow:0 4px 14px rgb(0 0 0 / .12);line-height:1.6}
+.tip .w{color:var(--muted);margin-top:2px}
+.empty{font-size:.88rem;color:var(--muted);padding:6px 0}
+.verdicts{display:flex;flex-direction:column;gap:6px}
+.v{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:.88rem;padding:7px 10px;border-radius:8px;background:var(--hl)}
+.v .chip{font-size:.75rem;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap;margin-top:2px}
+.v.ok .chip{background:var(--okbg);color:var(--ok)} .v.warn .chip{background:var(--warnbg);color:var(--warn)}
+.v.bad .chip{background:var(--badbg);color:var(--bad)} .v.na .chip{background:var(--line);color:var(--muted)}
+.v b{font-family:var(--num);font-variant-numeric:tabular-nums}
+details.inp summary{cursor:pointer;color:var(--plus);font-weight:600;font-size:.9rem}
+.rows{display:flex;flex-direction:column;margin-top:8px;font-size:.85rem}
+.r{display:grid;grid-template-columns:minmax(150px,1fr) 118px 30px 130px 1fr 56px;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.r.hd{background:var(--hl)}
+.r input,.r select{font:inherit;font-size:.85rem;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;min-width:0;width:100%;box-sizing:border-box}
+.r input.amt{text-align:right;font-family:var(--num)}
+.r .calc{font-family:var(--num);font-variant-numeric:tabular-nums;font-size:.8rem;color:var(--muted)}
+.r .calc.ng{color:var(--bad);font-weight:600} .r .calc.okk{color:var(--ok)}
+.ib{font:inherit;font-size:.8rem;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.ib.neg{color:var(--minus)}
+.ops{display:flex;gap:2px;justify-content:flex-end}
+.rh{font-size:.75rem;color:var(--muted);border-bottom:1px solid var(--line)}
+@media (max-width:700px){
+  .r{grid-template-columns:1fr 30px 120px;grid-template-areas:"n n o" "t neg a" "c c c";row-gap:4px}
+  .r .calc:empty{display:none}
+  .r > :nth-child(1){grid-area:n} .r > :nth-child(2){grid-area:t} .r > :nth-child(3){grid-area:neg} .r > :nth-child(4){grid-area:a} .r > :nth-child(5){grid-area:c} .r > :nth-child(6){grid-area:o}
+  .rh{display:none}
+  svg .lbl{font-size:14px} svg .val, svg .gval{font-size:13px}
+}
+</style></head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <h1 id="ttl">決算短信の図</h1>
+      <p class="small muted" id="sub"></p>
+    </div>
+    <a class="back" id="back" href="./?fsback=1">← レビュー帳へ</a>
+  </div>
+  <div class="card">
+    <div class="ctrl">
+      <span><span class="lab">会計基準</span><span class="seg" id="stdseg"></span></span>
+      <span><span class="lab">入れる単位</span><span class="seg" id="unitseg"></span></span>
+    </div>
+    <p class="small">決算短信の表を上から順に、書いてあるとおりに入れます。行の名前と並びは、その会社の決算短信に合わせて直したり、足したり消したりできます。△の付いた数字は「△」ボタンを押して入れます。合計の行は自動で計算します。決算短信の合計の数字を「確認」に入れておくと、入れ忘れた行がないか分かります。入れた数字は自動で保存され、レビュー帳に戻ると反映されます。</p>
+  </div>
+  <div id="cards" style="display:flex;flex-direction:column;gap:16px"></div>
+</div>
+<script>
+(() => {
+const KEY = "kf_fs";
+let O = null; try { O = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+if (!O || !O.code){ document.getElementById("cards").innerHTML = '<div class="card"><p>レビュー帳の銘柄から開いてください。</p></div>'; return; }
+
+// 行の種類：a=足す（△はマイナス） s=引く（正の数で書いてある費用） r=段階の合計（表の最初からここまで） g=小計（見出しからここまで） h=見出し c=前の表から引き継ぐ
+const TYPES = [["a","足す"],["s","引く"],["r","段階の合計"],["g","小計"],["h","見出し"]];
+const R = (n, t, k, x) => ({n, t, ...(k ? {k} : {}), ...(x || {})});
+const D = {debt:true};
+const TPL = {
+  j:{
+    pl:[R("売上高","a","sales"),R("売上原価","s","cogs"),R("売上総利益","r","gross"),R("販売費及び一般管理費","s","sga"),R("営業利益","r","op"),
+        R("営業外収益","a","noi"),R("営業外費用","s","noe"),R("経常利益","r","ord"),R("特別利益","a","spi"),R("特別損失","s","spl"),
+        R("税金等調整前当期純利益","r","pre"),R("法人税等合計","s","tax"),R("当期純利益","r"),R("非支配株主に帰属する当期純利益","s"),R("親会社株主に帰属する当期純利益","r","ni")],
+    cfo:[R("税金等調整前当期純利益","a"),R("減価償却費","a","dep"),R("減損損失","a"),R("のれん償却額","a"),R("売上債権の増減額（△は増加）","a"),R("棚卸資産の増減額（△は増加）","a"),
+        R("仕入債務の増減額（△は減少）","a"),R("その他","a"),R("小計","r"),R("利息及び配当金の受取額","a"),R("利息の支払額","a"),R("法人税等の支払額","a"),R("営業活動によるキャッシュ・フロー","r","ocf")],
+    cfi:[R("営業活動によるキャッシュ・フロー","c","",{from:"ocf"}),R("投資活動","h"),R("有形固定資産の取得による支出","a","capex"),R("有形固定資産の売却による収入","a"),R("無形固定資産の取得による支出","a"),
+        R("投資有価証券の取得による支出","a"),R("投資有価証券の売却による収入","a"),R("その他","a"),R("投資活動によるキャッシュ・フロー","g","icf"),R("（参考）フリーキャッシュフロー","r","fcf",{ref:true}),
+        R("財務活動","h"),R("短期借入金の純増減額（△は減少）","a"),R("長期借入れによる収入","a"),R("長期借入金の返済による支出","a"),R("自己株式の取得による支出","a","tsy"),R("配当金の支払額","a","div"),R("その他","a"),
+        R("財務活動によるキャッシュ・フロー","g","ffin"),R("現金及び現金同等物に係る換算差額","a"),R("現金及び現金同等物の増減額（△は減少）","r","chg"),R("現金及び現金同等物の期首残高","a"),R("現金及び現金同等物の期末残高","r")],
+    ba:[R("流動資産","h"),R("現金及び預金","a","cash"),R("受取手形、売掛金及び契約資産","a","recv"),R("棚卸資産","a","inv"),R("その他","a"),R("流動資産合計","g","ca"),
+        R("固定資産","h"),R("有形固定資産","a"),R("のれん","a","gw"),R("その他の無形固定資産","a"),R("投資有価証券","a"),R("その他","a"),R("固定資産合計","g"),R("資産合計","r","ta")],
+    bl:[R("流動負債","h"),R("支払手形及び買掛金","a"),R("短期借入金","a","",D),R("1年内返済予定の長期借入金","a","",D),R("未払法人税等","a"),R("その他","a"),R("流動負債合計","g","cl"),
+        R("固定負債","h"),R("社債","a","",D),R("長期借入金","a","",D),R("退職給付に係る負債","a"),R("その他","a"),R("固定負債合計","g"),R("負債合計","r","tl"),
+        R("純資産","h"),R("資本金","a"),R("資本剰余金","a"),R("利益剰余金","a"),R("自己株式","a"),R("その他の包括利益累計額合計","a"),R("非支配株主持分","a","ncib"),R("純資産合計","g","na"),R("負債純資産合計","r")]
+  },
+  i:{
+    pl:[R("売上収益","a","sales"),R("売上原価","s","cogs"),R("売上総利益","r","gross"),R("販売費及び一般管理費","s","sga"),R("その他の収益","a","oinc"),R("その他の費用","s","oexp"),R("営業利益","r","op"),
+        R("金融収益","a"),R("金融費用","s"),R("持分法による投資損益（△は損失）","a"),R("税引前利益","r","pre"),R("法人所得税費用","s","tax"),R("当期利益","r"),
+        R("非支配持分に帰属する当期利益","s"),R("親会社の所有者に帰属する当期利益","r","ni")],
+    cfo:[R("税引前利益","a"),R("減価償却費及び償却費","a","dep"),R("減損損失","a"),R("営業債権及びその他の債権の増減額（△は増加）","a"),R("棚卸資産の増減額（△は増加）","a"),
+        R("営業債務及びその他の債務の増減額（△は減少）","a"),R("その他","a"),R("小計","r"),R("利息及び配当金の受取額","a"),R("利息の支払額","a"),R("法人所得税の支払額","a"),R("営業活動によるキャッシュ・フロー","r","ocf")],
+    cfi:[R("営業活動によるキャッシュ・フロー","c","",{from:"ocf"}),R("投資活動","h"),R("有形固定資産の取得による支出","a","capex"),R("有形固定資産の売却による収入","a"),R("無形資産の取得による支出","a"),
+        R("投資の取得による支出","a"),R("投資の売却及び償還による収入","a"),R("その他","a"),R("投資活動によるキャッシュ・フロー","g","icf"),R("（参考）フリーキャッシュフロー","r","fcf",{ref:true}),
+        R("財務活動","h"),R("社債の発行及び借入れによる収入","a"),R("社債の償還及び借入金の返済による支出","a"),R("自己株式の取得による支出","a","tsy"),R("配当金の支払額","a","div"),
+        R("リース負債の返済による支出","a","lease"),R("その他","a"),R("財務活動によるキャッシュ・フロー","g","ffin"),R("現金及び現金同等物に係る換算差額","a"),
+        R("現金及び現金同等物の増減額（△は減少）","r","chg"),R("現金及び現金同等物の期首残高","a"),R("現金及び現金同等物の期末残高","r")],
+    ba:[R("流動資産","h"),R("現金及び現金同等物","a","cash"),R("営業債権及びその他の債権","a","recv"),R("棚卸資産","a","inv"),R("その他の金融資産","a"),R("その他の流動資産","a"),R("流動資産合計","g","ca"),
+        R("非流動資産","h"),R("有形固定資産","a"),R("使用権資産","a"),R("のれん","a","gw"),R("無形資産","a"),R("その他の金融資産","a"),R("その他の非流動資産","a"),R("非流動資産合計","g"),R("資産合計","r","ta")],
+    bl:[R("流動負債","h"),R("営業債務及びその他の債務","a"),R("社債及び借入金","a","",D),R("リース負債","a"),R("未払法人所得税","a"),R("その他の流動負債","a"),R("流動負債合計","g","cl"),
+        R("非流動負債","h"),R("社債及び借入金","a","",D),R("リース負債","a"),R("退職給付に係る負債","a"),R("その他の非流動負債","a"),R("非流動負債合計","g"),R("負債合計","r","tl"),
+        R("資本","h"),R("資本金","a"),R("資本剰余金","a"),R("自己株式","a"),R("その他の資本の構成要素","a"),R("利益剰余金","a"),R("非支配持分","a","ncib"),R("資本合計","g","na"),R("負債及び資本合計","r")]
+  }
+};
+const CARDS = [
+  ["pl","損益計算書","売上から最終利益まで。決算短信の「連結損益計算書」"],
+  ["cfo","営業活動によるキャッシュ・フロー","本業で実際にお金が入ってきたか。「連結キャッシュ・フロー計算書」の上の部分"],
+  ["cfi","投資・財務活動によるキャッシュ・フロー","設備や株を買ったお金、借りた・返した・株主に払ったお金。「連結キャッシュ・フロー計算書」の下の部分"],
+  ["ba","貸借対照表：資産","会社が持っているもの。日本基準は「連結貸借対照表」、国際会計基準は「連結財政状態計算書」"],
+  ["bl","貸借対照表：負債と純資産","返さないといけないお金と、株主のお金"]
+];
+const NOTE = {sales:"本業で売れた金額の合計", cogs:"作る・仕入れるのにかかった費用", gross:"作る段階のもうけ（粗利）", sga:"売る・会社を回す費用", op:"本業のもうけ",
+  ord:"毎年ふつうに起きることを全部入れたもうけ", spl:"減損・事業整理など、たまにしか起きない損", oexp:"減損・事業整理など。国際会計基準では営業利益の中に入る", pre:"税金を引く前の利益",
+  ni:"株主の取り分の最終利益。EPS・ROE・配当性向はここから", dep:"昔買った設備の費用。お金は出ていないので足し戻す", ocf:"本業で実際に入ってきたお金",
+  icf:"設備・株・会社を買うとマイナス。ふつうはマイナス", fcf:"営業CF＋投資CF。決算短信には載っていない。配当はここから払えているのが理想", div:"株主に払った配当の総額",
+  tsy:"自社株買い。配当と並ぶ株主への還元", ffin:"借りた・返した・株主に払ったお金の合計", cash:"手元のお金と預金", recv:"売ったけれど代金をまだもらっていない分",
+  inv:"在庫", gw:"会社を買ったときに相手の純資産より多く払った分。価値が下がると減損", ca:"1年以内に現金になるもの", ta:"会社が持っているものの合計",
+  cl:"1年以内に払うもの", tl:"返さないといけないお金", na:"株主のお金の合計", ncib:"100%は持っていない子会社の、他の株主の持ち分"};
+
+let STD = (O.d && O.d.std) || O.std || "j"; if (!TPL[STD]) STD = "j";
+let UNIT = O.unit || "m";
+const clone = x => JSON.parse(JSON.stringify(x));
+let ROWS = O.d && O.d.rows ? O.d.rows : clone(TPL[STD]);
+const save = () => { O.d = {std:STD, rows:ROWS}; O.unit = UNIT; O.dirty = true; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} };
+const hasVal = () => Object.values(ROWS).some(rs => rs.some(r => r.v != null));
+
+// 数字の入出力（保存は億円）
+const toNum = t => { let x = String(t).replace(/[０-９．]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/[,，\s]/g, "").replace(/^[△▲−\-]/, "-"); return x === "" || x === "-" ? null : isFinite(+x) ? +x : null; };
+const inU = v => UNIT === "m" ? v * 100 : v;
+const fmtU = v => { const x = inU(v); return (x < 0 ? "△" : "") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "m" ? 0 : 1}); };
+const fmtS = v => { const x = inU(v); return (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "m" ? 0 : 1}); };
+const fmtT = v => { const x = inU(v); return (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "m" ? 0 : 1}); };
+const uName = () => UNIT === "m" ? "百万円" : "億円";
+const pct = v => (v * 100).toFixed(1) + "%";
+
+// 計算：行ごとに、棒の始まり(a)と終わり(b)
+function calcAll(){
+  const K = {}, out = {};
+  for (const [id] of CARDS){
+    let run = 0, grp = 0; const rs = ROWS[id] || [];
+    out[id] = rs.map(r => {
+      if (r.t === "h"){ grp = 0; return {...r, val:null}; }
+      if (r.t === "c"){ const v = K[r.from] ?? 0; run = v; grp = 0; return {...r, val:v, a:0, b:v, has:K[r.from] != null}; }
+      if (r.t === "a" || r.t === "s"){
+        const v = r.v == null ? null : r.t === "s" ? -Math.abs(r.v) : r.v; const a = run;
+        if (v != null){ run += v; grp += v; if (r.k){ if (r.k === "debt") {} K[r.k] = (K[r.k] || 0) + v; } if (r.debt) K.debt = (K.debt || 0) + v; }
+        return {...r, val:v, a, b:run}; }
+      const v = r.t === "r" ? run : grp; if (r.k) K[r.k] = v;
+      return {...r, val:v, a:r.t === "r" ? 0 : run - grp, b:run};
+    });
+  }
+  return {K, out};
+}
+
+// ---- 図 ----
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, at, p) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; };
+const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
+const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; document.body.appendChild(tip);
+function draw(box, rows){
+  box.innerHTML = "";
+  if (!rows.some(r => (r.t === "a" || r.t === "s") && r.val != null)){ box.innerHTML = '<p class="empty">まだ数字が入っていません。下の「数字を入れる・直す」から入れると図になります。</p>'; return; }
+  const show = rows.filter(r => r.t === "h" ? false : (r.t === "a" || r.t === "s") ? r.val != null && r.val !== 0 : r.t === "c" ? r.has : true);
+  const W = Math.max(box.clientWidth, 260), narrow = W < 560;
+  const labelW = narrow ? 0 : 250, valW = narrow ? 0 : 70, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
+  const H = top + show.length * rowH + 8;
+  const vals = show.flatMap(r => [r.a, r.b]); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const span = hi - lo || 1; lo -= span * .03; hi += span * .03;
+  const x0 = narrow ? pad : labelW + pad, x1 = W - valW - pad, X = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+  const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, role:"img"}, box);
+  const step = niceStep((hi - lo) / (narrow ? 3 : 5));
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step){
+    el("line", {x1:X(t), x2:X(t), y1:top - 6, y2:H - 6, class:Math.abs(t) < step / 1e6 ? "axis" : "grid"}, svg);
+    el("text", {x:X(t), y:top - 10, "text-anchor":"middle", class:"sub"}, svg).textContent = fmtT(t);
+  }
+  show.forEach((r, i) => {
+    const y = top + i * rowH, isT = r.t === "r" || r.t === "c", isG = r.t === "g";
+    const g = el("g", {class:"row", tabindex:0}, svg);
+    el("rect", {x:0, y, width:W, height:rowH, fill:"transparent", class:"hit"}, g);
+    if (isT && i > 0) el("line", {x1:0, x2:W, y1:y, y2:y, class:"sep"}, g);
+    const lb = el("text", narrow ? {x:pad + (isG ? 10 : 0), y:y + 15, class:isG ? "glbl" : "lbl", "font-weight":isT ? 700 : 400}
+      : {x:labelW, y:y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "glbl" : "lbl", "font-weight":isT ? 700 : 400}, g);
+    lb.textContent = r.n.length > 22 && !narrow ? r.n.slice(0, 21) + "…" : r.n;
+    const a = Math.min(X(r.a), X(r.b)), b = Math.max(X(r.a), X(r.b));
+    if (isG) el("rect", {x:a, y:y + barY + 2, width:Math.max(2, b - a), height:bh - 4, rx:2, fill:"var(--grp)", stroke:"var(--total)", "stroke-dasharray":"3 2", "stroke-width":1}, g);
+    else el("rect", {x:a, y:y + barY, width:Math.max(2, b - a), height:bh, rx:3, fill:isT ? "var(--total)" : r.val >= 0 ? "var(--plus)" : "var(--minus)", opacity:r.ref ? .55 : 1}, g);
+    const next = show[i + 1];
+    if (next && !isG && !(isT && next.t === "r")) el("line", {x1:X(r.b), x2:X(r.b), y1:y + barY + bh, y2:y + rowH + barY, class:"link"}, g);
+    el("text", {x:W - pad, y:narrow ? y + 15 : y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "gval" : "val", "font-weight":isT ? 600 : 400}, g).textContent = isT || isG || /^b/.test(box.id) ? fmtT(r.val) : fmtS(r.val);
+    const sh = ev => {
+      tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
+      const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
+      if (r.k && NOTE[r.k]) add(NOTE[r.k]);
+      if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
+      if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
+      if (r.chk != null){ const d = r.val - r.chk; add(Math.abs(inU(d)) < 1 ? "決算短信の数字と一致" : `決算短信の数字（${fmtU(r.chk)}）と ${fmtU(d)} ずれ。入れ忘れた行がないか確かめる`, 1); }
+      tip.hidden = false;
+      const rr = g.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = document.documentElement.clientWidth, vh = innerHeight;
+      const cx = ev && ev.clientX != null ? ev.clientX : rr.left + rr.width / 2;
+      let tp = rr.bottom + 6; if (tp + th > vh - 8) tp = rr.top - th - 6;
+      tip.style.left = Math.max(8, Math.min(cx + 12, vw - tw - 8)) + "px"; tip.style.top = Math.max(8, tp) + "px";
+    };
+    g.addEventListener("pointerenter", sh); g.addEventListener("pointermove", sh); g.addEventListener("focus", () => sh(null));
+    g.addEventListener("pointerleave", () => tip.hidden = true); g.addEventListener("blur", () => tip.hidden = true);
+  });
+}
+addEventListener("scroll", () => tip.hidden = true, {passive:true});
+
+// ---- 判定（入っている数字だけで出す）----
+function verdicts(id, K){
+  const o = [], has = (...ks) => ks.every(k => K[k] != null), V = (s, l, h) => o.push([s, l, h]);
+  if (id === "pl"){
+    if (has("sales", "op") && K.sales > 0){ const m = K.op / K.sales;
+      V(m >= .1 ? "ok" : m >= 0 ? "warn" : "bad", m >= .1 ? "○" : m >= 0 ? "△" : "×", `営業利益率 <b>${pct(m)}</b>。${m >= .1 ? "10%以上で、本業の稼ぐ力は強い" : m >= .05 ? "業種によっては普通。同業と比べる" : m >= 0 ? "低い。卸売・小売以外なら理由を確かめる" : "本業が赤字"}`); }
+    if (has("sales", "gross") && K.sales > 0) V("na", "—", `売上総利益率（粗利率） <b>${pct(K.gross / K.sales)}</b>${has("sga") ? `、販管費率 <b>${pct(-K.sga / K.sales)}</b>` : ""}。前の年と比べて変化を見る`);
+    if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op; V(Math.abs(gap) <= Math.abs(K.op) * .1 ? "ok" : "warn", Math.abs(gap) <= Math.abs(K.op) * .1 ? "○" : "△", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。${Math.abs(gap) <= Math.abs(K.op) * .1 ? "差が小さく、本業以外の影響は少ない" : "本業以外（利息・為替・持分法など）の影響が大きい。営業外収益・費用の中身を見る"}`); }
+    if (STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `特別損失 <b>${fmtU(-K.spl)}${uName()}</b>は経常利益の${Math.round(r * 100)}%。${r >= .2 ? "大きい。中身と、1回きりかを確かめる" : "小さい"}`); }
+    if (STD === "i" && has("oexp", "op") && K.op > 0){ const r = -K.oexp / K.op; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `その他の費用 <b>${fmtU(-K.oexp)}${uName()}</b>は営業利益の${Math.round(r * 100)}%。${r >= .2 ? "減損など一時的な費用が大きい。会社が出す「コア営業利益」も見る" : "小さい"}`); }
+    if (has("pre", "tax") && K.pre > 0){ const r = -K.tax / K.pre; V(r >= .25 && r <= .35 ? "ok" : "warn", r >= .25 && r <= .35 ? "○" : "△", `税率 <b>${pct(r)}</b>。${r >= .25 && r <= .35 ? "普通の水準" : "普通（25〜35%）から外れている。一時的な理由がないか確かめる"}`); }
+    if (has("ni") && K.ni < 0) V(has("op") && K.op > 0 ? "warn" : "bad", has("op") && K.op > 0 ? "△" : "×", `最終赤字（<b>${fmtT(K.ni)}${uName()}</b>）。${has("op") && K.op > 0 ? "本業は黒字なので、原因は本業以外" : "本業から赤字"}`);
+  }
+  if (id === "cfo"){
+    if (has("ocf")) V(K.ocf > 0 ? "ok" : "bad", K.ocf > 0 ? "○" : "×", `営業CF <b>${fmtT(K.ocf)}${uName()}</b>。${K.ocf > 0 ? "本業でお金が入っている" : "本業でお金が出ていっている。一番警戒すべき状態"}`);
+    if (has("ocf", "ni") && K.ni > 0){ const r = K.ocf / K.ni; V(r >= 1 ? "ok" : r >= .7 ? "warn" : "bad", r >= 1 ? "○" : r >= .7 ? "△" : "×", `営業CF ÷ 最終利益 = <b>${r.toFixed(2)}倍</b>。${r >= 1 ? "利益どおりにお金が入っている" : r >= .7 ? "やや少ない" : "利益のわりにお金が入っていない。売上債権や在庫が増えていないか見る"}`); }
+    else if (has("ocf")) V("na", "—", "損益計算書の最終利益も入れると、利益どおりにお金が入っているかが分かります");
+  }
+  if (id === "cfi"){
+    if (has("fcf", "ocf", "icf")) V(K.fcf > 0 ? "ok" : "bad", K.fcf > 0 ? "○" : "×", `FCF = 営業CF ${fmtT(K.ocf)} ＋ 投資CF ${fmtT(K.icf)} = <b>${fmtT(K.fcf)}${uName()}</b>。${K.fcf > 0 ? "稼いだお金で投資もまかなえている" : "投資をまかなえていない"}`);
+    if (has("fcf", "div") && K.div < 0){ const d = -K.div, lf = K.fcf + (K.lease || 0); const base = STD === "i" && K.lease ? lf : K.fcf;
+      V(base > 0 && d < base ? "ok" : "bad", base > 0 && d < base ? "○" : "×", `配当金の支払額 ${fmtT(d)} ÷ ${STD === "i" && K.lease ? "リース返済後の" : ""}FCF ${fmtT(base)} = <b>${base > 0 ? Math.round(d / base * 100) + "%" : "—"}</b>。${base > 0 && d < base ? "配当を稼いだお金から払えている" : "配当を稼いだお金で払えていない"}`);
+      if (K.tsy) V(base >= d - K.tsy ? "ok" : "warn", base >= d - K.tsy ? "○" : "△", `配当＋自社株買い = <b>${fmtT(d - K.tsy)}${uName()}</b>。${base >= d - K.tsy ? "FCFの範囲内の還元" : "FCFを超えている"}`); }
+    if (has("chg")) V(K.chg >= 0 ? "ok" : "warn", K.chg >= 0 ? "○" : "△", `現金は1年で <b>${fmtS(K.chg)}${uName()}</b>。${K.chg >= 0 ? "" : "減り続けるなら要注意"}`);
+  }
+  const own = has("na") ? K.na - (K.ncib || 0) : null;
+  if (id === "ba"){
+    if (has("cash") && K.debt != null && has("ta")){ const n = K.cash - K.debt; V(n >= 0 ? "ok" : "warn", n >= 0 ? "○" : "△", `${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} − 有利子負債 ${fmtT(K.debt)} = <b>${fmtS(n)}${uName()}</b>。${n >= 0 ? "実質無借金" : "借金が現金より多い"}`); }
+    if (has("recv", "sales") && K.sales > 0){ const d = K.recv / K.sales * 365; V(d > 90 ? "warn" : "ok", d > 90 ? "△" : "○", `売掛金の回収日数 <b>${Math.round(d)}日</b>。${d > 90 ? "90日を超えている。前の年より長くなっていたら回収が遅れている" : ""}`); }
+    if (has("inv", "cogs") && K.cogs < 0){ const d = K.inv / -K.cogs * 365; V(d > 100 ? "warn" : "ok", d > 100 ? "△" : "○", `在庫の日数 <b>${Math.round(d)}日</b>。${d > 100 ? "100日を超えている。前の年より長くなっていたら在庫がたまっている" : ""}`); }
+    if (has("gw") && own > 0){ const r = K.gw / own; V(r > .2 ? "warn" : "ok", r > .2 ? "△" : "○", `のれん ÷ 自己資本 = <b>${pct(r)}</b>。${r > .2 ? "減損が出ると影響が大きい" : "小さい"}`); }
+  }
+  if (id === "bl"){
+    if (own != null && has("ta") && K.ta > 0){ const r = own / K.ta; V(r >= .4 ? "ok" : r >= .3 ? "warn" : "bad", r >= .4 ? "○" : r >= .3 ? "△" : "×", `${STD === "i" ? "親会社所有者帰属持分比率" : "自己資本比率"} = ${fmtT(own)} ÷ ${fmtT(K.ta)} = <b>${pct(r)}</b>${STD === "j" ? "（新株予約権があれば、それも引くと正確）" : ""}`); }
+    if (has("ca", "cl") && K.cl > 0){ const r = K.ca / K.cl; V(r >= 1.5 ? "ok" : r >= 1 ? "warn" : "bad", r >= 1.5 ? "○" : r >= 1 ? "△" : "×", `流動比率 = 流動資産 ÷ 流動負債 = <b>${Math.round(r * 100)}%</b>。${r >= 1.5 ? "1年以内に払うお金に余裕がある" : r >= 1 ? "余裕は少ない" : "1年以内に払うお金が足りない"}`); }
+    if (own > 0 && has("ni")){ const r = K.ni / own; V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", r >= .08 ? "○" : r >= 0 ? "△" : "×", `ROE = 最終利益 ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"} = <b>${pct(r)}</b>（期末の数字で計算）`); }
+    if (K.debt != null) V("na", "—", `有利子負債（借入金・社債の行の合計） = <b>${fmtT(K.debt)}${uName()}</b>`);
+  }
+  return o;
+}
+
+// ---- 画面 ----
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const amtShow = v => v == null ? "" : fmtU(v);
+function rowHtml(id, r, i){
+  const tsel = r.t === "c" ? `<span class="small muted">上の表から</span>` : `<select data-a="t" aria-label="行の種類">${TYPES.map(([k, l]) => `<option value="${k}"${r.t === k ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  const isI = r.t === "a" || r.t === "s", isTot = r.t === "r" || r.t === "g";
+  const neg = r.t === "a" ? `<button type="button" class="ib neg" data-a="neg" title="△（マイナス）を付ける・外す">△</button>` : "<span></span>";
+  const amt = isI ? `<input class="amt" data-a="v" inputmode="decimal" value="${amtShow(r.v)}" aria-label="${esc(r.n)}">`
+    : isTot && !r.ref ? `<input class="amt" data-a="chk" inputmode="decimal" value="${amtShow(r.chk)}" placeholder="確認（任意）" aria-label="${esc(r.n)}（決算短信の数字）">` : "<span></span>";
+  return `<div class="r${r.t === "h" ? " hd" : ""}" data-id="${id}" data-i="${i}">
+    ${r.t === "c" ? `<span><b>${esc(r.n)}</b></span>` : `<input data-a="n" value="${esc(r.n)}" aria-label="行の名前">`}
+    ${tsel}${neg}${amt}<span class="calc" data-calc></span>
+    <span class="ops">${r.t === "c" ? "" : `<button type="button" class="ib" data-a="add" title="この下に行を足す">＋</button><button type="button" class="ib" data-a="del" title="この行を消す">×</button>`}</span></div>`;
+}
+function build(){
+  document.getElementById("ttl").textContent = `${O.name || O.code} の決算短信の図`;
+  document.getElementById("sub").textContent = O.fy ? `決算期：${O.fy}` : "どの決算期の数字かは、レビュー帳で入れておくと分かりやすくなります";
+  const seg = (box, items, curv, fn) => { const b = document.getElementById(box); b.replaceChildren(...items.map(([k, l]) => { const x = document.createElement("button"); x.type = "button"; x.textContent = l; x.setAttribute("aria-pressed", String(k === curv)); x.addEventListener("click", () => fn(k)); return x; })); };
+  seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"]], STD, k => { if (k === STD) return;
+    if (hasVal() && !confirm("会計基準を切り替えると、行の並びがその会計基準の形に変わり、入れた数字は消えます。切り替えますか？")) return;
+    STD = k; ROWS = clone(TPL[STD]); save(); build(); });
+  seg("unitseg", [["m","百万円（決算短信のまま）"],["o","億円"]], UNIT, k => { UNIT = k; save(); build(); });
+  const C = calcAll();
+  document.getElementById("cards").innerHTML = CARDS.map(([id, t, d]) => `<section class="card" id="card-${id}">
+      <h2>${t}</h2><p class="small muted">${d}</p>
+      <div class="legend"><span><i class="sw" style="background:var(--total)"></i>合計</span><span><i class="sw" style="background:var(--plus)"></i>足された</span><span><i class="sw" style="background:var(--minus)"></i>引かれた</span><span><i class="sw g"></i>小計</span><span>単位：${uName()}</span></div>
+      <div class="chart" id="${id === "ba" || id === "bl" ? "b" : "c"}-${id}"></div>
+      <div class="verdicts" id="v-${id}"></div>
+      <details class="inp"${(ROWS[id] || []).some(r => r.v != null) ? "" : " open"}><summary>数字を入れる・直す</summary>
+        <div class="rows"><div class="r rh"><span>行の名前（決算短信に合わせて直せます）</span><span>種類</span><span></span><span style="text-align:right">金額</span><span>計算した合計</span><span></span></div>
+        ${(ROWS[id] || []).map((r, i) => rowHtml(id, r, i)).join("")}</div>
+        <p class="small muted" style="margin-top:6px">種類：<b>足す</b>＝書いてあるとおりに足す（△はマイナス）／<b>引く</b>＝正の数で書いてある費用を引く／<b>段階の合計</b>＝表の最初からここまでの合計（営業利益など）／<b>小計</b>＝見出しからここまでの合計（流動資産合計など）／<b>見出し</b>＝小計の数え始め。合計の行は自動で計算し、決算短信の合計を「確認」に入れると、計算と合っているか確かめられます。</p>
+      </details></section>`).join("");
+  document.querySelectorAll(".r[data-id]").forEach(bindRow);
+  refresh(C);
+}
+function refresh(C = calcAll()){
+  for (const [id] of CARDS){
+    draw(document.getElementById(`${id === "ba" || id === "bl" ? "b" : "c"}-${id}`), C.out[id]);
+    const vs = verdicts(id, C.K);
+    document.getElementById("v-" + id).innerHTML = (vs.length ? vs : [["na","—","数字を入れると判定が出ます"]]).map(([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`).join("");
+    document.querySelectorAll(`.r[data-id="${id}"]`).forEach(div => { const r = C.out[id][+div.dataset.i], c = div.querySelector("[data-calc]"); if (!r || !c) return;
+      c.className = "calc"; c.textContent = "";
+      if (r.t === "r" || r.t === "g"){ c.textContent = "= " + fmtU(r.val); if (r.chk != null){ const ok = Math.abs(inU(r.val - r.chk)) < 1; c.classList.add(ok ? "okk" : "ng"); c.textContent += ok ? " ✓" : `（${fmtU(r.val - r.chk)} ずれ）`; } }
+      if (r.t === "c") c.textContent = r.has ? "= " + fmtU(r.val) : "上の表に入れると入ります"; });
+  }
+}
+function bindRow(div){
+  const id = div.dataset.id, i = +div.dataset.i, r = () => ROWS[id][i];
+  div.querySelectorAll("[data-a]").forEach(x => {
+    const a = x.dataset.a;
+    if (a === "n") x.addEventListener("change", () => { r().n = x.value.trim() || "（名前なし）"; save(); refresh(); });
+    if (a === "t") x.addEventListener("change", () => { const row = r(); row.t = x.value; if (row.t === "s" && row.v != null) row.v = Math.abs(row.v); if (row.t === "h" || row.t === "r" || row.t === "g") delete row.v; if (row.t === "a" || row.t === "s" || row.t === "h") delete row.chk; save(); build(); });
+    if (a === "v" || a === "chk") x.addEventListener("change", () => { const n = toNum(x.value), row = r();
+      if (n == null){ delete row[a]; x.value = ""; } else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s") v = Math.abs(v); row[a] = v; x.value = amtShow(v); }
+      save(); refresh(); });
+    if (a === "neg") x.addEventListener("click", () => { const inp = div.querySelector('[data-a="v"]'), v = inp.value.trim();
+      if (!v){ inp.value = "△"; inp.focus(); inp.setSelectionRange(1, 1); return; }
+      inp.value = /^[△▲−\-]/.test(v) ? v.replace(/^[△▲−\-]\s*/, "") : "△" + v; inp.dispatchEvent(new Event("change")); });
+    if (a === "add") x.addEventListener("click", () => { const pt = ROWS[id][i].t; ROWS[id].splice(i + 1, 0, {n:"新しい行", t:pt === "s" ? "s" : "a"}); save(); build(); const nx = document.querySelector(`.r[data-id="${id}"][data-i="${i + 1}"] [data-a="n"]`); if (nx){ nx.closest("details").open = true; nx.focus(); nx.select(); } });
+    if (a === "del") x.addEventListener("click", () => { const row = r(); if (row.v != null && !confirm(`「${row.n}」を消しますか？`)) return; ROWS[id].splice(i, 1); save(); build(); });
+  });
+}
+build();
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => refresh(), 150); });
+})();
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body></html>

@@ -1201,13 +1201,14 @@ document.addEventListener("click", ev => { if (ev.target.closest && ev.target.cl
 document.addEventListener("click", ev => {
   if (!ev.target.closest || !ev.target.closest("[data-fsfig]") || !S.sel) return;
   const raw = ctxRaw(); if (!raw) return;
-  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", d:raw.fs || {}, unit:raw.fsUnit || "m"};
+  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" || raw.acct === "u" ? "i" : "j", d:raw.fs || {}, unit:raw.fsUnit || "m"};
   if (ev.target.closest("[data-fsfig]").dataset.fsfig === "study"){ const r = ((S.memos[S.sel.code] || {}).study || {})[S.studyId]; if (!r) return;
     o = {...o, study:S.studyId, fy:r.period || "", d:r.fs || {}, unit:r.fsUnit || "m"}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
-  const go = () => { location.href = "guide.html?mine=1"; };
+  const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
 });
+function fsCount(fs){ return fs && fs.rows ? Object.values(fs.rows).reduce((a, rs) => a + rs.filter(r => r.v != null).length, 0) : 0; }
 function applyFs(){
   let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
   const back = /[?&]fsback=1/.test(location.search); if (!o.dirty && !back) return;
@@ -2456,7 +2457,7 @@ function renderDrawer(){
           <label class="small" style="display:flex;align-items:center;gap:6px">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select></label>
           ${normSector(e.sector) === normSector("卸売業") ? `<label class="small" style="display:flex;align-items:center;gap:6px">会社の種類<select data-f="shosha"${S.readOnly ? " disabled" : ""}><option value=""${e.shosha !== "1" ? " selected" : ""}>ふつうの卸売</option><option value="1"${e.shosha === "1" ? " selected" : ""}>総合商社</option></select></label>` : ""}
           <span class="small muted">決算短信1ページ目のタイトルの〔　〕で分かります。選ぶと、下の項目の名前がその書き方になります</span>
-          ${finKind(e) ? "" : `<button class="btn sm" type="button" data-fsfig title="損益計算書・キャッシュ・フロー計算書・貸借対照表の数字から、決算の読み方ガイドと同じ図と判定を出す">決算短信の図${(n => n ? `（${n}項目入力済み）` : "を作る")(Object.keys(e.fs || {}).length)}</button>`}</div>
+          ${finKind(e) ? "" : `<button class="btn sm" type="button" data-fsfig title="損益計算書・キャッシュ・フロー計算書・貸借対照表の数字から、表ごとの図と判定を出す">決算短信の図${(n => n ? `（${n}項目入力済み）` : "を作る")(fsCount(e.fs))}</button>`}</div>
         <div class="tablewrap" style="margin-top:10px"><table class="qsheet"><colgroup><col style="width:40%"><col><col style="width:200px"></colgroup><thead><tr><th class="l">確認する項目</th><th class="l">入力</th><th class="l">結果</th></tr></thead><tbody>
         ${ROWS.map(([g, rows]) => `<tr class="qg"><td colspan="3">${esc(g)}</td></tr>` + rows.map(([lab, input, hint]) => { const r = byL[lab] || [lab, null, ""];
           const calcd = /配当性向|配当利回り/.test(lab), thr = /^(営業利益率|自己資本比率|親会社所有者帰属持分比率|株主資本比率|ROE|規制上の自己資本比率)/.test(lab);
@@ -2665,7 +2666,7 @@ function renderDrawer(){
         </div>
         ${cur ? `<p class="small muted" style="margin:6px 0 0">「書いた内容をコピー」すると、Claudeに見せてコメントをもらうときに、そのまま貼り付けられます。</p>` : ""}
       </div>
-      ${finKind(e) ? "" : `<div class="dsec" style="margin-top:10px"><h4>決算短信の図</h4>${cur ? `<p class="small" style="margin:0 0 6px">この決算期の損益計算書・キャッシュ・フロー計算書・貸借対照表の数字を入れると、決算の読み方ガイドと同じ図と判定が出ます。${(n => n ? `入力済み：${n}項目` : "まだ入れていません")(Object.keys(cur.fs || {}).length)}</p><button class="btn sm" type="button" data-fsfig="study">${cur.fs && Object.keys(cur.fs).length ? "図を見る・数字を直す" : "決算短信の数字で図を作る"}</button>` : `<p class="small muted" style="margin:0">決算期を追加すると作れます</p>`}</div>`}
+      ${finKind(e) ? "" : `<div class="dsec" style="margin-top:10px"><h4>決算短信の図</h4>${cur ? `<p class="small" style="margin:0 0 6px">この決算期の損益計算書・キャッシュ・フロー計算書・貸借対照表の数字を入れると、表ごとの図と判定が出ます。${(n => n ? `入力済み：${n}項目` : "まだ入れていません")(fsCount(cur.fs))}</p><button class="btn sm" type="button" data-fsfig="study">${fsCount(cur.fs) ? "図を見る・数字を直す" : "決算短信の数字で図を作る"}</button>` : `<p class="small muted" style="margin:0">決算期を追加すると作れます</p>`}</div>`}
       ${STUDY_STEPS.map(st => { const [a, b] = cnt(st); return `<div class="tsec" style="margin-top:10px">
         <h5 style="margin:0;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${st.n}. ${esc(st.t)}</span><span class="chip tiny ${a === b ? "ok" : "na"}">${a}/${b}</span></h5>
         <details class="fachelp"><summary>何をする？</summary><p class="small" style="margin:6px 0 0">${esc(st.h)}</p></details>

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1d5d8f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
-<a href="./" id="backbtn" class="backbtn" style="position:fixed;top:10px;right:10px;z-index:50;background:#1d5d8f;color:#fff;text-decoration:none;font:600 13px/1 sans-serif;padding:8px 12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.2)">← レビュー帳へ</a>
+<a href="./" class="backbtn" style="position:fixed;top:10px;right:10px;z-index:50;background:#1d5d8f;color:#fff;text-decoration:none;font:600 13px/1 sans-serif;padding:8px 12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.2)">← レビュー帳へ</a>
 <title>決算の読み方ガイド</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;600&display=swap">
 <style>
@@ -138,16 +138,6 @@ body:not([data-tab="fig"]) header .lead, body:not([data-tab="fig"]) header .note
 .mtrap b{font-weight:600}
 .mtrap p{margin:0;color:var(--muted);font-size:.8rem;line-height:1.5}
 @media (max-width:640px){ .mgrid{grid-template-columns:1fr} .mchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} .mchips button{flex:none} }
-.finin{margin-top:8px;font-size:.85rem} .finin summary{cursor:pointer;color:var(--plus);font-weight:600}
-.fingrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 18px}
-.fingrid label>span:first-child{flex:1;min-width:0}
-.fingrid label{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.fin-in{display:inline-flex;align-items:center;gap:4px}
-.negbtn{font:inherit;font-size:.8rem;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--minus);cursor:pointer;flex:none}
-.fingrid input{width:120px;text-align:right;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel,#fff);color:inherit}
-.unitsel{display:inline-flex;gap:4px;align-items:center;margin-left:6px;flex-wrap:wrap}
-.unitsel button{font:inherit;font-size:.8rem;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;cursor:pointer}
-.unitsel button[aria-pressed="true"]{background:var(--total);color:#fff;border-color:var(--total)}
 </style>
 
 <div class="wrap">
@@ -644,16 +634,9 @@ const P = {
     d:{sales:1100, cogs:-720, sga:-240, spi_fa:0, spi_sec:0, spl_fa:0, spl_imp:0, tax_cur:-45, c_recv:-90, c_inv:-70, c_tax:-36,
        f_st:50, f_tsy:0, f_div:-40, b_cash:105, b_recv:290, b_inv:210, l_pay:115, l_st:70, l_tax:25, e_re:740}, salesUp:.1}
 };
-let ORDER = ["healthy","oneoff","core","paper"];
-// レビュー帳の銘柄から開いたとき：その銘柄の決算短信の数字（億円で保存）
-const MINE = (() => { if (!/[?&]mine=1/.test(location.search)) return null; try { const o = JSON.parse(localStorage.getItem("kf_fs")); return o && o.code ? o : null; } catch(e) { return null; } })();
-// 決算短信では正の数で書かれている費用（入れた数をマイナスにして持つ）
-const NEG = new Set(["cogs","sga","noe_int","noe_eq","noe_fx","noe_oth","spl_fa","spl_imp","spl_sec","spl_oth","tax_cur","tax_def","nci"]);
-// 実際の数字では、営業CFの取り消し項目も決算短信の行をそのまま入れる
-const CF_IN = ["c_imp","c_intrev","c_intexp","c_fx","c_eq","c_fa","c_sec"];
-if (MINE){ MINE.d = MINE.d || {}; P.mine = {name:"この銘柄の数字", desc:"", d:MINE.d, real:true}; ORDER = ["mine", ...ORDER]; }
+const ORDER = ["healthy","oneoff","core","paper"];
 function compute(id){
-  const real = !!P[id].real, v = real ? {...Object.fromEntries(Object.keys(BASE).map(k => [k, 0])), ...P[id].d} : {...BASE, ...P[id].d}, S = a => a.reduce((x, k) => x + v[k], 0);
+  const v = {...BASE, ...P[id].d}, S = a => a.reduce((x, k) => x + v[k], 0);
   v.gross = v.sales + v.cogs; v.op = v.gross + v.sga;
   v.noi = S(["noi_int","noi_div","noi_eq","noi_fx","noi_oth"]); v.noe = S(["noe_int","noe_eq","noe_fx","noe_oth"]); v.ord = v.op + v.noi + v.noe;
   v.spi = S(["spi_fa","spi_sec","spi_oth"]); v.spl = S(["spl_fa","spl_imp","spl_sec","spl_oth"]); v.pre = v.ord + v.spi + v.spl;
@@ -661,7 +644,6 @@ function compute(id){
   // 営業CFの取り消し項目は損益計算書から作る（矛盾しないように）
   v.c_pre = v.pre; v.c_imp = -v.spl_imp; v.c_intrev = -(v.noi_int + v.noi_div); v.c_intexp = -v.noe_int; v.c_eq = -(v.noi_eq + v.noe_eq);
   v.c_fx = -(v.noi_fx + v.noe_fx); v.c_fa = -(v.spi_fa + v.spl_fa); v.c_sec = -(v.spi_sec + v.spl_sec);
-  if (real) CF_IN.forEach(k => { v[k] = P[id].d[k] || 0; });
   v.sub = S(["c_pre","c_dep","c_imp","c_gw","c_allow","c_ret","c_intrev","c_intexp","c_fx","c_eq","c_fa","c_sec","c_recv","c_inv","c_pay","c_oth"]);
   v.ocf = v.sub + v.c_rcvint + v.c_payint + v.c_tax; v.ocf2 = v.ocf;
   v.icf = S(["i_ppe","i_ppes","i_int","i_sec","i_secs","i_sub","i_dep","i_oth"]); v.fcf = v.ocf + v.icf;
@@ -688,12 +670,10 @@ function compute(id){
   v.li_debtn = v.l_bond + v.l_lt; v.li_leasen = LEASE - LDEP; v.li_ncl = S(["li_debtn","li_leasen","l_ret","l_ncloth"]); v.li_tl = v.li_cl + v.li_ncl;
   v.ei_oci = v.e_oci; v.ei_re = v.e_re + v.c_gw; v.ei_own = S(["e_cap","e_csur","e_tsy","ei_oci","ei_re"]); v.ei_nci = v.e_nci; v.ei_na = v.ei_own + v.ei_nci; v.bi_tlna = v.li_tl + v.ei_na;
   v.debti = v.li_debtc + v.li_debtn;
-  if (real) for (const k in v) v[k] = Math.round(v[k] * 100) / 100;
   return v;
 }
 let cur = "healthy";
 try { const s = localStorage.getItem("kf_pat"); if (P[s]) cur = s; } catch(e) {}
-if (MINE) cur = "mine";
 
 const fmt = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toLocaleString("ja-JP");
 const fmtT = v => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("ja-JP");
@@ -713,9 +693,6 @@ function draw(id, V){
     if (t === "g"){ const start = itemRuns.length >= n ? itemRuns[itemRuns.length - n] : 0; return {k, t, val, a:start, b:run}; }
     const a = run; itemRuns.push(a); run += val; return {k, t, val, a, b:run};
   });
-  if (P[cur].real){
-    if (rows.every(r => !r.val)){ box.innerHTML = '<p class="note" style="margin:8px 0">まだ数字が入っていません。下の「数字を入れる・直す」から入れると図になります。</p>'; return; }
-    for (let i = rows.length - 1; i >= 0; i--) if ((rows[i].t === "i" || rows[i].t === "g") && !rows[i].val) rows.splice(i, 1); }
   const W = Math.max(box.clientWidth, 240), narrow = W < 520;
   const labelW = narrow ? 0 : 236, valW = narrow ? 0 : 56, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
   const H = top + rows.length * rowH + 8;
@@ -798,7 +775,7 @@ function verdicts(V){
   out.v5.push(netc >= 0 ? ["ok","○",`現金及び預金 ${V.b_cash} − 有利子負債 ${V.debt} = <b>${fmt(netc)}億円</b>。実質無借金`] : ["warn","△",`現金及び預金 ${V.b_cash} − 有利子負債 ${V.debt} = <b>${fmt(netc)}億円</b>。借金の方が多い`]);
   const rd = V.b_recv / V.sales * 365, id = V.b_inv / -V.cogs * 365;
   out.v5.push(rd > 90 ? ["warn","△",`売掛金の回収日数 <b>${Math.round(rd)}日</b>。90日を超えている。前年より長くなっていたら回収が遅れている`] : ["ok","○",`売掛金の回収日数 <b>${Math.round(rd)}日</b>`]);
-  out.v5.push(id > 100 ? ["warn","△",`在庫の日数 <b>${Math.round(id)}日</b>。${p.real ? "100日を超えている。前年より長くなっていたら" : `健全な会社（${Math.round(BASE.b_inv / -BASE.cogs * 365)}日）より長い。`}在庫がたまっている`] : ["ok","○",`在庫の日数 <b>${Math.round(id)}日</b>`]);
+  out.v5.push(id > 100 ? ["warn","△",`在庫の日数 <b>${Math.round(id)}日</b>。健全な会社（${Math.round(BASE.b_inv / -BASE.cogs * 365)}日）より長い。在庫がたまっている`] : ["ok","○",`在庫の日数 <b>${Math.round(id)}日</b>`]);
   const gw = V.b_gw / V.e_own;
   out.v5.push(gw > .2 ? ["warn","△",`のれん ÷ 自己資本 = <b>${pct(gw)}</b>。減損が出ると影響が大きい`] : ["ok","○",`のれん ÷ 自己資本 = <b>${pct(gw)}</b>。小さい`]);
   if (p.impair) out.v5.push(["na","—",`このパターンでは、減損で前年より、のれんが${-V.spl_imp}億円減っている（前年の貸借対照表と比べると分かる）`]);
@@ -809,43 +786,9 @@ function verdicts(V){
   const roe = V.ni / V.e_own;
   out.v6.push(roe >= .08 ? ["ok","○",`ROE = ${V.ni} ÷ ${V.e_own} = <b>${pct(roe)}</b>。8%以上`] : roe >= 0 ? ["warn","△",`ROE <b>${pct(roe)}</b>。8%未満`] : ["bad","×",`ROE <b>${pct(roe)}</b>。赤字なのでマイナス`]);
   out.v6.push(["na","—",`有利子負債 = 短期借入金 ${V.l_st} ＋ 1年内返済予定の長期借入金 ${V.l_cltd} ＋ 社債 ${V.l_bond} ＋ 長期借入金 ${V.l_lt} = <b>${V.debt}億円</b>`]);
-  if (p.real){
-    const need = {v1:[1], v2:[2], v3:[3], v4:[3, 4], v5:[1, 5], v6:[2, 6]};
-    for (const k in out) if (!need[k].every(filled)) out[k] = [["na","—","この欄に関係する数字を入れると判定が出ます"]];
-    if (!V.f_div) out.v2 = out.v2.filter(x => !/配当性向/.test(x[2]));
-  }
   for (const k in out) document.getElementById(k).replaceChildren(...out[k].map(([s, l, h]) => vrow(s, l, h)));
 }
-// ---- この銘柄の数字を入れる欄 ----
-const inKeys = c => CH[c].filter(([k, t], i) => (t === "i" && k !== "chg2") || (c === "c1" && i === 0) || k === "cash0").map(([k]) => k);
-const filled = n => inKeys("c" + n).some(k => P.mine && P.mine.d[k]);
-let UNIT = (MINE && MINE.unit) || "m";
-const toNum = t => { const x = String(t).replace(/[,，\s]/g, "").replace(/^[△▲−ー-]/, "-").replace(/[０-９．]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)); return x === "" || x === "-" ? null : isFinite(+x) ? +x : null; };
-const shown = (k, v) => { if (v == null) return ""; let x = NEG.has(k) ? -v : v; x = UNIT === "m" ? x * 100 : x; x = Math.round(x * 100) / 100; return x < 0 ? "△" + (-x).toLocaleString("ja-JP") : x.toLocaleString("ja-JP"); };
-// △を付けられる行（費用の行は正の数で入れるので付けない。法人税等調整額だけはどちらもある）
-const canNeg = k => !NEG.has(k) || k === "tax_def";
-function saveMine(){ MINE.d = P.mine.d; MINE.unit = UNIT; MINE.dirty = true; try { localStorage.setItem("kf_fs", JSON.stringify(MINE)); } catch(e) {} }
-function buildInputs(){
-  if (!MINE) return;
-  Object.keys(CH).forEach(c => {
-    const box = document.getElementById(c); let det = document.getElementById("in-" + c);
-    if (det){ det.hidden = cur !== "mine"; det.querySelectorAll("input").forEach(inp => { if (inp !== document.activeElement) inp.value = shown(inp.dataset.k, P.mine.d[inp.dataset.k]); }); return; }
-    det = document.createElement("details"); det.id = "in-" + c; det.className = "finin"; box.insertAdjacentElement("afterend", det);
-    det.hidden = cur !== "mine";
-    det.innerHTML = `<summary>数字を入れる・直す</summary><p class="note" style="margin:6px 0">決算短信の数字をそのまま入れます。△の付いた数字は、左の「△」を押してから入れます（入れたあとに押しても付け外しできます）。費用の行は決算短信と同じく正の数のまま入れてください。0や空欄の行は図に出しません。</p><div class="fingrid">${inKeys(c).map(k => `<label><span>${LABEL[k].replace(" ★", "")}</span><span class="fin-in">${canNeg(k) ? `<button type="button" class="negbtn" data-neg="${k}" title="△（マイナス）を付ける・外す">△</button>` : ""}<input inputmode="decimal" data-k="${k}" value="${shown(k, P.mine.d[k])}"></span></label>`).join("")}</div>`;
-    det.querySelectorAll("[data-neg]").forEach(b => b.addEventListener("click", ev => {
-    ev.preventDefault(); const inp = b.parentElement.querySelector("input"), v = inp.value.trim();
-    if (!v){ inp.value = "△"; inp.focus(); inp.setSelectionRange(1, 1); return; }
-    inp.value = /^[△▲\-−]/.test(v) ? v.replace(/^[△▲\-−]\s*/, "") : "△" + v; inp.dispatchEvent(new Event("change"));
-  }));
-    det.querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
-    const k = inp.dataset.k, n = toNum(inp.value);
-    if (n == null){ delete P.mine.d[k]; inp.value = ""; }
-    else { let v = UNIT === "m" ? n / 100 : n; if (NEG.has(k)) v = k === "tax_def" ? -v : -Math.abs(v); P.mine.d[k] = v; }
-    saveMine(); render();
-  }));
-  });
-}
+
 
 function verdictsI(V){
   const p = P[cur], out = {v1:[], v2:[], v3:[], v4:[], v5:[], v6:[]};
@@ -906,16 +849,9 @@ function swapTerms(){
 }
 function render(){
   document.getElementById("seg").replaceChildren(...ORDER.map(id => { const b = document.createElement("button"); b.type = "button"; b.textContent = (STD === "i" && P[id].nameI) || P[id].name; b.setAttribute("aria-pressed", id === cur); b.addEventListener("click", () => { cur = id; try { localStorage.setItem("kf_pat", id); } catch(e) {} render(); }); return b; }));
-  if (P[cur].real) STD = "j";
-  document.getElementById("stdseg").replaceChildren(...(P[cur].real ? [["j","日本基準"]] : [["j","日本基準"],["i","国際会計基準（IFRS）"]]).map(([k, l]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = l; b.setAttribute("aria-pressed", STD === k); b.addEventListener("click", () => { STD = k; try { localStorage.setItem("kf_std", k); } catch(e) {} render(); renderSum(); }); return b; }));
+  document.getElementById("stdseg").replaceChildren(...[["j","日本基準"],["i","国際会計基準（IFRS）"]].map(([k, l]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = l; b.setAttribute("aria-pressed", STD === k); b.addEventListener("click", () => { STD = k; try { localStorage.setItem("kf_std", k); } catch(e) {} render(); renderSum(); }); return b; }));
   document.documentElement.dataset.std = STD; swapTerms();
-  const pd = document.getElementById("pdesc");
-  if (P[cur].real){
-    pd.innerHTML = `<b></b>（<span></span>）の決算短信の数字です。入れた数字は銘柄ごとに保存され、レビュー帳に戻ると反映されます。<span class="unitsel">入れる単位 <button type="button" data-u="m">百万円（決算短信のまま）</button><button type="button" data-u="o">億円</button></span>`;
-    pd.querySelector("b").textContent = MINE.name || MINE.code; pd.querySelector("span").textContent = MINE.fy || "どの決算かは未入力";
-    pd.querySelectorAll("[data-u]").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.u === UNIT)); b.addEventListener("click", () => { UNIT = b.dataset.u; saveMine(); render(); }); });
-  } else pd.textContent = P[cur].desc;
-  buildInputs();
+  document.getElementById("pdesc").textContent = P[cur].desc;
   const V = compute(cur);
   Object.keys(CHS()).forEach(c => draw(c, V)); (STD === "i" ? verdictsI : verdicts)(V);
 }
@@ -933,7 +869,6 @@ const SUM_I = [
 ];
 function renderSum(){ document.getElementById("sumgrid").replaceChildren(...(STD === "i" ? SUM_I : SUM).map(([t, d]) => { const x = document.createElement("div"); x.className = "pat"; const b = document.createElement("b"); b.textContent = t; const s = document.createElement("span"); s.textContent = d; x.append(b, s); return x; })); }
 renderSum();
-if (MINE){ const bb = document.getElementById("backbtn"); if (bb) bb.href = "./?fsback=1"; }
 render();
 (() => { const q = document.getElementById("mapq"), rows = [...document.querySelectorAll("#maptbl tbody tr")], none = document.getElementById("mapnone");
   q.addEventListener("input", () => { const s = q.value.trim(); let n = 0; rows.forEach(r => { const hit = !s || r.textContent.includes(s); r.hidden = !hit; if (hit) n++; }); none.hidden = n > 0; }); })();
