@@ -325,41 +325,60 @@ addEventListener("scroll", () => tip.hidden = true, {passive:true});
 
 // ---- 判定（入っている数字だけで出す）----
 function verdicts(id, K){
-  const o = [], has = (...ks) => ks.every(k => K[k] != null), V = (s, l, h) => o.push([s, l, h]);
-  if (id === "c1" || id === "c2"){ const p1 = id === "c1";
-    if (p1 && has("sales", "op") && K.sales > 0){ const m = K.op / K.sales;
-      V(m >= .1 ? "ok" : m >= 0 ? "warn" : "bad", m >= .1 ? "○" : m >= 0 ? "△" : "×", `営業利益率 <b>${pct(m)}</b>。${m >= .1 ? "10%以上で、本業の稼ぐ力は強い" : m >= .05 ? "業種によっては普通。同業と比べる" : m >= 0 ? "低い。卸売・小売以外なら理由を確かめる" : "本業が赤字"}`); }
-    if (p1 && has("sales", "gross") && K.sales > 0) V("na", "—", `売上総利益率（粗利率） <b>${pct(K.gross / K.sales)}</b>${has("sga") ? `、販管費率 <b>${pct(-K.sga / K.sales)}</b>` : ""}。前の年と比べて変化を見る`);
-    if (!p1 && STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op; V(Math.abs(gap) <= Math.abs(K.op) * .1 ? "ok" : "warn", Math.abs(gap) <= Math.abs(K.op) * .1 ? "○" : "△", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。${Math.abs(gap) <= Math.abs(K.op) * .1 ? "差が小さく、本業以外の影響は少ない" : "本業以外（利息・為替・持分法など）の影響が大きい。営業外収益・費用の中身を見る"}`); }
-    if (!p1 && STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `特別損失 <b>${fmtU(-K.spl)}${uName()}</b>は経常利益の${Math.round(r * 100)}%。${r >= .2 ? "大きい。中身と、1回きりかを確かめる" : "小さい"}`); }
-    if (p1 && STD === "i" && has("oexp", "op") && K.op > 0){ const r = -K.oexp / K.op; V(r >= .2 ? "warn" : "ok", r >= .2 ? "△" : "○", `その他の費用 <b>${fmtU(-K.oexp)}${uName()}</b>は営業利益の${Math.round(r * 100)}%。${r >= .2 ? "減損など一時的な費用が大きい。会社が出す「コア営業利益」も見る" : "小さい"}`); }
-    if (!p1 && has("pre", "tax") && K.pre > 0){ const r = -K.tax / K.pre; V(r >= .25 && r <= .35 ? "ok" : "warn", r >= .25 && r <= .35 ? "○" : "△", `税率 <b>${pct(r)}</b>。${r >= .25 && r <= .35 ? "普通の水準" : "普通（25〜35%）から外れている。一時的な理由がないか確かめる"}`); }
-    if (!p1 && has("ni") && K.ni < 0) V(has("op") && K.op > 0 ? "warn" : "bad", has("op") && K.op > 0 ? "△" : "×", `最終赤字（<b>${fmtT(K.ni)}${uName()}</b>）。${has("op") && K.op > 0 ? "本業は黒字なので、原因は本業以外" : "本業から赤字"}`);
+  const o = [], has = (...ks) => ks.every(k => K[k] != null), V = (s, h) => o.push([s, s === "ok" ? "○" : s === "warn" ? "△" : s === "bad" ? "×" : "—", h]);
+  const u = v => `${fmtT(v)}${uName()}`, taxOdd = has("pre", "tax") && K.pre > 0 && (-K.tax / K.pre < .25 || -K.tax / K.pre > .35);
+  if (id === "c1"){
+    if (has("sales", "op") && K.sales > 0){ const m = K.op / K.sales;
+      V(m >= .1 ? "ok" : m >= 0 ? "warn" : "bad", `営業利益率 <b>${pct(m)}</b>。` + (m >= .1 ? "本業の稼ぐ力は強い。費用が少し増えても利益が残り、不況にも耐える余力がある" : m >= .05 ? "業種によっては普通。同業と比べて低ければ、景気が悪い年に赤字になりやすい" : m >= 0 ? "低い。少しの費用増で赤字になりうる。卸売・小売以外なら理由を確かめる" : "本業が赤字。配当は本業以外のお金から払うことになり、続かない")); }
+    if (has("sales", "gross") && K.sales > 0) V("na", `売上総利益率（粗利率） <b>${pct(K.gross / K.sales)}</b>${has("sga") ? `、販管費率 <b>${pct(-K.sga / K.sales)}</b>` : ""}。前の年より粗利率が下がっていたら、材料費の上昇に値上げが追いついていないか、安売りしている`);
+    if (STD === "i" && has("oexp", "op") && K.op > 0){ const r = -K.oexp / K.op;
+      V(r >= .2 ? "warn" : "ok", `その他の費用 <b>${u(-K.oexp)}</b>は営業利益の${Math.round(r * 100)}%。` + (r >= .2 ? "減損など一時的な費用が大きい。1回きりなら来年は利益が戻るが、毎年出るなら実力が下がっている。会社が出す「コア営業利益」も見る" : "小さい。営業利益はほぼ本業の実力どおり")); }
+  }
+  if (id === "c2"){
+    if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op, ok = Math.abs(gap) <= Math.abs(K.op) * .1;
+      V(ok ? "ok" : "warn", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。` + (ok ? "本業以外の影響は少なく、経常利益は本業の実力に近い" : "本業以外（利息・為替・持分法など）の影響が大きい。為替などは毎年変わるので、来年の利益が読みにくい。営業外収益・費用の中身を見る")); }
+    if (STD === "j" && has("spl", "ord") && K.ord > 0){ const r = -K.spl / K.ord;
+      V(r >= .2 ? "warn" : "ok", `特別損失 <b>${u(-K.spl)}</b>は経常利益の${Math.round(r * 100)}%。` + (r >= .2 ? "大きい。1回きりなら来年は最終利益が戻るが、毎年出るなら実質いつもの費用と考える" : "小さい。最終利益をゆがめていない")); }
+    if (has("pre", "tax") && K.pre > 0){ const r = -K.tax / K.pre;
+      V(r >= .25 && r <= .35 ? "ok" : "warn", `税率 <b>${pct(r)}</b>。` + (r >= .25 && r <= .35 ? "普通の水準。最終利益は税金でゆがんでいない" : r < .25 ? "普通（25〜35%）より低い。その年だけ最終利益が膨らんでいる可能性があり、EPS・配当性向・ROEも実力よりよく見えている。注記の「法人所得税」で理由を確かめる" : "普通（25〜35%）より高い。その年だけ最終利益がしぼんでいる可能性があり、EPSや配当性向は実力より悪く見えている")); }
+    if (has("ni") && K.ni < 0){ const opOk = has("op") && K.op > 0;
+      V(opOk ? "warn" : "bad", `最終赤字（<b>${u(K.ni)}</b>）。` + (opOk ? "本業は黒字なので原因は本業以外。一時的なら配当は続く可能性があるが、減配の理由にされやすい" : "本業から赤字。減配の可能性が高い")); }
+    if (has("ni", "div") && K.ni > 0 && K.div < 0){ const r = -K.div / K.ni;
+      V(r <= .7 ? (taxOdd ? "warn" : "ok") : "warn", `配当金の支払額 ÷ 最終利益 = <b>${pct(r)}</b>（配当性向の目安）。` + (taxOdd ? "税率が普通でない年なので、この配当性向は実力とずれている。③④のお金で見るほうが確か" : r <= .7 ? "利益の範囲で配当している" : "利益の大部分を配当に回していて、利益が減ると減配しやすい")); }
   }
   if (id === "c3"){
-    if (has("ocf")) V(K.ocf > 0 ? "ok" : "bad", K.ocf > 0 ? "○" : "×", `営業CF <b>${fmtT(K.ocf)}${uName()}</b>。${K.ocf > 0 ? "本業でお金が入っている" : "本業でお金が出ていっている。一番警戒すべき状態"}`);
-    if (has("ocf", "ni") && K.ni > 0){ const r = K.ocf / K.ni; V(r >= 1 ? "ok" : r >= .7 ? "warn" : "bad", r >= 1 ? "○" : r >= .7 ? "△" : "×", `営業CF ÷ 最終利益 = <b>${r.toFixed(2)}倍</b>。${r >= 1 ? "利益どおりにお金が入っている" : r >= .7 ? "やや少ない" : "利益のわりにお金が入っていない。売上債権や在庫が増えていないか見る"}`); }
-    else if (has("ocf")) V("na", "—", "損益計算書の最終利益も入れると、利益どおりにお金が入っているかが分かります");
+    if (has("ocf")) V(K.ocf > 0 ? "ok" : "bad", `営業CF <b>${u(K.ocf)}</b>。` + (K.ocf > 0 ? "本業でお金が入っている。配当や投資の元手がある" : "本業でお金が出ていっている。配当は借金か手元の現金から払うことになり、続けば減配につながる。一番警戒すべき状態"));
+    if (has("ocf", "ni") && K.ni > 0){ const r = K.ocf / K.ni;
+      V(r >= 1 ? "ok" : r >= .7 ? "warn" : "bad", `営業CF ÷ 最終利益 = <b>${r.toFixed(2)}倍</b>。` + (r >= 1 ? "利益どおりにお金が入っている。利益の数字を信じてよい" : r >= .7 ? "やや少ない。在庫や売掛金の増加が一時的かどうか、③の長い棒で見る" : "利益のわりにお金が入っていない。利益の数字だけで配当が安全と判断するのは危ない。③の長い棒で理由を見て、⇄で⑤⑥の残高もたどる")); }
+    else if (has("ocf")) V("na", "②の最終利益も入れると、利益どおりにお金が入っているかが分かります");
   }
   if (id === "c4"){
-    if (has("fcf", "ocf", "icf")) V(K.fcf > 0 ? "ok" : "bad", K.fcf > 0 ? "○" : "×", `FCF = 営業CF ${fmtT(K.ocf)} ＋ 投資CF ${fmtT(K.icf)} = <b>${fmtT(K.fcf)}${uName()}</b>。${K.fcf > 0 ? "稼いだお金で投資もまかなえている" : "投資をまかなえていない"}`);
-    if (has("fcf", "div") && K.div < 0){ const d = -K.div, lf = K.fcf + (K.lease || 0); const base = STD === "i" && K.lease ? lf : K.fcf;
-      V(base > 0 && d < base ? "ok" : "bad", base > 0 && d < base ? "○" : "×", `配当金の支払額 ${fmtT(d)} ÷ ${STD === "i" && K.lease ? "リース返済後の" : ""}FCF ${fmtT(base)} = <b>${base > 0 ? Math.round(d / base * 100) + "%" : "—"}</b>。${base > 0 && d < base ? "配当を稼いだお金から払えている" : "配当を稼いだお金で払えていない"}`);
-      if (K.tsy) V(base >= d - K.tsy ? "ok" : "warn", base >= d - K.tsy ? "○" : "△", `配当＋自社株買い = <b>${fmtT(d - K.tsy)}${uName()}</b>。${base >= d - K.tsy ? "FCFの範囲内の還元" : "FCFを超えている"}`); }
-    if (has("chg")) V(K.chg >= 0 ? "ok" : "warn", K.chg >= 0 ? "○" : "△", `現金は1年で <b>${fmtS(K.chg)}${uName()}</b>。${K.chg >= 0 ? "" : "減り続けるなら要注意"}`);
+    if (has("fcf", "ocf", "icf")) V(K.fcf > 0 ? "ok" : "bad", `FCF = 営業CF ${fmtT(K.ocf)} ＋ 投資CF ${fmtT(K.icf)} = <b>${u(K.fcf)}</b>。` + (K.fcf > 0 ? "稼いだお金で投資もまかなえている。残りを配当や借金の返済に回せる" : "投資をまかなえていない。配当は借金や手元の現金から払うことになる。大きな投資をした年だけなら問題ないが、何年も続くなら配当が続かない"));
+    if (has("fcf", "div") && K.div < 0){ const d = -K.div, useL = STD === "i" && K.lease, base = useL ? K.fcf + K.lease : K.fcf, nm = `${useL ? "リース返済後の" : ""}FCF`;
+      if (base > 0) V(d < base ? "ok" : "bad", `配当金の支払額 ${fmtT(d)} ÷ ${nm} ${fmtT(base)} = <b>${Math.round(d / base * 100)}%</b>。` + (d < base ? "配当を稼いだお金から払えている。配当は続けやすい" : "配当が稼いだお金を超えている。足りない分は借金や手元の現金。何年も続けば減配の心配がある"));
+      else V("bad", `配当金の支払額 <b>${u(d)}</b>に対して、${nm}は<b>${u(base)}</b>とマイナス。配当は全部、借金や手元の現金から払っている。何年も続けば減配の心配がある。営業CFが戻るかを次の決算で見る`);
+      if (K.tsy){ const tot = d - K.tsy; V(base >= tot ? "ok" : "warn", `配当＋自社株買い = <b>${u(tot)}</b>。` + (base >= tot ? "FCFの範囲内の還元で、無理がない" : "FCFを超えた還元。自社株買いは減らしやすいので、まず配当だけでFCFに収まっているかを見る")); } }
+    if (has("chg")) V(K.chg >= 0 ? "ok" : "warn", `現金は1年で <b>${fmtS(K.chg)}${uName()}</b>。` + (K.chg >= 0 ? "増えた。手元資金に余裕がある" : "減った。何年も減り続けるなら、還元や投資を手元の現金でまかなっている"));
   }
   const own = K.own != null ? K.own : has("na") ? K.na - (K.ncib || 0) : null;
   if (id === "c5"){
-    if (has("cash") && K.debt != null && has("ta")){ const n = K.cash - K.debt; V(n >= 0 ? "ok" : "warn", n >= 0 ? "○" : "△", `${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} − 有利子負債 ${fmtT(K.debt)} = <b>${fmtS(n)}${uName()}</b>。${n >= 0 ? "実質無借金" : "借金が現金より多い"}`); }
-    if (has("recv", "sales") && K.sales > 0){ const d = K.recv / K.sales * 365; V(d > 90 ? "warn" : "ok", d > 90 ? "△" : "○", `売掛金の回収日数 <b>${Math.round(d)}日</b>。${d > 90 ? "90日を超えている。前の年より長くなっていたら回収が遅れている" : ""}`); }
-    if (has("inv", "cogs") && K.cogs < 0){ const d = K.inv / -K.cogs * 365; V(d > 100 ? "warn" : "ok", d > 100 ? "△" : "○", `在庫の日数 <b>${Math.round(d)}日</b>。${d > 100 ? "100日を超えている。前の年より長くなっていたら在庫がたまっている" : ""}`); }
-    if (has("gw") && own > 0){ const r = K.gw / own; V(r > .2 ? "warn" : "ok", r > .2 ? "△" : "○", `のれん ÷ 自己資本 = <b>${pct(r)}</b>。${r > .2 ? "減損が出ると影響が大きい" : "小さい"}`); }
+    if (has("cash") && K.debt != null && has("ta")){ const n = K.cash - K.debt;
+      V(n >= 0 ? "ok" : "warn", `${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} − 有利子負債 ${fmtT(K.debt)} = <b>${fmtS(n)}${uName()}</b>。` + (n >= 0 ? "実質無借金。不況でも配当を維持しやすい" : "借金が現金より多い。金利が上がると利息の負担が増える。借金の重さは⑥の自己資本比率でも見る")); }
+    if (has("recv", "sales") && K.sales > 0){ const d = K.recv / K.sales * 365;
+      V(d > 90 ? "warn" : "ok", `売掛金の回収日数 <b>${Math.round(d)}日</b>（営業債権 ÷ 売上 × 365）。` + (d > 90 ? "90日を超えている。前の年より長くなっていたら、回収が遅れているか無理な売り方をしていて、お金が寝ている" : "長くない。売上がちゃんとお金になっている")); }
+    if (has("inv", "cogs") && K.cogs < 0){ const d = K.inv / -K.cogs * 365;
+      V(d > 100 ? "warn" : "ok", `在庫の日数 <b>${Math.round(d)}日</b>（棚卸資産 ÷ 売上原価 × 365）。` + (d > 100 ? "100日を超えている。前の年より長くなっていたら売れ残りがたまっていて、値引きや評価損で利益が減るおそれ（製薬など、もともと長い業種もある）" : "長くない。在庫にお金が寝ていない")); }
+    if (has("gw") && own > 0){ const r = K.gw / own;
+      V(r > .2 ? "warn" : "ok", `のれん ÷ 自己資本 = <b>${pct(r)}</b>。` + (r > .2 ? "大きい。買った会社がうまくいかず減損が出ると、最終利益が大きく減り、配当に影響することがある" : "小さい。減損が出ても影響は小さい")); }
   }
   if (id === "c6"){
-    if (own != null && has("ta") && K.ta > 0){ const r = own / K.ta; V(r >= .4 ? "ok" : r >= .3 ? "warn" : "bad", r >= .4 ? "○" : r >= .3 ? "△" : "×", `${STD === "i" ? "親会社所有者帰属持分比率" : "自己資本比率"} = ${fmtT(own)} ÷ ${fmtT(K.ta)} = <b>${pct(r)}</b>${STD === "j" ? "（新株予約権があれば、それも引くと正確）" : ""}`); }
-    if (has("ca", "cl") && K.cl > 0){ const r = K.ca / K.cl; V(r >= 1.5 ? "ok" : r >= 1 ? "warn" : "bad", r >= 1.5 ? "○" : r >= 1 ? "△" : "×", `流動比率 = 流動資産 ÷ 流動負債 = <b>${Math.round(r * 100)}%</b>。${r >= 1.5 ? "1年以内に払うお金に余裕がある" : r >= 1 ? "余裕は少ない" : "1年以内に払うお金が足りない"}`); }
-    if (own > 0 && has("ni")){ const r = K.ni / own; V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", r >= .08 ? "○" : r >= 0 ? "△" : "×", `ROE = 最終利益 ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"} = <b>${pct(r)}</b>（期末の数字で計算）`); }
-    if (K.debt != null) V("na", "—", `有利子負債（借入金・社債の行の合計） = <b>${fmtT(K.debt)}${uName()}</b>`);
+    if (own != null && has("ta") && K.ta > 0){ const r = own / K.ta;
+      V(r >= .4 ? "ok" : r >= .3 ? "warn" : "bad", `${STD === "i" ? "親会社所有者帰属持分比率" : "自己資本比率"} = ${fmtT(own)} ÷ ${fmtT(K.ta)} = <b>${pct(r)}</b>。` + (r >= .4 ? "つぶれにくい。不況でも配当を続ける体力がある" : r >= .3 ? "普通。借金に頼る割合がやや高い" : "借金に頼っている。不況や金利の上昇に弱い（銀行・商社などは、もともと低い業種）")); }
+    if (has("ca", "cl") && K.cl > 0){ const r = K.ca / K.cl;
+      V(r >= 1.5 ? "ok" : r >= 1 ? "warn" : "bad", `流動比率 = 流動資産 ÷ 流動負債 = <b>${Math.round(r * 100)}%</b>。` + (r >= 1.5 ? "1年以内に払うお金に余裕がある" : r >= 1 ? "余裕は少ない" : "1年以内に払うお金が足りない。資金繰りに注意")); }
+    if (own > 0 && has("ni")){ const r = K.ni / own;
+      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"} = <b>${pct(r)}</b>（期末の数字で計算）。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "")); }
+    if (K.debt != null) V("na", `有利子負債（借入金・社債の行の合計） = <b>${u(K.debt)}</b>。利息がかかる借金。⑤の現金と比べると実質の借金が分かる`);
   }
   return o;
 }
