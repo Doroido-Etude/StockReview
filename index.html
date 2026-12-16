@@ -1188,11 +1188,30 @@ function startSync(db){
     if (!snap.metadata.fromCache){ got = true; clearTimeout(timer); }
     if (!S.year || !S.years[S.year]) S.year = yearKeys().slice(-1)[0] || null;
     S.loaded = true; setSaving(snap.metadata.hasPendingWrites ? "保存中…" : snap.metadata.fromCache ? "オフライン（つながったら保存されます）" : "保存済み");
+    applyFs();
   });
-  sub("memos", "memos"); sub("research", "research"); sub("watch", "watch");
+  sub("memos", "memos"); sub("research", "research"); sub("watch", "watch", () => applyFs());
   db.doc("settings/main").onSnapshot(d => { if (d.exists) S.settings = {...DEFAULT_SETTINGS, ...JSON.parse(JSON.stringify(d.data()))}; if (!editing()) render(); }, () => {});
 }
 document.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest("#logoutBtn")) logout(); });
+// 決算短信の図：銘柄の数字を渡してガイドを開き、戻ってきたら直した数字を保存する
+document.addEventListener("click", ev => {
+  if (!ev.target.closest || !ev.target.closest("[data-fsfig]") || !S.sel) return;
+  const raw = ctxRaw(); if (!raw) return;
+  try { localStorage.setItem("kf_fs", JSON.stringify({kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", d:raw.fs || {}, unit:raw.fsUnit || "m"})); } catch(e) { return; }
+  location.href = "guide.html?mine=1";
+});
+function applyFs(){
+  let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
+  const back = /[?&]fsback=1/.test(location.search); if (!o.dirty && !back) return;
+  const t = o.kind === "watch" ? S.watch && S.watch[o.code] : S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code];
+  if (!t) return;
+  if (o.dirty && !S.readOnly){ t.fs = o.d || {}; t.fsUnit = o.unit || "m";
+    if (o.kind === "watch") saveWatch(o.code); else { const y0 = S.year; S.year = o.year; saveEntry(o.code); S.year = y0; }
+    o.dirty = false; try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) {} }
+  if (back){ window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; openDrawer(o.kind, o.code, "num"); }
+}
+addEventListener("storage", ev => { if (ev.key === "kf_fs" && S.loaded) applyFs(); });
 async function logout(){ if (!confirm("ログアウトしますか？（データはクラウドに残ります）")) return; try { await firebase.auth().signOut(); } catch(e) {} location.reload(); }
 function editing(){ const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== "checkbox"; }
 
@@ -2427,7 +2446,8 @@ function renderDrawer(){
         <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:6px 14px;align-items:center">
           <label class="small" style="display:flex;align-items:center;gap:6px">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select></label>
           ${normSector(e.sector) === normSector("卸売業") ? `<label class="small" style="display:flex;align-items:center;gap:6px">会社の種類<select data-f="shosha"${S.readOnly ? " disabled" : ""}><option value=""${e.shosha !== "1" ? " selected" : ""}>ふつうの卸売</option><option value="1"${e.shosha === "1" ? " selected" : ""}>総合商社</option></select></label>` : ""}
-          <span class="small muted">決算短信1ページ目のタイトルの〔　〕で分かります。選ぶと、下の項目の名前がその書き方になります</span></div>
+          <span class="small muted">決算短信1ページ目のタイトルの〔　〕で分かります。選ぶと、下の項目の名前がその書き方になります</span>
+          ${finKind(e) ? "" : `<button class="btn sm" type="button" data-fsfig title="損益計算書・キャッシュ・フロー計算書・貸借対照表の数字から、決算の読み方ガイドと同じ図と判定を出す">決算短信の図${(n => n ? `（${n}項目入力済み）` : "を作る")(Object.keys(e.fs || {}).length)}</button>`}</div>
         <div class="tablewrap" style="margin-top:10px"><table class="qsheet"><colgroup><col style="width:40%"><col><col style="width:200px"></colgroup><thead><tr><th class="l">確認する項目</th><th class="l">入力</th><th class="l">結果</th></tr></thead><tbody>
         ${ROWS.map(([g, rows]) => `<tr class="qg"><td colspan="3">${esc(g)}</td></tr>` + rows.map(([lab, input, hint]) => { const r = byL[lab] || [lab, null, ""];
           const calcd = /配当性向|配当利回り/.test(lab), thr = /^(営業利益率|自己資本比率|親会社所有者帰属持分比率|株主資本比率|ROE|規制上の自己資本比率)/.test(lab);
@@ -2517,6 +2537,7 @@ function renderDrawer(){
       return `<tr><td class="l">${l}</td>${pad.map((v, i) => `<td><input type="number" step="any" data-past="${f}.${i}"${money ? ' data-unit="oku"' : ""} value="${num(v) == null ? "" : money ? +(num(v) / 100).toFixed(4) : v}"></td>`).join("")}<td class="num">${money ? oku(num(e[f])) : num(e[f]) == null ? "—" : fmt(num(e[f]), 1)}</td></tr>`; };
     const buys = Array.isArray(e.buys) ? e.buys : [];
     body = `${isW ? "" : `<div class="dsec"><label class="field" style="max-width:360px">どの決算の数字か<input type="text" data-f="fy" value="${esc(e.fy ?? "")}" placeholder="例：2026年3月期の実績"></label></div>`}
+      ${finKind(e) ? "" : `<div class="dsec"><h4>決算短信の図</h4><p class="small" style="margin:0 0 6px">損益計算書・キャッシュ・フロー計算書・貸借対照表の数字を入れると、決算の読み方ガイドと同じ図と判定が出ます。${(n => n ? `入力済み：${n}項目` : "まだ入れていません")(Object.keys(e.fs || {}).length)}</p><button class="btn sm" type="button" data-fsfig>${e.fs && Object.keys(e.fs).length ? "図を見る・数字を直す" : "決算短信の数字で図を作る"}</button></div>`}
       <p class="small" style="margin:0">ここに入れた数字が、概要・レビュー・銘柄の比較・年ごとの比較のすべてで使われます。金額は<b>億円</b>で入れます（決算短信の「百万円」の数字は100で割る：23,781百万円 → 237.81億円）。</p>
       <p class="small muted" style="margin:4px 0 0">「決算短信サマリー情報」＝決算短信の最初にある、東証の参考様式に沿った表（経営成績・財政状態・キャッシュ・フローの状況・配当の状況・業績予想）。会社が違っても表の名前と項目は同じです。ただしIFRSの会社は、「自己資本」が「親会社の所有者に帰属する持分」、「自己資本比率」が「親会社所有者帰属持分比率」という名前になります。</p>
       <div class="numsec"><h4>会計基準と会社の種類</h4><p class="where">会計基準によって、決算短信の項目の名前が変わります（売上高／売上収益、自己資本／親会社の所有者に帰属する持分 など）。決算短信1ページ目のタイトルの〔　〕の中を見て選ぶと、下の欄の名前がそろいます</p><div class="fgrid">
