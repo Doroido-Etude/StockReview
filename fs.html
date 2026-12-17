@@ -97,6 +97,12 @@ body.dragmode{user-select:none;cursor:grabbing}
       <span><span class="lab">会計基準</span><span class="seg" id="stdseg"></span></span>
       <span><span class="lab">入れる単位</span><span class="seg" id="unitseg"></span></span>
       <span class="seg"><button type="button" id="copyAll" title="入れた数字・計算した合計・判定を文字にしてコピーします。Claudeに貼り付けて見てもらうときに">数字と判定をコピー</button></span>
+      <span class="seg"><button type="button" id="pasteOpen" title="「数字と判定をコピー」で取っておいた文字から、行と数字を戻します">コピーした文字から戻す</button></span>
+    </div>
+    <div id="pasteBox" hidden>
+      <p class="small" style="margin:0">「数字と判定をコピー」で取っておいた文字を、そのまま貼り付けてください。行の名前・並び・数字・確認の数字を戻します（判定の行は読み飛ばします）。今この図に入っている行と数字は置き換わります。</p>
+      <textarea id="pasteText" rows="6" style="width:100%;font:inherit;font-size:.85rem;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;box-sizing:border-box"></textarea>
+      <div><button type="button" class="ib" style="width:auto;padding:0 12px;color:var(--plus)" id="pasteGo">この文字から戻す</button> <span class="small muted" id="pasteMsg"></span></div>
     </div>
     <p class="small">決算短信の表を上から順に、書いてあるとおりに入れます。行の名前と並びは、その会社の決算短信に合わせて直したり、足したり消したりできます。△の付いた数字は「△」ボタンを押して入れます。合計の行は自動で計算します。決算短信の合計の数字を「確認」に入れておくと、入れ忘れた行がないか分かります。入れた数字は自動で保存され、レビュー帳に戻ると反映されます。</p>
   </div>
@@ -716,6 +722,40 @@ function asText(){
   }
   return L.join("\n");
 }
+// 「数字と判定をコピー」の文字から行と数字を戻す
+function fromText(txt){
+  const L = txt.replace(/\r/g, "").split("\n"), head = L.find(l => /決算短信の図/.test(l)) || "";
+  const std = /米国基準/.test(head) ? "u" : /国際会計基準/.test(head) ? "i" : /日本基準/.test(head) ? "j" : STD, unit = /単位：億円/.test(head) ? "o" : "m", k = unit === "m" ? 100 : 1;
+  const num = t => { const x = String(t).replace(/[,，]/g, "").replace(/^[△▲−-]/, "-"); return isFinite(+x) ? +x / k : null; };
+  const tpl = TPL[std], out = {}; let cid = null, n = 0;
+  for (const raw of L){
+    if (/^■/.test(raw)){ if (/前の決算期/.test(raw)){ cid = null; continue; } n++; cid = n <= 6 ? "c" + n : null; if (cid) out[cid] = []; continue; }
+    if (!cid || !raw.trim() || /^判定/.test(raw)) continue;
+    const h = raw.match(/^(\s*)［(.+)］\s*$/); if (h){ out[cid].push({n:h[2], t:h[1] ? "h2" : "h"}); continue; }
+    const m = raw.match(/^(.+?)(（合計）|（小計）|（前の図から）)?：([△▲−-]?[\d,.]+)(?:　確認：(.*))?$/); if (!m) continue;
+    const name = m[1].trim(), kind = m[2], val = num(m[3]), T = (tpl[cid] || []).find(r => r.n === name && (kind === "（前の図から）" ? r.t === "c" : true));
+    if (kind === "（前の図から）"){ const c0 = (tpl[cid] || []).find(r => r.t === "c"); out[cid].push(c0 ? {...c0, n:name} : {n:name, t:"c", from:"op"}); continue; }
+    if (kind){ const row = {...(T && (T.t === "r" || T.t === "g") ? T : {}), n:name, t:kind === "（合計）" ? "r" : "g"}; if (/（参考）/.test(name)) row.ref = true;
+      if (m[4]){ const z = m[4].match(/決算短信は([△▲−-]?[\d,.]+)で/); row.chk = z ? num(z[1]) : val; if (row.chk != null && row.chk < 0 && row.t === "g") row.chk = row.chk; }
+      out[cid].push(row); continue; }
+    // 足す・引くの行：最初の並びに同じ名前の「引く」の行があれば引く行として戻す
+    if (T && T.t === "s"){ out[cid].push({...T, n:name, v:T.pm ? -val : Math.abs(val)}); }
+    else out[cid].push({...(T && T.t === "a" ? T : {}), n:name, t:"a", v:val});
+  }
+  const got = Object.keys(out).length; if (!got) return null;
+  for (const c of ["c1","c2","c3","c4","c5","c6"]) if (!out[c]) out[c] = clone(tpl[c]);
+  return {std, unit, rows:out};
+}
+document.getElementById("pasteOpen").addEventListener("click", () => { const b = document.getElementById("pasteBox"); b.hidden = !b.hidden; if (!b.hidden) document.getElementById("pasteText").focus(); });
+document.getElementById("pasteGo").addEventListener("click", () => {
+  const r = fromText(document.getElementById("pasteText").value), msg = document.getElementById("pasteMsg");
+  if (!r){ msg.textContent = "読み取れませんでした。「■ ① 〜」の見出しが入っているか確かめてください"; return; }
+  if (hasVal() && !confirm("今この図に入っている行と数字を、貼り付けた内容に置き換えます。よいですか？")) return;
+  STD = r.std; UNIT = r.unit; ROWS = r.rows; save(); build();
+  const n = Object.values(ROWS).reduce((a, rs) => a + rs.filter(x => x.v != null).length, 0);
+  document.getElementById("pasteText").value = ""; document.getElementById("pasteBox").hidden = true; alertBox(`${n}行の数字を戻しました。レビュー帳に戻ると保存されます。`);
+});
+function alertBox(t){ const d = document.createElement("div"); d.className = "card"; d.style.borderColor = "var(--ok)"; d.textContent = t; document.getElementById("cards").prepend(d); setTimeout(() => d.remove(), 8000); scrollTo(0, 0); }
 document.getElementById("copyAll").addEventListener("click", async e => {
   const b = e.currentTarget, t = asText();
   try { await navigator.clipboard.writeText(t); } catch(err){ const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
