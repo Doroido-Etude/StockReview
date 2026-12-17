@@ -322,20 +322,21 @@ const NS = "http://www.w3.org/2000/svg";
 const el = (tag, at, p) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; };
 const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
 const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; document.body.appendChild(tip);
-function draw(box, rows){
+function draw(box, rows, marks = []){
   box.innerHTML = "";
   if (!rows.some(r => (r.t === "a" || r.t === "s") && r.val != null)){ box.innerHTML = '<p class="empty">まだ数字が入っていません。下の「数字を入れる・直す」から入れると図になります。</p>'; return; }
   const show = rows.filter(r => r.t === "h" || r.t === "h2" ? false : r.t === "g" ? r.val !== 0 : (r.t === "a" || r.t === "s") ? r.val != null && r.val !== 0 : r.t === "c" ? r.has : true);
   const W = Math.max(box.clientWidth, 260), narrow = W < 560;
   const labelW = narrow ? 0 : 250, valW = narrow ? 0 : 70, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
-  const H = top + show.length * rowH + 8;
-  const vals = show.flatMap(r => [r.a, r.b]); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  marks = marks.filter(m => m.v != null && isFinite(m.v));
+  const H = top + show.length * rowH + 8 + marks.length * 18;
+  const vals = show.flatMap(r => [r.a, r.b]).concat(marks.map(m => m.v)); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
   const span = hi - lo || 1; lo -= span * .03; hi += span * .03;
   const x0 = narrow ? pad : labelW + pad, x1 = W - valW - pad, X = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
   const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, role:"img"}, box);
-  const step = niceStep((hi - lo) / (narrow ? 3 : 5));
+  const step = niceStep((hi - lo) / (narrow ? 3 : 5)), rowsBottom = top + show.length * rowH;
   for (let t = Math.ceil(lo / step) * step; t <= hi; t += step){
-    el("line", {x1:X(t), x2:X(t), y1:top - 6, y2:H - 6, class:Math.abs(t) < step / 1e6 ? "axis" : "grid"}, svg);
+    el("line", {x1:X(t), x2:X(t), y1:top - 6, y2:rowsBottom + 2, class:Math.abs(t) < step / 1e6 ? "axis" : "grid"}, svg);
     el("text", {x:X(t), y:top - 10, "text-anchor":"middle", class:"sub"}, svg).textContent = fmtT(t);
   }
   show.forEach((r, i) => {
@@ -372,9 +373,23 @@ function draw(box, rows){
     g.addEventListener("pointerenter", sh); g.addEventListener("pointermove", sh); g.addEventListener("focus", () => sh(null));
     g.addEventListener("pointerleave", () => tip.hidden = true); g.addEventListener("blur", () => tip.hidden = true);
   });
+  // 比べるための目安の線（②の「営業利益 × 0.7」など）
+  marks.forEach((m, k) => { const x = X(m.v), y2 = rowsBottom + 6 + k * 18;
+    el("line", {x1:x, x2:x, y1:top - 4, y2:y2, stroke:m.color || "var(--bad)", "stroke-width":1.5, "stroke-dasharray":"5 3"}, svg);
+    const tx = el("text", {x:Math.min(Math.max(x, pad + 60), W - pad - 60), y:y2 + 12, "text-anchor":"middle", class:"sub", fill:m.color || "var(--bad)", style:`fill:${m.color || "var(--bad)"};font-weight:600`}, svg); tx.textContent = `${m.label} ${fmtT(m.v)}`; });
 }
 addEventListener("scroll", () => tip.hidden = true, {passive:true});
 
+// ②の段差：営業利益 × 0.7 × 親会社の取り分（目安）と、毎年ある分だけを足した「実力の目安」
+function stepCalc(K, C){
+  if (!(K.op > 0 && K.ni != null && K.pre != null)) return null;
+  const share = K.niall > 0 ? K.ni / K.niall : 1, exp = K.op * .7 * share;
+  const sum = {rec:0, fx:0, one:0}, nm = {rec:[], fx:[], one:[]}; let head = "";
+  ((C && C.out.c2) || []).forEach(r => { if (r.t === "h" || r.t === "h2"){ head = r.n; return; } if ((r.t !== "a" && r.t !== "s") || r.val == null || !r.val || /法人税|法人所得税|非支配/.test(r.n + head)) return;
+    const k = recKind(r, head); sum[k] += r.val; if (Math.abs(r.val) >= Math.abs(K.op) * .01) nm[k].push(r.n.replace(/（.*?）/g, "")); });
+  const taxd = K.tax != null ? K.pre * .3 + K.tax : 0;
+  return {share, exp, sum, nm, taxd, core:(K.op + sum.rec) * .7 * share};
+}
 // ---- 判定（入っている数字だけで出す）----
 function verdicts(id, K, C){
   // 名前で行を探して合計（入っている行だけ）。なければ null
@@ -394,19 +409,14 @@ function verdicts(id, K, C){
   }
   if (id === "c2"){
     // 段差の大きさ：本業以外も一時的な損益もなく、税金が普通（30%）なら、最終利益は「営業利益 × 0.7」（非支配株主の分は除く）になるはず。それとの差で見る
-    if (has("op", "ni", "pre") && K.op > 0){
-      const share = has("niall") && K.niall > 0 ? K.ni / K.niall : 1, exp = K.op * .7 * share, g = K.ni / exp - 1, big = Math.abs(g) > .2;
-      // 営業利益〜税引前の行を「毎年ある／年による／1回きり」に分けて足す
-      const sum = {rec:0, fx:0, one:0}, nm = {rec:[], fx:[], one:[]}; let head = "";
-      ((C && C.out.c2) || []).forEach(r => { if (r.t === "h" || r.t === "h2"){ head = r.n; return; } if ((r.t !== "a" && r.t !== "s") || r.val == null || !r.val || /法人税|法人所得税|非支配/.test(r.n + head)) return;
-        const k = recKind(r, head); sum[k] += r.val; if (Math.abs(r.val) >= Math.abs(K.op) * .01) nm[k].push(r.n.replace(/（.*?）/g, "")); });
-      const taxd = has("tax") ? K.pre * .3 + K.tax : 0, parts = [];
+    const SC = stepCalc(K, C);
+    if (SC){ const {share, exp, sum, nm, taxd, core} = SC, g = K.ni / exp - 1, big = Math.abs(g) > .2;
       const rowsT = [], T = (label, v, names) => { if (Math.abs(v) >= Math.abs(K.op) * .01) rowsT.push(`<tr><td>${label}</td><td class="n">${fmtS(v)}</td><td class="muted">${names}</td></tr>`); };
       T("毎年ある", sum.rec, nm.rec.slice(0, 4).join("・")); T("年による", sum.fx, nm.fx.slice(0, 4).join("・")); T("1回きり", sum.one, nm.one.slice(0, 4).join("・")); T("税金の差", taxd, "普通（30%）より少ない分");
-      const core = (K.op + sum.rec) * .7 * share, cg = K.ni / core - 1;
-      V(big ? "warn" : "ok", `<b>段差</b>：営業利益 × 0.7${share < .999 ? "（非支配株主の分を除く）" : ""} ＝ ${fmtT(exp)} → 実際の最終利益 ${fmtT(K.ni)}（<b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>）。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}`
+      const cg = K.ni / core - 1, near = Math.abs(K.ni / K.op - 1) < .2;
+      V(big ? "warn" : "ok", `<b>段差</b>：最終利益を、営業利益から税金などを引いた<b>目安</b>（図の赤い点線）と比べる。<br>目安 ＝ 営業利益 ${fmtT(K.op)} × 0.7（税金30%を引く）${share < .999 ? ` × ${share.toFixed(2)}（子会社のほかの株主の取り分を引く。最終利益 ${fmtT(K.ni)} ÷ 当期純利益 ${fmtT(K.niall)}）` : ""} ＝ <b>${fmtT(exp)}</b><br>実際の最終利益 ${fmtT(K.ni)} は目安より <b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}${big && near ? `<br><span class="muted">営業利益と最終利益の金額が近いのは、本業以外のもうけと、税金・子会社のほかの株主の取り分がたまたま打ち消し合っているため。段差がないわけではない</span>` : ""}`
         + (big && rowsT.length ? `<table class="mt"><tr><th>差の内訳（税引前）</th><th></th><th></th></tr>${rowsT.join("")}</table>`
-          + `<b>実力の目安</b>（毎年ある分だけで計算）：${fmtT(core)}。` + (Math.abs(cg) > .2 ? `実際はこれより<b>${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多い → 来年は減りやすい" : "少ない → 来年は戻りやすい"}</b>` : "実際との差は2割以内 → 心配は小さい")
+          + `<b>実力の目安</b>（図の緑の点線。営業利益に毎年ある分だけを足して、同じように税金などを引いた額）：${fmtT(core)}。` + (Math.abs(cg) > .2 ? `実際はこれより<b>${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多い → 来年は減りやすい" : "少ない → 来年は戻りやすい"}</b>` : "実際との差は2割以内 → 心配は小さい")
           + `<br><span class="muted small">分け方は行の名前による目安。決算短信の前期の列にも同じ行があれば、毎年ある可能性が高い</span>` : "")); }
     if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op, ok = Math.abs(gap) <= Math.abs(K.op) * .1;
       V(ok ? "ok" : "warn", `経常利益 − 営業利益 = <b>${fmtS(gap)}${uName()}</b>。` + (ok ? "本業以外の影響は少なく、経常利益は本業の実力に近い" : "本業以外（利息・為替・持分法など）の影響が大きい。為替などは毎年変わるので、来年の利益が読みにくい。営業外収益・費用の中身を見る")); }
@@ -619,7 +629,8 @@ function refresh(C = calcAll()){
   compareHtml();
   const LL = linkAll(C); renderLinks(LL);
   for (const [id] of CARDS){
-    draw(document.getElementById(`ch-${id}`), C.out[id]);
+    const SC = id === "c2" ? stepCalc(C.K, C) : null;
+    draw(document.getElementById(`ch-${id}`), C.out[id], SC ? [{v:SC.exp, label:"目安（営業利益×0.7" + (SC.share < .999 ? "×親会社の取り分" : "") + "）", color:"var(--bad)"}, {v:SC.core, label:"実力の目安（毎年ある分も足す）", color:"var(--ok)"}] : []);
     const vs = verdicts(id, C.K, C);
     document.getElementById("v-" + id).innerHTML = (vs.length ? vs : [["na","—","数字を入れると判定が出ます"]]).map(([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`).join("");
     document.querySelectorAll(`.r[data-id="${id}"]`).forEach(div => { const r = C.out[id][+div.dataset.i], c = div.querySelector("[data-calc]"); if (!r || !c) return;
