@@ -1224,7 +1224,7 @@ document.addEventListener("click", ev => { if (ev.target.closest && ev.target.cl
 document.addEventListener("click", ev => {
   if (!ev.target.closest || !ev.target.closest("[data-fsfig]") || !S.sel) return;
   const raw = ctxRaw(); if (!raw) return;
-  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", d:raw.fs || {}, unit:raw.fsUnit || "m"};
+  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", crit:fsCrit(raw), d:raw.fs || {}, unit:raw.fsUnit || "m"};
   const bt = ev.target.closest("[data-fsfig]"), code = S.sel.code;
   // 年次レビューから：その年の決算期がなければ作ってから開く
   if (bt.dataset.fsnew){ const Y = bt.dataset.fsnew, mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36);
@@ -1247,6 +1247,11 @@ function fsSumHtml(r, label){
   return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(x => { const st = Array.isArray(x) ? x[0] : x.s, t = Array.isArray(x) ? x[1] : x.t; return `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`; }).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
 }
 function studyForYear(code, Y){ const pk = reviewPk(code, Y); return studyList(code).find(r => pkOf(r, code) === pk) || studyList(code).find(r => r.year === Y) || null; }
+// 決算短信の図の判定にも、ざっと見る・本レビューと同じ基準（設定と業種別の基準）を使う
+function fsCrit(e){ const st = S.settings, g = relaxOf(e);
+  if (g && g.id === "infra") return {opm:[st.infraOpm, st.infraOpm - 2, "電力・ガス・不動産の基準"], eq:[st.infraEq, st.infraEq - 5, "電力・ガス・不動産の基準"]};
+  if (g && g.id !== "fin") return {opm:[st.tradeOpm, st.tradeOpm - 1, "卸売・小売の基準"], eq:[st.tradeEq, st.tradeEq - 5, "卸売・小売の基準"]};
+  return {opm:[st.opmMin, 5, "レビュー帳の基準"], eq:[st.eqMin, 30, "レビュー帳の基準"]}; }
 function fsCount(fs){ return fs && fs.rows ? Object.values(fs.rows).reduce((a, rs) => a + rs.filter(r => r.v != null).length, 0) : 0; }
 // Firestore は「配列の中の配列」を保存できないので、決算短信の図のデータからなくす
 function fsSafe(d){ const x = JSON.parse(JSON.stringify(d || {})); if (x.sum && Array.isArray(x.sum.top)) x.sum.top = x.sum.top.map(a => Array.isArray(a) ? {s:a[0], t:a[1]} : a); return x; }
