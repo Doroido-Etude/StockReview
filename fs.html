@@ -173,6 +173,11 @@ function makeTpl(std){
     const rows = out[cid]; let c = 0, at = -1; rows.forEach((r, i) => { if (re.test(r.n) && ++c === nth) at = i; });
     if (at >= 0) rows.splice(at + 1, 0, ...add.map(([n, t]) => ({n, t})));
   });
+  // 日本基準の固定資産は、決算短信と同じく「有形・無形・投資その他」に分ける（のれんは無形固定資産の中）
+  if (std === "j"){ const r5 = out.c5, a = r5.findIndex(r => r.n === "有形固定資産"), b = r5.findIndex(r => r.n === "固定資産合計");
+    if (a > 0 && b > a){ const pick = n => r5.slice(a, b).find(r => r.n === n) || {n, t:"a"};
+      r5.splice(a, b - a, pick("有形固定資産"), {n:"無形固定資産", t:"h2"}, pick("のれん"), {n:"その他", t:"a"}, {n:"無形固定資産合計", t:"g"},
+        {n:"投資その他の資産", t:"h2"}, pick("投資有価証券"), pick("退職給付に係る資産"), pick("繰延税金資産"), {n:"その他", t:"a"}, {n:"貸倒引当金", t:"a"}, {n:"投資その他の資産合計", t:"g"}); } }
   return out;
 }
 // 米国基準（コマツなど）：損益計算書は経常利益がなく、キャッシュ・フロー計算書は当期純利益から始まり、小計がない
