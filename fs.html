@@ -168,7 +168,25 @@ function makeTpl(std){
   });
   return out;
 }
-const TPL = {j:makeTpl("j"), i:makeTpl("i")};
+// 米国基準（コマツなど）：損益計算書は経常利益がなく、キャッシュ・フロー計算書は当期純利益から始まり、小計がない
+const UA = (n, k, x) => ({n, t:"a", ...(k ? {k} : {}), ...(x || {})}), US = (n, k, x) => ({n, t:"s", ...(k ? {k} : {}), ...(x || {})}), UR = (n, k, x) => ({n, t:"r", ...(k ? {k} : {}), ...(x || {})}), UG = (n, k, x) => ({n, t:"g", ...(k ? {k} : {}), ...(x || {})}), UH = n => ({n, t:"h"});
+const TPL_U = {
+  c1:[UA("売上高", "sales"), US("売上原価", "cogs"), UR("（参考）売上総利益", "gross", {ref:true}), US("販売費及び一般管理費", "sga"), US("長期性資産の減損"), UA("その他の営業収益（費用）－純額"), UR("営業利益", "op")],
+  c2:[{n:"営業利益", t:"c", from:"op"}, UH("その他の収益（費用）"), UA("受取利息及び受取配当金"), UA("支払利息"), UA("その他－純額"), UG("その他の収益（費用）－純額"), UR("税引前当期純利益", "pre"),
+      UH("法人税等"), US("当年度分", "", {pm:true}), US("繰延分", "", {pm:true}), UG("法人税等合計", "tax"), UA("持分法投資損益"), UR("当期純利益", "ni_all"), US("非支配持分に帰属する当期純利益", "", {pm:true}), UR("当社株主に帰属する当期純利益", "ni")],
+  c3:[{n:"当期純利益", t:"c", from:"niall"}, UA("減価償却費等", "dep"), UA("繰延税金"), UA("有価証券評価損益"), UA("固定資産売却損益"), UA("固定資産除却損"), UA("長期性資産の減損"), UA("持分法投資損益（受取配当金控除後）"),
+      UH("資産及び負債の増減"), UA("受取手形及び売掛金の増減"), UA("棚卸資産の増減"), UA("支払手形及び買掛金の増減"), UA("未払法人税等の増減"), UA("その他"), UR("営業活動によるキャッシュ・フロー", "ocf")],
+  c4:[{n:"営業活動によるキャッシュ・フロー", t:"c", from:"ocf"}, UH("投資活動"), UA("固定資産の購入", "i_ppe"), UA("固定資産の売却"), UA("投資有価証券の購入"), UA("投資有価証券の売却"), UA("子会社株式の取得"), UA("定期預金の純増減"), UA("その他"),
+      UG("投資活動によるキャッシュ・フロー", "icf"), UR("（参考）フリーキャッシュフロー", "fcf", {ref:true}), UH("財務活動"), UA("短期債務の増減"), UA("長期債務による調達"), UA("長期債務の返済"), UA("配当金の支払", "f_div"), UA("自己株式の取得", "f_tsy"),
+      UA("非支配持分への配当金の支払"), UA("その他"), UG("財務活動によるキャッシュ・フロー", "ffin"), UA("為替変動の現金及び現金同等物に対する影響額"), UR("現金及び現金同等物の純増減額", "chg"), UA("現金及び現金同等物の期首残高"), UR("現金及び現金同等物の期末残高")],
+  c5:[UH("流動資産"), UA("現金及び現金同等物", "b_cash"), UA("定期預金"), UA("受取手形及び売掛金", "b_recv"), UA("棚卸資産", "b_inv"), UA("その他の流動資産"), UG("流動資産合計", "b_ca"),
+      UA("長期売上債権"), UH("投資"), UA("関連会社に対する投資及び貸付金"), UA("投資有価証券"), UA("その他"), UG("投資合計"),
+      UA("有形固定資産－減価償却累計額控除後"), UA("オペレーティング・リース使用権資産"), UA("営業権", "b_gw"), UA("その他の無形固定資産"), UA("繰延税金及びその他の資産"), UR("資産合計", "b_ta")],
+  c6:[UH("流動負債"), UA("短期債務", "", {debt:true}), UA("1年以内に期限の到来する長期債務", "", {debt:true}), UA("支払手形及び買掛金"), UA("未払法人税等"), UA("オペレーティング・リース負債"), UA("その他の流動負債"), UG("流動負債合計", "l_cl"),
+      UH("固定負債"), UA("長期債務", "", {debt:true}), UA("退職給付債務"), UA("オペレーティング・リース負債"), UA("繰延税金及びその他の負債"), UG("固定負債合計"), UR("負債合計", "l_tl"),
+      UH("純資産"), UA("資本金"), UA("資本剰余金"), UA("利益剰余金"), UA("その他の包括利益（損失）累計額"), UA("自己株式"), UG("株主資本合計", "e_own"), UA("非支配持分", "e_nci"), UG("純資産合計", "e_na"), UR("負債及び純資産合計")]
+};
+const TPL = {j:makeTpl("j"), i:makeTpl("i"), u:TPL_U};
 const CARDS = [
   ["c1", {j:"① 売上〜営業利益：本業で稼ぐ力はあるか", i:"① 売上〜営業利益：本業で稼ぐ力はあるか"},
     {j:"売上から、作る費用と売る費用を引いて、どれだけ残るかを見ます。営業利益率が高いほど本業が強い会社です（10%以上なら強い）。", i:"売上から、作る費用と売る費用を引いて、どれだけ残るかを見ます。営業利益率が高いほど本業が強い会社です（10%以上なら強い）。国際会計基準では一時的な損益も「その他の収益・その他の費用」として営業利益の中に入るので、その大きさも見ます。"},
@@ -500,7 +518,7 @@ function build(){
   document.getElementById("ttl").textContent = `${O.name || O.code} の決算短信の図`;
   document.getElementById("sub").textContent = O.fy ? `決算期：${O.fy}` : "どの決算期の数字かは、レビュー帳で入れておくと分かりやすくなります";
   const seg = (box, items, curv, fn) => { const b = document.getElementById(box); b.replaceChildren(...items.map(([k, l]) => { const x = document.createElement("button"); x.type = "button"; x.textContent = l; x.setAttribute("aria-pressed", String(k === curv)); x.addEventListener("click", () => fn(k)); return x; })); };
-  seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"]], STD, k => { if (k === STD) return;
+  seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"],["u","米国基準"]], STD, k => { if (k === STD) return;
     if (hasVal() && !confirm("会計基準を切り替えると、行の並びがその会計基準の形に変わり、入れた数字は消えます。切り替えますか？")) return;
     STD = k; ROWS = clone(TPL[STD]); save(); build(); });
   seg("unitseg", [["m","百万円（決算短信のまま）"],["o","億円"]], UNIT, k => { UNIT = k; save(); build(); });
@@ -508,7 +526,7 @@ function build(){
   // 作り直しても、開いていた入力欄は開いたまま・スクロール位置もそのまま
   const first = !document.querySelector("details.inp"), openNow = new Set([...document.querySelectorAll("details.inp")].filter(d => d.open).map(d => d.closest("section").id)), sy = scrollY;
   document.getElementById("cards").innerHTML = CARDS.map(([id, t, d, src]) => `<section class="card" id="card-${id}">
-      <h2>${t[STD]}</h2><p class="small">${d[STD]}</p><p class="small muted">入れる表：${src[STD]}</p>
+      <h2>${t[STD] || t.j}</h2><p class="small">${d[STD] || d.j}</p><p class="small muted">入れる表：${src[STD] || src.j}</p>
       <div class="legend"><span><i class="sw" style="background:var(--total)"></i>合計</span><span><i class="sw" style="background:var(--plus)"></i>足された</span><span><i class="sw" style="background:var(--minus)"></i>引かれた</span><span><i class="sw g"></i>小計</span><span>単位：${uName()}</span></div>
       <div class="chart" id="ch-${id}"></div>
       <div class="verdicts" id="v-${id}"></div>
@@ -522,7 +540,7 @@ function build(){
   document.getElementById("cards").insertAdjacentHTML("afterbegin", `<section class="card" id="card-cmp"><h2>前の決算期と比べる</h2><div id="cmp"></div></section>`);
   document.getElementById("cards").insertAdjacentHTML("beforeend", `<section class="card" id="card-links"><h2>表どうしのつながり</h2><p class="small muted">①〜⑥の図には、同じものを別の見方で数えている行があります。図の行の名前に付いた「⇄番号」が同じ行どうしがつながっています。棒にカーソルを当てても出ます。</p><div id="links"></div></section>`);
   document.querySelectorAll(".r[data-id]").forEach(bindRow);
-  document.querySelectorAll("[data-reset]").forEach(b => b.addEventListener("click", () => { const id = b.dataset.reset, t = CARDS.find(c => c[0] === id)[1][STD];
+  document.querySelectorAll("[data-reset]").forEach(b => b.addEventListener("click", () => { const id = b.dataset.reset, t = CARDS.find(c => c[0] === id)[1][STD] || CARDS.find(c => c[0] === id)[1].j;
     if (!confirm(`「${t}」に入れた数字と、足したり直したりした行を全部消して、最初の並びに戻します。ほかの図はそのままです。よいですか？`)) return;
     ROWS[id] = clone(TPL[STD][id]); save(); build(); }));
   refresh(C);
@@ -681,11 +699,11 @@ function startDrag(ev, div, id, from){
 }
 // 入れた数字・合計・判定を文字にしてコピー（Claudeに見せる用）
 function asText(){
-  const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : "日本基準"}　単位：${uName()}`];
+  const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : STD === "u" ? "米国基準" : "日本基準"}　単位：${uName()}`];
   if (O.prev && O.prev.d && O.prev.d.rows){ const a = mets(calcAll(O.prev.d.rows)), b = mets(calcAll()); L.push("", `■ 前の決算期（${O.prev.fy || ""}）と比べる`);
     b.forEach((m, i) => { if (m[2] == null && a[i][2] == null) return; const f = v => v == null ? "—" : m[0] === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : m[4] === "pct" ? pct(v) : m[4] === "day" ? Math.round(v) + "日" : m[4] === "x" ? v.toFixed(2) + "倍" : fmtT(v); L.push(`${m[1]}：${f(a[i][2])} → ${f(m[2])}`); }); }
   for (const [id, t] of CARDS){
-    L.push("", "■ " + t[STD]);
+    L.push("", "■ " + (t[STD] || t.j));
     C.out[id].forEach(r => {
       if (r.t === "h" || r.t === "h2"){ L.push(`${r.t === "h2" ? "　" : ""}［${r.n}］`); return; }
       if ((r.t === "a" || r.t === "s") && r.val == null) return;
