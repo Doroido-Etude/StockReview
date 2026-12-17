@@ -1110,7 +1110,7 @@ function setSaving(t){ const el = $("#savestate"); if (el) el.textContent = t; }
 function queue(fn){ chain = chain.then(fn).catch(err => {
   if (err && err.code === "invalid_argument") { S.readOnly = true; setSaving("閲覧のみ（保存できません）"); }
   else if (err && err.code === "quota_exceeded") { toast("保存できる容量の上限に達しました。不要な候補や年を削除してください"); }
-  else { setSaving("保存に失敗しました"); toast("保存できませんでした。時間をおいてもう一度編集してください"); }
+  else { setSaving("保存に失敗しました"); toast("保存できませんでした。時間をおいてもう一度編集してください" + (err && err.message ? "（" + String(err.message).slice(0, 80) + "）" : "")); try { console.error(err); } catch(e) {} }
 }); return chain; }
 const pendFns = {};
 function debounce(key, fn, ms = 600){ clearTimeout(timers[key]); setSaving("未保存の変更あり"); pendFns[key] = fn; timers[key] = setTimeout(() => { delete pendFns[key]; queue(async () => { await fn(); setSaving(S.live ? "保存済み" : "この表示では保存されません"); }); }, ms); }
@@ -1233,7 +1233,8 @@ document.addEventListener("click", ev => {
     // 前の決算期：同じ銘柄の、この決算期より前に作った図
     const cpk = pkOf(r, code), withFs = studyList(code).filter(x => x.id !== sid && x.fs && x.fs.rows);
     const prev = (cpk && withFs.find(x => pkOf(x, code) === prevPk(cpk))) || withFs.filter(x => cpk && pkOf(x, code) && pkSort(pkOf(x, code)) < pkSort(cpk) && pkOf(x, code).slice(-2) === cpk.slice(-2))[0] || null;
-    o = {...o, study:sid, fy:r.period || "", d:r.fs || {}, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null}; }
+    let dd = r.fs || {}; try { const k0 = JSON.parse(localStorage.getItem("kf_fs")); if (k0 && k0.code === code && k0.study === sid && fsCount(k0.d) > fsCount(dd)) dd = k0.d; } catch(e) {}
+    o = {...o, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
@@ -1243,20 +1244,25 @@ function fsSumHtml(r, label){
   const sm = r && r.fs && r.fs.sum, n = r ? fsCount(r.fs) : 0;
   if (!r || !n) return "";
   const head = sm ? `${sm.bad ? `<span class="chip bad">× ${sm.bad}</span> ` : ""}${sm.warn ? `<span class="chip warn">△ ${sm.warn}</span> ` : ""}${!sm.bad && !sm.warn ? `<span class="chip ok">気になる点なし</span>` : ""}` : `<span class="small muted">判定のまとめは、図を一度開き直すと出ます</span>`;
-  return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(([st, t]) => `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
+  return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(x => { const st = Array.isArray(x) ? x[0] : x.s, t = Array.isArray(x) ? x[1] : x.t; return `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`; }).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
 }
 function studyForYear(code, Y){ const pk = reviewPk(code, Y); return studyList(code).find(r => pkOf(r, code) === pk) || studyList(code).find(r => r.year === Y) || null; }
 function fsCount(fs){ return fs && fs.rows ? Object.values(fs.rows).reduce((a, rs) => a + rs.filter(r => r.v != null).length, 0) : 0; }
+// Firestore は「配列の中の配列」を保存できないので、決算短信の図のデータからなくす
+function fsSafe(d){ const x = JSON.parse(JSON.stringify(d || {})); if (x.sum && Array.isArray(x.sum.top)) x.sum.top = x.sum.top.map(a => Array.isArray(a) ? {s:a[0], t:a[1]} : a); return x; }
 function applyFs(){
   let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
+  // 保存に失敗して消えた図を、この端末に残っている分から戻す
+  if (o.study && !o.dirty && !S.readOnly && fsCount(o.d) > 0){ const r0 = ((S.memos[o.code] || {}).study || {})[o.study]; if (r0 && fsCount(r0.fs) < fsCount(o.d)){ o.dirty = true; S._fsRecovered = o.name || o.code; } }
   const back = /[?&]fsback=1/.test(location.search); if (!o.dirty && !back) return;
   const t = o.study ? ((S.memos[o.code] || {}).study || {})[o.study] : o.kind === "watch" ? S.watch && S.watch[o.code] : S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code];
   if (!t || (o.kind !== "watch" && !(S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code]))) return;
   if (o.dirty && !S.readOnly){
-    if (o.study){ const mm = S.memos[o.code] = {...(S.memos[o.code] || {})}, st = {...(mm.study || {})}; st[o.study] = {...st[o.study], fs:o.d || {}, fsUnit:o.unit || "m", updatedAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); saveMemo(o.code); }
-    else { t.fs = o.d || {}; t.fsUnit = o.unit || "m";
+    if (o.study){ const mm = S.memos[o.code] = {...(S.memos[o.code] || {})}, st = {...(mm.study || {})}; st[o.study] = {...st[o.study], fs:fsSafe(o.d), fsUnit:o.unit || "m", updatedAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); saveMemo(o.code); }
+    else { t.fs = fsSafe(o.d); t.fsUnit = o.unit || "m";
     if (o.kind === "watch") saveWatch(o.code); else { const y0 = S.year; S.year = o.year; saveEntry(o.code); S.year = y0; } }
-    o.dirty = false; try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) {} }
+    o.dirty = false; try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) {}
+    if (S._fsRecovered){ toast(`保存できていなかった「${S._fsRecovered}」の決算短信の図を、この端末に残っていた分から戻しました`); S._fsRecovered = null; } }
   if (back){ window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; if (o.study) S.studyId = o.study; openDrawer(o.kind, o.code, o.back || (o.study ? "study" : o.kind === "watch" ? "quick" : "num")); }
 }
 addEventListener("storage", ev => { if (ev.key === "kf_fs" && S.loaded) applyFs(); });

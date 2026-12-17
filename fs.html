@@ -607,7 +607,7 @@ function summary(){
       if (st === "ok") out.ok++;
       const t = NUM[+id.slice(1)] + " " + h.replace(/<table[\s\S]*?<\/table>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").split("。")[0];
       if (st === "bad"){ out.bad++; bads.push(t); } else if (st === "warn"){ out.warn++; warns.push(t); } });
-    out.top = [...bads.map(t => ["bad", t]), ...warns.map(t => ["warn", t])].slice(0, 5);
+    out.top = [...bads.map(t => ({s:"bad", t})), ...warns.map(t => ({s:"warn", t}))].slice(0, 5);
     const m = mets(C); out.m = Object.fromEntries(m.filter(x => x[2] != null).map(x => [x[0], Math.round(x[2] * 10000) / 10000]));
     return out;
   } catch(e){ return null; }
