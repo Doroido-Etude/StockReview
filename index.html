@@ -237,6 +237,8 @@ td.c-up{background:var(--ok-soft)} td.c-down{background:var(--bad-soft)}
 .links .lrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
 .links .lrow a{word-break:break-all}
 .qlinks{display:flex;gap:6px;flex-wrap:wrap}
+.dlinks{margin-top:-4px} .dlinks a.mine{background:var(--accent-soft, var(--ok-soft))}
+@media (max-width:640px){.dlinks{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.dlinks a{white-space:nowrap}}
 .qlinks a{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;text-decoration:none}
 .critrow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
 .pasttbl input{width:96px}
@@ -2503,8 +2505,7 @@ function renderDrawer(){
         <p class="small muted" style="margin:8px 0 0">本レビューへ進むと、ここで入れた数値と○△×はそのまま引き継がれます。見送っても記録は「見送り」タブに残ります。</p></div>`;
   } else if (S.dtab === "sum"){
     const ml = Array.isArray(m.links) ? m.links : [];
-    const linksBox = `<div class="dsec"><h4>よく使うページ</h4>
-        ${QLINKS(e.code).length ? `<div class="qlinks">${QLINKS(e.code, e.name).map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}</div>` : ""}
+    const linksBox = `<div class="dsec"><h4>よく使うページを追加・削除<span class="small" style="font-weight:400">ここで追加したページは、上の銘柄名の下に並び、どのタブからも開けます</span></h4>
         <div class="links" style="margin-top:8px">${ml.map((x, i) => `<div class="lrow"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label || x.url)} ↗</a>${x.label ? `<span class="small muted">${esc(x.url)}</span>` : ""}${S.readOnly ? "" : `<button class="btn sm" type="button" data-lkdel="${i}">削除</button>`}</div>`).join("")}</div>
         ${S.readOnly ? "" : `<div class="toolbar" style="margin:8px 0 0"><input id="lkName" type="text" placeholder="名前（例：会社のIRページ）" style="width:200px"><input id="lkUrl" type="url" placeholder="https://..." style="flex:1;min-width:220px"><button class="btn" type="button" id="lkAdd">追加</button></div>`}
         <p class="small" style="margin:4px 0 0">年をまたいで残ります。いくつでも追加できます。</p></div>`;
@@ -2726,7 +2727,8 @@ function renderDrawer(){
   const prevBody = aside.querySelector(".dbody"), keepScroll = prevBody && aside.dataset.tab === S.dtab ? prevBody.scrollTop : 0;
   aside.dataset.tab = S.dtab; aside.classList.toggle("full", !!S.full); aside.setAttribute("aria-label", e.name || e.code);
   aside.innerHTML = `<div class="dhead"><div><h3>${esc(e.name || "（名称未入力）")}</h3><div class="small mono">${esc(/^new-/.test(e.code) ? "コード未入力" : e.code)}・${esc(e.sector || "業種未設定")}・${isW ? "買う候補" : esc(S.year) + "年"}・${cycleOf(e)}${e.archived ? `・<span class="chip na tiny">${isW && e.qResult === "stop" ? "見送り" : "アーカイブ中"}</span>` : ""}</div></div>
-      <div style="margin-left:auto;display:flex;gap:8px;align-items:center">${chip(s.judge)}${isW && !isQ && !e.archived && !S.readOnly ? `<button class="btn" type="button" id="wStop" title="買わないと決めたら押す。記録は「見送り」タブに残ります">見送る</button>` : ""}<button class="btn iconbtn" type="button" id="drUndo"${UNDO.stack.length && !S.readOnly ? "" : " disabled"} title="1つ前に戻す（Ctrl+Z）" aria-label="1つ前に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button class="btn iconbtn" type="button" id="fullBtn" aria-pressed="${!!S.full}" title="${S.full ? "元の幅に戻す" : "全画面で見る"}" aria-label="${S.full ? "元の幅に戻す" : "全画面で見る"}"><svg viewBox="0 0 24 24" aria-hidden="true">${S.full ? '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>' : '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>'}</svg></button><button class="btn iconbtn" type="button" data-close title="閉じる（Esc）" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg></button></div></div>
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center">${chip(s.judge)}${isW && !isQ && !e.archived && !S.readOnly ? `<button class="btn" type="button" id="wStop" title="買わないと決めたら押す。記録は「見送り」タブに残ります">見送る</button>` : ""}<button class="btn iconbtn" type="button" id="drUndo"${UNDO.stack.length && !S.readOnly ? "" : " disabled"} title="1つ前に戻す（Ctrl+Z）" aria-label="1つ前に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button class="btn iconbtn" type="button" id="fullBtn" aria-pressed="${!!S.full}" title="${S.full ? "元の幅に戻す" : "全画面で見る"}" aria-label="${S.full ? "元の幅に戻す" : "全画面で見る"}"><svg viewBox="0 0 24 24" aria-hidden="true">${S.full ? '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>' : '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>'}</svg></button><button class="btn iconbtn" type="button" data-close title="閉じる（Esc）" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg></button></div>${(() => { if (/^new-/.test(e.code)) return ""; const ml2 = ((S.memos[e.code] || {}).links) || [], q = QLINKS(e.code, e.name);
+        return q.length || ml2.length ? `<div class="qlinks dlinks" style="flex-basis:100%">${q.map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${ml2.map(x => `<a class="mine" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label || x.url)} ↗</a>`).join("")}</div>` : ""; })()}</div>
     <div class="dtabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-dtab="${k}" aria-selected="${S.dtab === k}">${l}</button>`).join("")}</div>
     <div class="dbody">${body}</div>`;
   // 表のカード化などを先に済ませてから位置を戻す（後で形が変わると、入力のあと勝手にスクロールしたように見える）
