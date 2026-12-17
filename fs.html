@@ -566,7 +566,7 @@ function verdicts(id, K, C){
       const azu = sumBy("c6", AZU_RE) || 0, usable = K.cash != null ? K.cash - (K.debt || 0) - azu : null;
       // 会社の買収：営業CFの1割以上なら大きい買収。前の年の図でも大きい買収があれば「毎年の投資」、なければ「1回きり」とみなす
       const ma = sumBy("c4", MA_RE), big = ma != null && ma < 0 && -ma >= Math.abs(K.ocf) * .1;
-      let maPrev = null; if (big && O.prev && O.prev.d && O.prev.d.rows){ try { const pc = calcAll(O.prev.d.rows), pk = pc.K, pm = (pc.out.c4 || []).reduce((t, r) => (r.t === "a" || r.t === "s") && r.val != null && MA_RE.test(r.n) ? t + r.val : t, 0); if (pk.ocf != null) maPrev = pm < 0 && -pm >= Math.abs(pk.ocf) * .1; } catch(e) {} }
+      let maPrev = null, pmv = 0, pocf = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pc = calcAll(O.prev.d.rows); pocf = pc.K.ocf ?? null; pmv = (pc.out.c4 || []).reduce((t, r) => (r.t === "a" || r.t === "s") && r.val != null && MA_RE.test(r.n) ? t + r.val : t, 0); if (pocf != null) maPrev = pmv < 0 && -pmv >= Math.abs(pocf) * .1; } catch(e) {} }
       const one = big && maPrev !== true;
       const judge = b => { const short = ret - b, yrs = short > 0 && usable != null ? usable / short : null; let st, msg;
         if (!ret){ st = b > 0 ? "ok" : "warn"; msg = b > 0 ? "稼いだお金はプラス" : "稼いだお金がマイナス"; }
@@ -575,17 +575,21 @@ function verdicts(id, K, C){
         else if (usable != null && usable > 0 && yrs >= 5){ st = "warn"; msg = `配当が稼いだお金を超えているが、手元のお金で約${Math.round(yrs)}年払える。一時的なら心配は小さい`; }
         else { st = "bad"; msg = usable != null && usable <= 0 ? "配当が稼いだお金を超え、手元に使えるお金もない。借金で払っている状態が続けば減配の心配" : `配当が稼いだお金を超え、手元のお金でも約${yrs != null ? Math.round(yrs * 10) / 10 : "?"}年しか持たない。続けば減配の心配`; }
         return {st, msg, short, yrs}; };
-      const J0 = judge(base), J = one ? judge(base - ma) : J0;
+      // 3段階：買収を含めてもまかなえる → そのまま／買収を除けばまかなえる → △／除いてもまかなえない → 買収を含めた判定
+      const J0 = judge(base), Jx = one ? judge(base - ma) : J0, split = one && J0.st !== "ok" && Jx.st === "ok", J = split ? Jx : J0;
       const R = (l, v, note, b) => `<tr${b ? ' class="b"' : ""}><td>${l}</td><td class="n">${v}</td><td class="muted">${note || ""}</td></tr>`;
       const rows = [R("営業CF", fmtT(K.ocf)), R(`投資CF${runyo ? "（運用を除く）" : ""}`, fmtS(K.icf - (runyo || 0)), runyo ? `定期預金や株の売り買い ${fmtS(runyo)} は、お金の置き場所を変えただけなので除く` : ""),
-        big ? R("　うち会社の買収", fmtS(ma), one ? (maPrev === false ? "前の年はしていないので、1回きりとみなす" : "1回きりとみなす（前の年の図があると、毎年しているか確かめられる）") : "前の年もしているので、毎年の投資として数える") : "",
-        useL ? R("リース負債の返済", fmtS(K.lease), "国際会計基準では賃料の支払いがここに入る") : "", R(one ? "稼いだお金（FCF・買収を除く）" : "稼いだお金（FCF）", fmtT(one ? base - ma : base), one ? `買収を含めると ${fmtS(base)}` : "", true),
+        big ? R("　うち会社の買収", fmtS(ma), one ? (maPrev === false ? "前の年はしていない" : "前の年の図があると、毎年しているか確かめられる") : "前の年もしているので、毎年の投資として数える") : "",
+        useL ? R("リース負債の返済", fmtS(K.lease), "国際会計基準では賃料の支払いがここに入る") : "", R(split ? "稼いだお金（FCF・買収を除く）" : "稼いだお金（FCF）", fmtT(split ? base - ma : base), split ? `買収を含めると ${fmtS(base)}` : one ? `買収を除くと ${fmtS(base - ma)}` : "", true),
         ret ? R(buy ? "配当＋自社株買い" : "配当", "−" + fmtT(ret), buy ? `配当 ${fmtT(div)}、自社株買い ${fmtT(buy)}` : "") : "",
-        ret ? R(J.short > 0 ? "1年に足りない額" : "1年に余る額", fmtT(Math.abs(J.short)), one && J0.short > 0 ? `買収を含めると ${fmtT(J0.short)} 足りない` : "", true) : "",
+        ret ? R(J.short > 0 ? "1年に足りない額" : "1年に余る額", fmtT(Math.abs(J.short)), split && J0.short > 0 ? `買収を含めると ${fmtT(J0.short)} 足りない` : "", true) : "",
         J.short > 0 && usable != null ? R("使える手元のお金", fmtT(usable), `現金 ${fmtT(K.cash)} − 有利子負債 ${fmtT(K.debt || 0)}${azu ? ` − 預かっているお金 ${fmtT(azu)}` : ""}`) : "",
         J.yrs != null ? R("手元のお金で払える年数", usable > 0 ? `約${J.yrs >= 10 ? Math.round(J.yrs) : Math.round(J.yrs * 10) / 10}年` : "0年", usable > 0 ? "足りない額を手元のお金で埋め続けた場合" : "手元に使えるお金がなく、借金で払っている", true) : ""].join("");
-      const msg = one && J0.st !== J.st ? `1回きりの買収を除くと、${J.msg}。買収の年は、足りない分を手元の現金で払っている` : big && !one ? `${J.msg}（毎年のように会社を買っているので、買収も含めて判定）` : J.msg;
-      V(J.st, `<b>配当の安全性</b>：${msg}<table class="mt">${rows}</table>${has("chg") ? `<span class="muted small">現金（3か月以内の預金など）は1年で ${fmtS(K.chg)}。</span>` : ""}`, true);
+      const msg = split ? `本業で稼いだお金で配当${buy ? "と自社株買い" : ""}は払えているが、会社の買収と合わせると稼いだ以上に使っていて、手元の現金が減った。来年以降、買った会社で稼げているか（営業CFが増えたか、のれんの減損がないか）を見る`
+        : one ? `${J.msg}（会社の買収を除いても足りない）` : big && !one ? `${J.msg}（毎年のように会社を買っているので、買収も含めて判定）` : J.msg;
+      if (pocf != null && pmv < 0 && -pmv >= Math.abs(pocf) * .1){ const g = pocf ? (K.ocf - pocf) / Math.abs(pocf) : null, imp = sumBy("c3", /減損/);
+        V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収で ${fmtT(-pmv)} 使った。営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? (g >= 0 ? "+" : "−") + Math.round(Math.abs(g) * 100) + "%" : "—"}）。` + (g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
+      V(split ? "warn" : J.st, `<b>配当の安全性</b>：${msg}<table class="mt">${rows}</table>${has("chg") ? `<span class="muted small">現金（3か月以内の預金など）は1年で ${fmtS(K.chg)}。</span>` : ""}`, true);
     }
     if (has("fcf", "ocf", "icf") && K.fcf <= 0 && capex != null){
       const weak = K.ocf <= 0 || (has("ni") && K.ni > 0 && K.ocf / K.ni < .7), x = dep > 0 ? -capex / dep : null, grow = x != null && x >= 1.5;
