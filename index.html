@@ -749,7 +749,27 @@ const STUDY_STEPS = [
    sel:["hit","1年後：予想は当たったか",["当たった","一部当たった","外れた"]],
    f2:[["hitWhy","外れた理由・見落としていたこと",""]]}
 ];
-function studyList(code){ const st = (S.memos[code] && S.memos[code].study) || {}; return Object.entries(st).map(([id, r]) => ({id, ...r})).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")); }
+// ---- 決算期：銘柄ごとの決算月から「2026年3月期 本決算」のように決める。◯年のレビュー＝◯年に発表される本決算 ----
+const zen = s => String(s || "").replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+const Q_JA = {FY:"本決算", Q1:"第1四半期", Q2:"第2四半期", Q3:"第3四半期"}, Q_ORD = {Q1:1, Q2:2, Q3:3, FY:4};
+function fyMonthOf(code){ const m = S.memos[code] || {}; if (m.fyMonth) return +m.fyMonth;
+  for (const r of Object.values(m.study || {})){ const x = zen(r.period).match(/(\d{1,2})月期/); if (x) return +x[1]; }
+  for (const y of yearKeys()){ const e = ((S.years[y] || {}).entries || {})[code], x = e && zen(e.fy).match(/(\d{1,2})月期/); if (x) return +x[1]; }
+  return 3; }
+const pkMake = (y, m, q) => `${y}-${String(m).padStart(2, "0")}-${q}`;
+function pkLabel(pk){ if (!pk) return ""; const [y, m, q] = pk.split("-"); return `${y}年${+m}月期 ${Q_JA[q] || ""}`; }
+function pkParse(period, fm){ const t = zen(period), y = t.match(/(\d{4})年/) || t.match(/(\d{4})/); if (!y) return null; const mm = t.match(/(\d{1,2})月期/), q = t.match(/第?\s*([1-3一二三])\s*四半期|Q([1-3])/);
+  const qn = q ? ({"一":1, "二":2, "三":3}[q[1]] || +(q[1] || q[2])) : 0; return pkMake(y[1], mm ? +mm[1] : fm, qn ? "Q" + qn : "FY"); }
+function pkOf(r, code){ return r.pk || pkParse(r.period, fyMonthOf(code)); }
+const pkSort = pk => { if (!pk) return ""; const [y, m, q] = pk.split("-"); return `${y}-${m}-${Q_ORD[q] || 0}`; };
+// ◯年のレビュー ＝ ◯年に発表される本決算（11月・12月決算は、前の年の決算期）
+function reviewPk(code, Y){ const m = fyMonthOf(code); return pkMake(m >= 11 ? Number(Y) - 1 : Number(Y), m, "FY"); }
+const prevPk = pk => { const [y, m, q] = pk.split("-"); return `${+y - 1}-${m}-${q}`; };
+function studyList(code){ const st = (S.memos[code] && S.memos[code].study) || {}; return Object.entries(st).map(([id, r]) => ({id, ...r})).sort((a, b) => pkSort(pkOf(b, code)).localeCompare(pkSort(pkOf(a, code))) || (b.createdAt || "").localeCompare(a.createdAt || "")); }
+// 今までの自由入力の決算期を、読み取れるものだけ決算期の形にそろえる（1回だけ）
+function migratePk(){ if (S.readOnly || !S.memos) return; for (const code of Object.keys(S.memos)){ const m = S.memos[code], st = m && m.study; if (!st) continue; let ch = false; const st2 = {...st};
+  for (const id of Object.keys(st2)){ const r = st2[id]; if (r.pk) continue; const pk = pkParse(r.period, fyMonthOf(code)); if (pk){ st2[id] = {...r, pk, period:pkLabel(pk), periodOld:r.period}; ch = true; } }
+  if (ch){ S.memos[code] = {...m, study:st2}; saveMemo(code); } } }
 function studyText(code, r, m, name){
   const L = [`【${name}（${code}）決算を読む練習：${r.period || ""}】`];
   for (const st of STUDY_STEPS){
@@ -1196,7 +1216,7 @@ function startSync(db){
     S.loaded = true; setSaving(snap.metadata.hasPendingWrites ? "保存中…" : snap.metadata.fromCache ? "オフライン（つながったら保存されます）" : "保存済み");
     applyFs();
   });
-  sub("memos", "memos", () => applyFs()); sub("research", "research"); sub("watch", "watch", () => applyFs());
+  sub("memos", "memos", () => { if (!S._pkMig){ S._pkMig = true; migratePk(); } applyFs(); }); sub("research", "research"); sub("watch", "watch", () => applyFs());
   db.doc("settings/main").onSnapshot(d => { if (d.exists) S.settings = {...DEFAULT_SETTINGS, ...JSON.parse(JSON.stringify(d.data()))}; if (!editing()) render(); }, () => {});
 }
 document.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest("#logoutBtn")) logout(); });
@@ -1208,10 +1228,11 @@ document.addEventListener("click", ev => {
   const bt = ev.target.closest("[data-fsfig]"), code = S.sel.code;
   // 年次レビューから：その年の決算期がなければ作ってから開く
   if (bt.dataset.fsnew){ const Y = bt.dataset.fsnew, mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36);
-    st[id] = {period:raw.fy || `${Y}年の決算`, year:Y, createdAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); }
+    const pk = reviewPk(code, Y); st[id] = {pk, period:pkLabel(pk), year:Y, createdAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); }
   if (bt.dataset.fsfig === "study" || bt.dataset.fsnew){ const sid = bt.dataset.fsid || S.studyId, r = ((S.memos[code] || {}).study || {})[sid]; if (!r) return;
     // 前の決算期：同じ銘柄の、この決算期より前に作った図
-    const prev = studyList(code).filter(x => x.id !== sid && x.fs && x.fs.rows && (x.year && r.year ? x.year < r.year : (x.createdAt || "") < (r.createdAt || ""))).sort((a, b) => (b.year || b.createdAt || "").localeCompare(a.year || a.createdAt || ""))[0];
+    const cpk = pkOf(r, code), withFs = studyList(code).filter(x => x.id !== sid && x.fs && x.fs.rows);
+    const prev = (cpk && withFs.find(x => pkOf(x, code) === prevPk(cpk))) || withFs.filter(x => cpk && pkOf(x, code) && pkSort(pkOf(x, code)) < pkSort(cpk) && pkOf(x, code).slice(-2) === cpk.slice(-2))[0] || null;
     o = {...o, study:sid, fy:r.period || "", d:r.fs || {}, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
@@ -1224,7 +1245,7 @@ function fsSumHtml(r, label){
   const head = sm ? `${sm.bad ? `<span class="chip bad">× ${sm.bad}</span> ` : ""}${sm.warn ? `<span class="chip warn">△ ${sm.warn}</span> ` : ""}${!sm.bad && !sm.warn ? `<span class="chip ok">気になる点なし</span>` : ""}` : `<span class="small muted">判定のまとめは、図を一度開き直すと出ます</span>`;
   return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(([st, t]) => `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
 }
-function studyForYear(code, Y){ const z = s => String(s || "").replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)); return studyList(code).find(r => r.year === Y) || studyList(code).find(r => z(r.period).includes(Y + "年")) || null; }
+function studyForYear(code, Y){ const pk = reviewPk(code, Y); return studyList(code).find(r => pkOf(r, code) === pk) || studyList(code).find(r => r.year === Y) || null; }
 function fsCount(fs){ return fs && fs.rows ? Object.values(fs.rows).reduce((a, rs) => a + rs.filter(r => r.v != null).length, 0) : 0; }
 function applyFs(){
   let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
@@ -2563,7 +2584,9 @@ function renderDrawer(){
     const pastRow = (f, l, money) => { const arr = Array.isArray(P[f]) ? P[f] : [], pad = Array(Math.max(0, PN - arr.length)).fill(null).concat(arr).slice(-PN);
       return `<tr><td class="l">${l}</td>${pad.map((v, i) => `<td><input type="number" step="any" data-past="${f}.${i}"${money ? ' data-unit="oku"' : ""} value="${num(v) == null ? "" : money ? +(num(v) / 100).toFixed(4) : v}"></td>`).join("")}<td class="num">${money ? oku(num(e[f])) : num(e[f]) == null ? "—" : fmt(num(e[f]), 1)}</td></tr>`; };
     const buys = Array.isArray(e.buys) ? e.buys : [];
-    body = `${isW ? "" : `<div class="dsec"><label class="field" style="max-width:360px">どの決算の数字か<input type="text" data-f="fy" value="${esc(e.fy ?? "")}" placeholder="例：2026年3月期の実績"></label></div>`}
+    body = `${isW ? "" : `<div class="dsec"><div class="toolbar" style="margin:0;flex-wrap:wrap;align-items:center"><label class="field" style="flex-direction:row;align-items:center;gap:6px;margin:0">決算月<select id="fyMonth"${S.readOnly ? " disabled" : ""}>${[1,2,3,4,5,6,7,8,9,10,11,12].map(mo => `<option value="${mo}"${mo === fyMonthOf(e.code) ? " selected" : ""}>${mo}月</option>`).join("")}</select></label>
+        <span class="small">${esc(S.year)}年のレビューの数字は <b>${esc(pkLabel(reviewPk(e.code, S.year)))}</b> のもの（${fyMonthOf(e.code) >= 11 ? `${fyMonthOf(e.code)}月決算は、決算期の次の年の初めに発表されるので、${esc(S.year)}年に発表される前の年の決算期` : `${esc(S.year)}年に発表される本決算`}）。決算を読む・決算短信の図も、この決算期とつながります</span></div>
+        ${e.fy && !/月期/.test(e.fy) ? "" : ""}</div>`}
       ${finKind(e) ? "" : `<p class="small muted" style="margin:6px 0 0">決算短信の図（損益計算書・キャッシュ・フロー計算書・貸借対照表）は「決算を読む」タブで、決算期ごとに作れます。</p>`}
       <p class="small" style="margin:0">ここに入れた数字が、概要・レビュー・銘柄の比較・年ごとの比較のすべてで使われます。金額は<b>億円</b>で入れます（決算短信の「百万円」の数字は100で割る：23,781百万円 → 237.81億円）。</p>
       <p class="small muted" style="margin:4px 0 0">「決算短信サマリー情報」＝決算短信の最初にある、東証の参考様式に沿った表（経営成績・財政状態・キャッシュ・フローの状況・配当の状況・業績予想）。会社が違っても表の名前と項目は同じです。ただしIFRSの会社は、「自己資本」が「親会社の所有者に帰属する持分」、「自己資本比率」が「親会社所有者帰属持分比率」という名前になります。</p>
@@ -2677,12 +2700,14 @@ function renderDrawer(){
     body = `<p class="small" style="margin:0">決算短信を読んで、数字の理由から投資判断までつなげる練習用の型です。決算期ごとに1枚ずつ書けます（1の「稼ぎ方」は基本情報から引用）。</p>
       <div class="dsec" style="margin-top:10px"><h4>決算期</h4>
         <div class="toolbar" style="margin:0;flex-wrap:wrap">
-          ${list.length ? `<select id="stSel" aria-label="決算期を選ぶ">${list.map(r => `<option value="${esc(r.id)}"${cur && r.id === cur.id ? " selected" : ""}>${esc(r.period || "（決算期未入力）")}</option>`).join("")}</select>` : `<span class="small muted">まだありません。下で決算期を入れて追加してください</span>`}
-          <input type="text" id="stPeriod" placeholder="例：2026年3月期 本決算" style="flex:1;min-width:160px"${ro}>
+          ${list.length ? `<select id="stSel" aria-label="決算期を選ぶ">${list.map(r => `<option value="${esc(r.id)}"${cur && r.id === cur.id ? " selected" : ""}>${esc(pkOf(r, e.code) ? pkLabel(pkOf(r, e.code)) : (r.period || "") + "（決算期を選び直す）")}</option>`).join("")}</select>` : `<span class="small muted">まだありません。下で決算期を入れて追加してください</span>`}
+          ${(() => { const fm = fyMonthOf(e.code), dy = +reviewPk(e.code, S.year || String(new Date().getFullYear())).slice(0, 4), ys = []; for (let y = dy + 1; y >= dy - 5; y--) ys.push(y);
+            return `<span class="small muted">追加：</span><select id="stY" aria-label="年度"${ro}>${ys.map(y => `<option value="${y}"${y === dy ? " selected" : ""}>${y}年${fm}月期</option>`).join("")}</select><select id="stQ" aria-label="本決算か四半期か"${ro}>${["FY","Q1","Q2","Q3"].map(q => `<option value="${q}">${Q_JA[q]}</option>`).join("")}</select>`; })()}
           <button class="btn" type="button" id="stNew"${ro}>この決算期を追加</button>
           ${cur ? `<button class="btn" type="button" id="stCopy">書いた内容をコピー</button><button class="btn danger" type="button" id="stDel"${ro}>この決算期を削除</button><span id="stDelOk" hidden><span class="small">削除しますか？</span> <button class="btn danger" type="button" id="stDelYes">削除する</button></span>` : ""}
         </div>
-        ${cur ? `<p class="small muted" style="margin:6px 0 0">「書いた内容をコピー」すると、Claudeに見せてコメントをもらうときに、そのまま貼り付けられます。</p>` : ""}
+        <p class="small muted" style="margin:6px 0 0">決算月（${fyMonthOf(e.code)}月）は数値タブで変えられます。${(() => { const r = list.find(x => pkOf(x, e.code) === reviewPk(e.code, S.year || "")); return S.year ? `${esc(S.year)}年のレビューは「${esc(pkLabel(reviewPk(e.code, S.year)))}」とつながります。` : ""; })()}「書いた内容をコピー」すると、Claudeに見せてコメントをもらうときに、そのまま貼り付けられます。</p>
+        ${cur && !pkOf(cur, e.code) ? `<p class="small" style="margin:6px 0 0;color:var(--warn)">「${esc(cur.period || "")}」は決算期を読み取れませんでした。上で正しい決算期を選んで「この決算期にする」を押してください。<button class="btn sm" type="button" id="stRepk"${ro}>この決算期にする</button></p>` : ""}
       </div>
       ${finKind(e) ? "" : `<div class="dsec" style="margin-top:10px"><h4>決算短信の図</h4>${cur ? `<p class="small" style="margin:0 0 6px">この決算期の損益計算書・キャッシュ・フロー計算書・貸借対照表の数字を入れると、表ごとの図と判定が出ます。${(n => n ? `入力済み：${n}項目` : "まだ入れていません")(fsCount(cur.fs))}</p><button class="btn sm" type="button" data-fsfig="study">${fsCount(cur.fs) ? "図を見る・数字を直す" : "決算短信の数字で図を作る"}</button>` : `<p class="small muted" style="margin:0">決算期を追加すると作れます</p>`}</div>`}
       ${STUDY_STEPS.map(st => { const [a, b] = cnt(st); return `<div class="tsec" style="margin-top:10px">
@@ -2785,8 +2810,14 @@ function bindDrawer(){
   root.querySelectorAll("[data-st]").forEach(inp => inp.addEventListener("input", () => stUpd(inp.dataset.st, inp.value)));
   root.querySelectorAll("[data-stv]").forEach(b => b.addEventListener("click", () => { const r = (S.memos[code] && S.memos[code].study || {})[S.studyId] || {}; stUpd(b.dataset.stv, r[b.dataset.stv] === b.dataset.v ? "" : b.dataset.v); renderDrawer(); }));
   $("#stSel", root)?.addEventListener("change", ev => { S.studyId = ev.target.value; ev.target.blur(); renderDrawer(); });
-  $("#stNew", root)?.addEventListener("click", () => { const p = ($("#stPeriod", root).value || "").trim(); if (!p){ toast("決算期を入れてください（例：2026年3月期 本決算）"); $("#stPeriod", root).focus(); return; }
-    const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36); st[id] = {period:p, createdAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); renderDrawer(); toast("「" + p + "」を追加しました"); });
+  $("#fyMonth", root)?.addEventListener("change", ev => { const nm = +ev.target.value, old = fyMonthOf(code), mm = S.memos[code] = {...(S.memos[code] || {})}; mm.fyMonth = nm;
+    const rs = Object.entries(mm.study || {}).filter(([, r]) => r.pk && +r.pk.split("-")[1] === old);
+    if (rs.length && nm !== old && confirm(`「決算を読む」にある決算期（${rs.length}件）の決算月も、${old}月から${nm}月に直しますか？（レビューの年とのつながりは変わりません）`)){ const st = {...mm.study}; rs.forEach(([id, r]) => { const [y, , q] = r.pk.split("-"), Y = old >= 11 ? +y + 1 : +y, pk = pkMake(nm >= 11 ? Y - 1 : Y, nm, q); st[id] = {...r, pk, period:pkLabel(pk)}; }); mm.study = st; } mm.updatedAt = new Date().toISOString(); saveMemo(code); ev.target.blur(); renderDrawer(); });
+  $("#stRepk", root)?.addEventListener("click", () => { const pk = pkMake($("#stY", root).value, fyMonthOf(code), $("#stQ", root).value), mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})};
+    if (!st[S.studyId]) return; st[S.studyId] = {...st[S.studyId], pk, period:pkLabel(pk)}; mm.study = st; saveMemo(code); renderDrawer(); toast("「" + pkLabel(pk) + "」にしました"); });
+  $("#stNew", root)?.addEventListener("click", () => { const pk = pkMake($("#stY", root).value, fyMonthOf(code), $("#stQ", root).value), p = pkLabel(pk);
+    const ex = studyList(code).find(r => pkOf(r, code) === pk); if (ex){ S.studyId = ex.id; renderDrawer(); toast("「" + p + "」はもうあります"); return; }
+    const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36); st[id] = {pk, period:p, createdAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); renderDrawer(); toast("「" + p + "」を追加しました"); });
   $("#stDel", root)?.addEventListener("click", () => { $("#stDelOk", root).hidden = false; });
   $("#stDelYes", root)?.addEventListener("click", () => { const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}; delete st[S.studyId]; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = null; saveMemo(code); renderDrawer(); toast("削除しました"); });
   $("#stCopy", root)?.addEventListener("click", async () => { const r = (S.memos[code] && S.memos[code].study || {})[S.studyId]; if (!r) return; const ent = ctxEntry(); const t = studyText(code, r, S.memos[code] || {}, (ent && ent.name) || code);
