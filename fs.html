@@ -806,12 +806,23 @@ function refresh(C = calcAll()){
     applyFold(id);
   }
 }
+let SAVE_T = null;
+// ページを離れる・アプリを切り替えるときは、入力中の欄を確定させてから保存する
+const flushNow = () => { const a = document.activeElement; if (a && a.matches && a.matches(".r input")) a.blur(); if (SAVE_T){ clearTimeout(SAVE_T); SAVE_T = null; save(); } };
+addEventListener("pagehide", flushNow);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
+document.getElementById("back").addEventListener("pointerdown", flushNow);
 function bindRow(div){
   const id = div.dataset.id, i = +div.dataset.i, r = () => ROWS[id][i];
   div.querySelectorAll("[data-a]").forEach(x => {
     const a = x.dataset.a;
     if (a === "n") x.addEventListener("change", () => { r().n = x.value.trim() || "（名前なし）"; x.title = noteFor(r()); save(); refresh(); });
     if (a === "t") x.addEventListener("change", () => { const row = r(); row.t = x.value; if (row.t === "s" && row.v != null && absS(row)) row.v = Math.abs(row.v); if (row.t === "h" || row.t === "h2" || row.t === "r" || row.t === "g") delete row.v; if (row.t === "a" || row.t === "s" || row.t === "h" || row.t === "h2") delete row.chk; save(); build(); });
+    // 打っている途中でも保存しておく（スマホで戻るボタンを押すと「入れ終わり」が来ないまま離れることがあるため）
+    if (a === "v" || a === "chk") x.addEventListener("input", () => { const t = x.value.trim(), n = toNum(t), row = r();
+      if (!t) delete row[a]; else if (n == null) return; else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s" && absS(row)) v = Math.abs(v); row[a] = v; }
+      clearTimeout(SAVE_T); SAVE_T = setTimeout(() => { SAVE_T = null; save(); }, 250); });
+    if (a === "n") x.addEventListener("input", () => { r().n = x.value.trim() || "（名前なし）"; clearTimeout(SAVE_T); SAVE_T = setTimeout(() => { SAVE_T = null; save(); }, 250); });
     if (a === "v" || a === "chk") x.addEventListener("change", () => { const n = toNum(x.value), row = r();
       if (n == null){ delete row[a]; x.value = ""; } else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s" && absS(row)) v = Math.abs(v); row[a] = v; x.value = amtShow(v); }
       save(); refresh(); });

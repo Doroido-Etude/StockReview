@@ -1224,6 +1224,8 @@ document.addEventListener("click", ev => { if (ev.target.closest && ev.target.cl
 document.addEventListener("click", ev => {
   if (!ev.target.closest || !ev.target.closest("[data-fsfig]") || !S.sel) return;
   const raw = ctxRaw(); if (!raw) return;
+  // 前に開いた図の直しがまだ保存されていなければ、上書きする前に保存する
+  applyFs(true);
   let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", crit:fsCrit(raw), d:raw.fs || {}, unit:raw.fsUnit || "m"};
   const bt = ev.target.closest("[data-fsfig]"), code = S.sel.code;
   // 年次レビューから：その年の決算期がなければ作ってから開く
@@ -1233,7 +1235,8 @@ document.addEventListener("click", ev => {
     // 前の決算期：同じ銘柄の、この決算期より前に作った図
     const cpk = pkOf(r, code), withFs = studyList(code).filter(x => x.id !== sid && x.fs && x.fs.rows);
     const prev = (cpk && withFs.find(x => pkOf(x, code) === prevPk(cpk))) || withFs.filter(x => cpk && pkOf(x, code) && pkSort(pkOf(x, code)) < pkSort(cpk) && pkOf(x, code).slice(-2) === cpk.slice(-2))[0] || null;
-    let dd = r.fs || {}; try { const k0 = JSON.parse(localStorage.getItem("kf_fs")); if (k0 && k0.code === code && k0.study === sid && fsCount(k0.d) > fsCount(dd)) dd = k0.d; } catch(e) {}
+    // この端末にまだクラウドへ送っていない直し（dirty）があれば、そちらを使う
+    let dd = r.fs || {}; try { const k0 = JSON.parse(localStorage.getItem("kf_fs")); if (k0 && k0.code === code && k0.study === sid && (k0.dirty || fsCount(k0.d) > fsCount(dd))) dd = k0.d; } catch(e) {}
     o = {...o, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
@@ -1255,11 +1258,11 @@ function fsCrit(e){ const st = S.settings, g = relaxOf(e);
 function fsCount(fs){ return fs && fs.rows ? Object.values(fs.rows).reduce((a, rs) => a + rs.filter(r => r.v != null).length, 0) : 0; }
 // Firestore は「配列の中の配列」を保存できないので、決算短信の図のデータからなくす
 function fsSafe(d){ const x = JSON.parse(JSON.stringify(d || {})); if (x.sum && Array.isArray(x.sum.top)) x.sum.top = x.sum.top.map(a => Array.isArray(a) ? {s:a[0], t:a[1]} : a); return x; }
-function applyFs(){
+function applyFs(noNav){
   let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
   // 保存に失敗して消えた図を、この端末に残っている分から戻す
   if (o.study && !o.dirty && !S.readOnly && fsCount(o.d) > 0){ const r0 = ((S.memos[o.code] || {}).study || {})[o.study]; if (r0 && fsCount(r0.fs) < fsCount(o.d)){ o.dirty = true; S._fsRecovered = o.name || o.code; } }
-  const back = /[?&]fsback=1/.test(location.search); if (!o.dirty && !back) return;
+  const back = !noNav && /[?&]fsback=1/.test(location.search); if (!o.dirty && !back) return;
   const t = o.study ? ((S.memos[o.code] || {}).study || {})[o.study] : o.kind === "watch" ? S.watch && S.watch[o.code] : S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code];
   if (!t || (o.kind !== "watch" && !(S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code]))) return;
   if (o.dirty && !S.readOnly){
@@ -1271,6 +1274,9 @@ function applyFs(){
   if (back){ window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; if (o.study) S.studyId = o.study; openDrawer(o.kind, o.code, o.back || (o.study ? "study" : o.kind === "watch" ? "quick" : "num")); }
 }
 addEventListener("storage", ev => { if (ev.key === "kf_fs" && S.loaded) applyFs(); });
+// スマホの戻るで、前の画面がそのまま戻ってきたとき（読み込み直しがない）も、図の直しを保存する
+addEventListener("pageshow", ev => { if (ev.persisted && S.loaded) applyFs(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.loaded) applyFs(true); });
 async function logout(){ if (!confirm("ログアウトしますか？（データはクラウドに残ります）")) return; try { await firebase.auth().signOut(); } catch(e) {} location.reload(); }
 function editing(){ const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== "checkbox"; }
 
