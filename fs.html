@@ -51,6 +51,7 @@ svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke
 .v.ok .chip{background:var(--okbg);color:var(--ok)} .v.warn .chip{background:var(--warnbg);color:var(--warn)}
 .v.bad .chip{background:var(--badbg);color:var(--bad)} .v.na .chip{background:var(--line);color:var(--muted)}
 .v b{font-family:var(--num);font-variant-numeric:tabular-nums}
+.cmpt{border-collapse:collapse;font-size:.88rem} .cmpt td,.cmpt th{padding:3px 14px 3px 0;border-bottom:1px solid var(--line);text-align:left} .cmpt th{font-size:.78rem;color:var(--muted);font-weight:400} .cmpt .n{text-align:right;font-family:var(--num);font-variant-numeric:tabular-nums}
 .v .mt{border-collapse:collapse;margin:4px 0;font-size:.82rem} .v .mt td,.v .mt th{padding:1px 12px 1px 0;text-align:left;font-weight:400} .v .mt th{color:var(--muted);font-size:.75rem} .v .mt td.n{text-align:right;font-family:var(--num);font-variant-numeric:tabular-nums}
 svg .lkt{fill:var(--plus);font-size:11px;font-weight:600}
 #links h3{font-size:.92rem;margin:10px 0 4px}
@@ -270,7 +271,7 @@ let STD = (O.d && O.d.std) || O.std || "j"; if (!TPL[STD]) STD = "j";
 let UNIT = O.unit || "m";
 const clone = x => JSON.parse(JSON.stringify(x));
 let ROWS = O.d && O.d.rows && O.d.rows.c1 ? O.d.rows : clone(TPL[STD]);
-const save = () => { O.d = {std:STD, rows:ROWS}; O.unit = UNIT; O.dirty = true; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} };
+const save = () => { O.d = {std:STD, rows:ROWS, sum:summary()}; O.unit = UNIT; O.dirty = true; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} };
 const hasVal = () => Object.values(ROWS).some(rs => rs.some(r => r.v != null));
 
 // 数字の入出力（保存は億円）
@@ -287,13 +288,13 @@ const uName = () => UNIT === "m" ? "百万円" : "億円";
 const pct = v => (v * 100).toFixed(1) + "%";
 
 // 計算：行ごとに、棒の始まり(a)と終わり(b)
-function calcAll(){
+function calcAll(RW = ROWS){
   const K = {}, out = {};
   const setK = (k, v, add) => { for (const kk of [k, ALIAS[k]]) if (kk) K[kk] = add ? (K[kk] || 0) + v : v; };
   const NG = lvl => ({lvl, sum:0, n:0, nS:0});
   for (const [id] of CARDS){
     // 開いている見出しの入れ子（見出し＝大、中見出し＝その中）。小計は一番内側の見出しからの合計
-    let run = 0, nRun = 0, G = []; const rs = ROWS[id] || [];
+    let run = 0, nRun = 0, G = []; const rs = RW[id] || [];
     out[id] = rs.map(r => {
       if (r.t === "h"){ G = [NG(1)]; return {...r, val:null}; }
       if (r.t === "h2"){ G = G.filter(x => x.lvl === 1); G.push(NG(2)); return {...r, val:null}; }
@@ -508,6 +509,7 @@ function build(){
         <p style="margin-top:8px"><button type="button" class="ib" style="width:auto;padding:0 10px;color:var(--bad)" data-reset="${id}">この図の数字と行を消して、最初の並びに戻す</button></p>
       </details></section>`).join("");
   if (!first) document.querySelectorAll("details.inp").forEach(d => { d.open = openNow.has(d.closest("section").id); });
+  document.getElementById("cards").insertAdjacentHTML("afterbegin", `<section class="card" id="card-cmp"><h2>前の決算期と比べる</h2><div id="cmp"></div></section>`);
   document.getElementById("cards").insertAdjacentHTML("beforeend", `<section class="card" id="card-links"><h2>表どうしのつながり</h2><p class="small muted">①〜⑥の図には、同じものを別の見方で数えている行があります。図の行の名前に付いた「⇄番号」が同じ行どうしがつながっています。棒にカーソルを当てても出ます。</p><div id="links"></div></section>`);
   document.querySelectorAll(".r[data-id]").forEach(bindRow);
   document.querySelectorAll("[data-reset]").forEach(b => b.addEventListener("click", () => { const id = b.dataset.reset, t = CARDS.find(c => c[0] === id)[1][STD];
@@ -569,7 +571,52 @@ function renderLinks(L){
   box.innerHTML = Object.keys(LKH).map(k => { const ls = L.filter(l => l.kind === k); if (!ls.length) return "";
     return `<h3>${LKH[k]}</h3><div class="lks">${ls.map(l => `<div class="lk"><span class="lkn">⇄${l.n}</span><span><b>${NUM[+l.a.c.slice(1)]} ${esc(l.a.name)}</b> ${fmtT(l.a.val)} ⇄ <b>${NUM[+l.b.c.slice(1)]} ${esc(l.b.name)}</b> ${fmtT(l.b.val)}${chk(l)}<br><span class="muted">${l.text}</span></span></div>`).join("")}</div>`; }).join("");
 }
+// ---- 判定のまとめ（レビュー帳の概要・レビューの画面に出す） ----
+function summary(){
+  try {
+    const C = calcAll(), out = {bad:0, warn:0, ok:0, top:[], at:new Date().toISOString().slice(0, 10)}, bads = [], warns = [];
+    for (const [id] of CARDS) verdicts(id, C.K, C).forEach(([st, , h]) => {
+      if (st === "ok") out.ok++;
+      const t = NUM[+id.slice(1)] + " " + h.replace(/<table[\s\S]*?<\/table>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").split("。")[0];
+      if (st === "bad"){ out.bad++; bads.push(t); } else if (st === "warn"){ out.warn++; warns.push(t); } });
+    out.top = [...bads.map(t => ["bad", t]), ...warns.map(t => ["warn", t])].slice(0, 5);
+    const m = mets(C); out.m = Object.fromEntries(m.filter(x => x[2] != null).map(x => [x[0], Math.round(x[2] * 10000) / 10000]));
+    return out;
+  } catch(e){ return null; }
+}
+// ---- 前の決算期と比べる指標 ----
+// [名前, 表示, 値, 良い向き(1=大きいほど良い,-1=小さいほど良い,0=どちらでもない), 書式]
+function mets(C){
+  const K = C.K, sb = (cid, re) => { let t = null; (C.out[cid] || []).forEach(r => { if ((r.t === "a" || r.t === "s") && r.val != null && re.test(r.n)) t = (t || 0) + r.val; }); return t; };
+  const inv = sb("c5", /棚卸資産|商品及び製品|^商品$|^製品$|仕掛品|原材料|貯蔵品/) ?? K.inv, recv = sb("c5", /受取手形|売掛金|営業債権|電子記録債権/) ?? K.recv;
+  const own = K.own != null ? K.own : K.na != null ? K.na - (K.ncib || 0) : null, ok = v => v != null && isFinite(v) ? v : null, P = "pct", D = "day", M = "amt", X = "x";
+  const share = K.niall > 0 && K.ni != null ? K.ni / K.niall : 1;
+  return [
+    ["sales", "売上高", ok(K.sales), 1, M], ["op", "営業利益", ok(K.op), 1, M], ["opm", "営業利益率", ok(K.sales > 0 ? K.op / K.sales : null), 1, P],
+    ["ni", "最終利益", ok(K.ni), 1, M], ["gap", "段差（営業利益×0.7と最終利益の差）", ok(K.op > 0 && K.ni != null ? K.ni / (K.op * .7 * share) - 1 : null), 0, P],
+    ["tax", "税率", ok(K.pre > 0 && K.tax != null ? -K.tax / K.pre : null), 0, P],
+    ["ocf", "営業CF", ok(K.ocf), 1, M], ["ocfni", "営業CF ÷ 最終利益", ok(K.ni > 0 && K.ocf != null ? K.ocf / K.ni : null), 1, X],
+    ["fcf", "FCF", ok(K.fcf), 1, M], ["divfcf", "配当 ÷ FCF", ok(K.div < 0 && K.fcf > 0 ? -K.div / K.fcf : null), -1, P],
+    ["invd", "在庫の日数", ok(inv != null && K.cogs < 0 ? inv / -K.cogs * 365 : null), -1, D], ["recd", "売掛金の回収日数", ok(recv != null && K.sales > 0 ? recv / K.sales * 365 : null), -1, D],
+    ["eqr", "自己資本比率", ok(own != null && K.ta > 0 ? own / K.ta : null), 1, P], ["roe", "ROE", ok(own > 0 && K.ni != null ? K.ni / own : null), 1, P],
+    ["net", "現金 − 有利子負債", ok(K.cash != null && K.debt != null ? K.cash - K.debt : null), 1, M]
+  ];
+}
+function compareHtml(){
+  const box = document.getElementById("cmp"); if (!box) return;
+  const pv = O.prev && O.prev.d && O.prev.d.rows && O.prev.d.rows.c1 ? O.prev : null;
+  if (!pv){ box.innerHTML = '<p class="empty">同じ銘柄の前の決算期の図を作ると、ここで前の年と比べられます（「決算を読む」で決算期を分けて作る）。</p>'; return; }
+  const now = mets(calcAll()), old = mets(calcAll(pv.d.rows)), f = (v, t, k) => v == null ? "—" : k === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : t === "pct" ? pct(v) : t === "day" ? Math.round(v) + "日" : t === "x" ? v.toFixed(2) + "倍" : fmtT(v);
+  const rows = now.map((m, i) => { const o = old[i][2], n = m[2]; if (o == null && n == null) return "";
+    let ch = "", cls = ""; if (o != null && n != null){ const d0 = n - o, d = Math.abs(d0) < 1e-9 ? 0 : d0;
+      const sg = x => x > 0 ? "+" : x < 0 ? "−" : "±"; ch = m[4] === "amt" ? (o ? `${sg(d)}${Math.round(Math.abs(d / Math.abs(o)) * 100)}%` : "") : m[4] === "pct" ? `${Math.abs(d) < .0005 ? "±" : sg(d)}${(Math.abs(d) * 100).toFixed(1)}pt` : m[4] === "day" ? `${Math.round(Math.abs(d)) ? sg(d) : "±"}${Math.round(Math.abs(d))}日` : `${Math.abs(d) < .005 ? "±" : sg(d)}${Math.abs(d).toFixed(2)}`;
+      const sig = m[4] === "amt" ? (o ? d / Math.abs(o) : 0) : m[4] === "pct" ? d / .01 * .05 : m[4] === "day" ? d / 10 * .1 : d;
+      if (m[3] && Math.abs(sig) >= .05) cls = (sig > 0) === (m[3] > 0) ? "lok" : "lng"; }
+    return `<tr><td>${m[1]}</td><td class="n">${f(o, m[4], m[0])}</td><td class="n">${f(n, m[4], m[0])}</td><td class="n ${cls}">${ch}</td></tr>`; }).join("");
+  box.innerHTML = `<table class="cmpt"><tr><th></th><th class="n">${esc(pv.fy || "前の決算期")}</th><th class="n">${esc(O.fy || "今回")}</th><th class="n">変化</th></tr>${rows}</table><p class="small muted" style="margin-top:6px">緑はよくなった、赤は悪くなった項目。1年だけの変化より、2年、3年と同じ向きに動いているかを見る。</p>`;
+}
 function refresh(C = calcAll()){
+  compareHtml();
   const LL = linkAll(C); renderLinks(LL);
   for (const [id] of CARDS){
     draw(document.getElementById(`ch-${id}`), C.out[id]);
@@ -624,6 +671,8 @@ function startDrag(ev, div, id, from){
 // 入れた数字・合計・判定を文字にしてコピー（Claudeに見せる用）
 function asText(){
   const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : "日本基準"}　単位：${uName()}`];
+  if (O.prev && O.prev.d && O.prev.d.rows){ const a = mets(calcAll(O.prev.d.rows)), b = mets(calcAll()); L.push("", `■ 前の決算期（${O.prev.fy || ""}）と比べる`);
+    b.forEach((m, i) => { if (m[2] == null && a[i][2] == null) return; const f = v => v == null ? "—" : m[0] === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : m[4] === "pct" ? pct(v) : m[4] === "day" ? Math.round(v) + "日" : m[4] === "x" ? v.toFixed(2) + "倍" : fmtT(v); L.push(`${m[1]}：${f(a[i][2])} → ${f(m[2])}`); }); }
   for (const [id, t] of CARDS){
     L.push("", "■ " + t[STD]);
     C.out[id].forEach(r => {
@@ -644,6 +693,7 @@ document.getElementById("copyAll").addEventListener("click", async e => {
   b.textContent = "コピーしました"; setTimeout(() => b.textContent = "数字と判定をコピー", 1800);
 });
 build();
+try { const sm = summary(); if (sm && (ROWS.c1 || []).some(r => r.v != null) && JSON.stringify((O.d && O.d.sum && O.d.sum.top) || null) !== JSON.stringify(sm.top)) save(); } catch(e) {}
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => refresh(), 150); });
 })();
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

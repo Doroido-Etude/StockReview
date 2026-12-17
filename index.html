@@ -501,6 +501,7 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 .gapy .off{color:var(--warn);font-weight:600}
 .gapy .tmp{color:var(--muted)}
 @media (max-width:640px){.gapy{gap:1px 7px;font-size:11.5px;max-width:100%;overflow-x:auto}}
+.fssum .chip{font-size:.75rem}
 </style>
 
 <header class="top">
@@ -1202,12 +1203,26 @@ document.addEventListener("click", ev => {
   if (!ev.target.closest || !ev.target.closest("[data-fsfig]") || !S.sel) return;
   const raw = ctxRaw(); if (!raw) return;
   let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" || raw.acct === "u" ? "i" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", d:raw.fs || {}, unit:raw.fsUnit || "m"};
-  if (ev.target.closest("[data-fsfig]").dataset.fsfig === "study"){ const r = ((S.memos[S.sel.code] || {}).study || {})[S.studyId]; if (!r) return;
-    o = {...o, study:S.studyId, fy:r.period || "", d:r.fs || {}, unit:r.fsUnit || "m"}; }
+  const bt = ev.target.closest("[data-fsfig]"), code = S.sel.code;
+  // 年次レビューから：その年の決算期がなければ作ってから開く
+  if (bt.dataset.fsnew){ const Y = bt.dataset.fsnew, mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36);
+    st[id] = {period:raw.fy || `${Y}年の決算`, year:Y, createdAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); }
+  if (bt.dataset.fsfig === "study" || bt.dataset.fsnew){ const sid = bt.dataset.fsid || S.studyId, r = ((S.memos[code] || {}).study || {})[sid]; if (!r) return;
+    // 前の決算期：同じ銘柄の、この決算期より前に作った図
+    const prev = studyList(code).filter(x => x.id !== sid && x.fs && x.fs.rows && (x.year && r.year ? x.year < r.year : (x.createdAt || "") < (r.createdAt || ""))).sort((a, b) => (b.year || b.createdAt || "").localeCompare(a.year || a.createdAt || ""))[0];
+    o = {...o, study:sid, fy:r.period || "", d:r.fs || {}, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
 });
+// 決算短信の図の判定のまとめ（概要・レビューに出す）
+function fsSumHtml(r, label){
+  const sm = r && r.fs && r.fs.sum, n = r ? fsCount(r.fs) : 0;
+  if (!r || !n) return "";
+  const head = sm ? `${sm.bad ? `<span class="chip bad">× ${sm.bad}</span> ` : ""}${sm.warn ? `<span class="chip warn">△ ${sm.warn}</span> ` : ""}${!sm.bad && !sm.warn ? `<span class="chip ok">気になる点なし</span>` : ""}` : `<span class="small muted">判定のまとめは、図を一度開き直すと出ます</span>`;
+  return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(([st, t]) => `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
+}
+function studyForYear(code, Y){ const z = s => String(s || "").replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)); return studyList(code).find(r => r.year === Y) || studyList(code).find(r => z(r.period).includes(Y + "年")) || null; }
 function fsCount(fs){ return fs && fs.rows ? Object.values(fs.rows).reduce((a, rs) => a + rs.filter(r => r.v != null).length, 0) : 0; }
 function applyFs(){
   let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
@@ -1219,7 +1234,7 @@ function applyFs(){
     else { t.fs = o.d || {}; t.fsUnit = o.unit || "m";
     if (o.kind === "watch") saveWatch(o.code); else { const y0 = S.year; S.year = o.year; saveEntry(o.code); S.year = y0; } }
     o.dirty = false; try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) {} }
-  if (back){ window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; if (o.study) S.studyId = o.study; openDrawer(o.kind, o.code, o.study ? "study" : o.kind === "watch" ? "quick" : "num"); }
+  if (back){ window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; if (o.study) S.studyId = o.study; openDrawer(o.kind, o.code, o.back || (o.study ? "study" : o.kind === "watch" ? "quick" : "num")); }
 }
 addEventListener("storage", ev => { if (ev.key === "kf_fs" && S.loaded) applyFs(); });
 async function logout(){ if (!confirm("ログアウトしますか？（データはクラウドに残ります）")) return; try { await firebase.auth().signOut(); } catch(e) {} location.reload(); }
@@ -2520,6 +2535,7 @@ function renderDrawer(){
       ${c.splitSuspect ? `<div class="banner warn small">株価が購入価格の半分未満です。株式分割があった場合は「数値」タブで分割を反映してください。</div>` : ""}
       ${crit}
       ${isW ? "" : `<div class="dsec"><h4>年ごとの比較<span class="small" style="font-weight:400">「数値」タブに入れた各年の数字</span></h4>${stockYearTable(e.code)}</div>`}
+      ${isW || finKind(e) ? "" : (() => { const r = studyList(e.code).find(x => fsCount(x.fs)); return `<div class="dsec"><h4>決算短信の図<span class="small" style="font-weight:400">いちばん新しく作った決算期の判定</span></h4>${r ? fsSumHtml(r) : `<p class="small muted" style="margin:0 0 6px">まだ作っていません。「レビュー」タブや「決算を読む」タブから、決算期ごとに作れます。</p>`}</div>`; })()}
       <div class="dsec"><h4>点数</h4><div class="score">
         ${s.cuts.length ? `<div class="srow" style="color:var(--bad)"><span>警戒項目</span><span>${esc(s.cuts.join("・"))}</span></div>` : ""}
         ${s.items.map(i => `<div class="srow"><span>${esc(i.label)} <span class="muted small">${esc(i.note)}</span></span><span class="num">${i.pts}/${i.max}</span></div>`).join("")}
@@ -2640,6 +2656,7 @@ function renderDrawer(){
           ${isW || S.readOnly ? "" : `<span class="grow" style="flex:1"></span><button class="btn sm danger" type="button" id="rvDel">この年のレビューを削除</button>`}</h3>
         ${isW ? "" : `<div class="banner warn small" id="rvDelConfirm" hidden>${esc(Y)}年の「${esc(e.name || e.code)}」のレビュー（数値・○△×・サマリ・1〜7）を削除します。投資メモと基本情報は残ります。
           <button class="btn sm danger" type="button" id="rvDelYes">削除する</button> <button class="btn sm" type="button" id="rvDelNo">やめる</button></div>`}
+        ${isW || finKind(e) ? "" : (() => { const r = studyForYear(e.code, Y); return `<div class="tsec"><h5>この年の決算短信の図<span class="grow"></span></h5>${r && fsCount(r.fs) ? fsSumHtml(r) : `<p class="small muted" style="margin:0 0 6px">${r ? `「${esc(r.period || "")}」の図はまだ数字が入っていません。` : "この年の決算期の図はまだありません。"}損益計算書・キャッシュ・フロー計算書・貸借対照表の数字から、図と判定を作れます。前の年の図があれば、前の年とも比べられます。</p>${S.readOnly ? "" : r ? `<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を作る</button>` : `<button class="btn sm" type="button" data-fsfig="study" data-fsnew="${esc(Y)}">この年の図を作る</button>`}`}</div>`; })()}
         <div class="tgroup">${numSnap}${tsec(sumSec, e, "f", true, Y, true)}
         ${YEARLY.map(sec => tsec(sec, (e.rv || {})[sec.id], "rv", lvl !== "light" || sec.tier === 1, Y)).join("")}</div></div>`;
     body = isW ? main : `<div class="rvwrap">${rail}${main}</div>`;
