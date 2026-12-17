@@ -483,7 +483,7 @@ function rowHtml(id, r, i){
   return `<div class="r${r.t === "h" || r.t === "h2" ? " hd" : ""}" data-id="${id}" data-i="${i}">
     ${r.t === "c" ? `<span><b>${esc(r.n)}</b></span>` : `<input data-a="n" value="${esc(r.n)}" title="${esc(noteFor(r))}" aria-label="行の名前">`}
     ${tsel}${neg}${amt}<span class="calc" data-calc></span>
-    <span class="ops">${r.t === "c" ? "" : `<button type="button" class="ib drag" data-a="drag" title="ドラッグで並び替え" aria-label="ドラッグで並び替え">⠿</button><button type="button" class="ib" data-a="add" title="この下に行を足す">＋</button><button type="button" class="ib" data-a="del" title="この行を消す">×</button>`}</span></div>`;
+    <span class="ops">${r.t === "c" ? "" : `${r.t === "a" || r.t === "s" ? `<button type="button" class="ib drag" data-a="drag" title="ドラッグで並び替え（見出しや合計の行の間だけ）" aria-label="ドラッグで並び替え">⠿</button>` : `<span class="ib" style="border-color:transparent" title="合計や見出しの行は、計算の順番が変わらないように動かせません"></span>`}<button type="button" class="ib" data-a="add" title="この下に行を足す">＋</button><button type="button" class="ib" data-a="del" title="この行を消す">×</button>`}</span></div>`;
 }
 function build(){
   document.getElementById("ttl").textContent = `${O.name || O.code} の決算短信の図`;
@@ -603,13 +603,16 @@ function bindRow(div){
 // ドラッグで並び替え（同じ表の中だけ。マウスでも指でも）
 function startDrag(ev, div, id, from){
   ev.preventDefault();
-  const list = [...document.querySelectorAll(`.r[data-id="${id}"]`)], minI = ROWS[id][0] && ROWS[id][0].t === "c" ? 1 : 0;
+  const list = [...document.querySelectorAll(`.r[data-id="${id}"]`)], rs = ROWS[id];
+  // 動かせるのは、前後の見出し・合計・小計の行にはさまれた範囲の中だけ（計算の順番を崩さないため）
+  const wall = r => !(r.t === "a" || r.t === "s");
+  let minI = from, maxI = from; while (minI > 0 && !wall(rs[minI - 1])) minI--; while (maxI < rs.length - 1 && !wall(rs[maxI + 1])) maxI++;
   let to = from, raf = 0, lastY = ev.clientY;
   div.classList.add("dragging"); document.body.classList.add("dragmode");
   const mark = () => { list.forEach(d => d.classList.remove("dropb", "dropa"));
     let k = list.findIndex(d => { const rc = d.getBoundingClientRect(); return lastY < rc.top + rc.height / 2; });
-    if (k < 0) k = list.length; k = Math.max(minI, k); to = k > from ? k - 1 : k;
-    if (k < list.length) list[k].classList.add("dropb"); else list[list.length - 1].classList.add("dropa"); };
+    if (k < 0) k = list.length; k = Math.min(Math.max(minI, k), maxI + 1); to = k > from ? k - 1 : k;
+    if (k <= maxI) list[k].classList.add("dropb"); else list[maxI].classList.add("dropa"); };
   const auto = () => { const m = 60; if (lastY < m) scrollBy(0, -12); else if (lastY > innerHeight - m) scrollBy(0, 12); mark(); raf = requestAnimationFrame(auto); };
   const move = e => { lastY = e.clientY; };
   const up = () => { cancelAnimationFrame(raf); removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
