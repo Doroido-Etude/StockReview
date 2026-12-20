@@ -393,6 +393,8 @@ const KIND_FX = /為替|デリバティブ|投資事業組合|投資事業有限
 // 会社の買収（④）と、会社のお金ではない預かり金（④⑤）
 const MA_RE = /(?<!伴わない)子会社(株式)?(等)?の取得|事業(の)?譲受|事業の買収|企業結合|事業取得/;
 const AZU_RE = /預り|預かり|オークション借勘定/;
+// お金の置き場所を変えただけの出入り（定期預金・有価証券の売り買いや償還）
+const RUNYO_RE = /定期預金|投資(有価証券)?の(取得|売却|償還)|有価証券の(取得|売却|償還)/;
 // 在庫（住宅・不動産会社の、売るための土地や建物も在庫）
 const INV_RE = /棚卸資産|商品及び製品|^商品$|^製品$|仕掛品|原材料|貯蔵品|分譲|販売用不動産|仕掛販売用|未成工事支出金|開発事業等支出金/, ESTATE_RE = /分譲|販売用不動産|仕掛販売用|開発事業等支出金/;
 const KIND_REC = /受取利息|受取配当|支払利息|持分法|金融収益|金融費用|賃貸|受取ロイヤリ|手数料|雑収入|雑損失|^その他/;
@@ -579,7 +581,7 @@ function verdicts(id, K, C){
     else if (has("ocf")) V("na", "②の最終利益も入れると、利益どおりにお金が入っているかが分かります");
   }
   if (id === "c4"){
-    const capex = sumBy("c4", /有形固定資産の取得|無形(固定)?資産の取得|子会社(株式)?の取得/), runyo = sumBy("c4", /定期預金|投資(有価証券)?の(取得|売却)|有価証券の(取得|売却)/), dep = sumBy("c3", /減価償却/);
+    const capex = sumBy("c4", /有形固定資産の取得|無形(固定)?資産の取得|子会社(株式)?の取得/), runyo = sumBy("c4", RUNYO_RE), dep = sumBy("c3", /減価償却/);
     // 配当の安全性：運用を除いたFCFで、配当と自社株買いをまかなえているか。足りなければ手元のお金で何年払えるか
     if (has("ocf", "icf")){
       const fx = (K.fcf ?? (K.ocf + K.icf)) - (runyo || 0), useL = STD === "i" && K.lease, base = useL ? fx + K.lease : fx;
@@ -609,12 +611,15 @@ function verdicts(id, K, C){
       const msg = split ? `本業で稼いだお金で配当${buy ? "と自社株買い" : ""}は払えているが、会社の買収と合わせると稼いだ以上に使っていて、手元の現金が減った。来年以降、買った会社で稼げているか（営業CFが増えたか、のれんの減損がないか）を見る`
         : one ? `${J.msg}（会社の買収を除いても足りない）` : big && !one ? `${J.msg}（毎年のように会社を買っているので、買収も含めて判定）` : J.msg;
       if (pocf != null && pmv < 0 && -pmv >= Math.abs(pocf) * .1){ const g = pocf ? (K.ocf - pocf) / Math.abs(pocf) : null, imp = sumBy("c3", /減損/);
-        V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収で ${fmtT(-pmv)} 使った。営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? (g >= 0 ? "+" : "−") + Math.round(Math.abs(g) * 100) + "%" : "—"}）。` + (g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
+        let pop = null, pni = null; try { const pk2 = calcAll(O.prev.d.rows).K; pop = pk2.op ?? null; pni = pk2.ni ?? null; } catch(e) {}
+        const og = pop > 0 && K.op != null ? (K.op - pop) / pop : null, low = pni > 0 && pocf / pni < .7, sg = v => (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%";
+        V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収で ${fmtT(-pmv)} 使った。` + (og != null ? `営業利益は ${fmtT(pop)} → ${fmtT(K.op)}（${sg(og)}）、` : "") + `営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? sg(g) : "—"}）。` + (low && g > .02 ? `ただし前の年は、営業CFが最終利益の${(pocf / pni).toFixed(2)}倍しかなく、在庫や売掛金の増加でお金が少なかった年。営業CFの増え方には、その戻りも入っているので、買収の効果は営業利益の伸びで見る。` : "") + (low && g > .02 ? "" : g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
       V(split ? "warn" : J.st, `<b>配当の安全性</b>：${msg}<table class="mt">${rows}</table>${has("chg") ? `<span class="muted small">現金（3か月以内の預金など）は1年で ${fmtS(K.chg)}。</span>` : ""}`, true);
     }
     if (has("fcf", "ocf", "icf") && K.fcf <= 0 && capex != null){
       const weak = K.ocf <= 0 || (has("ni") && K.ni > 0 && K.ocf / K.ni < .7), x = dep > 0 ? -capex / dep : null, grow = x != null && x >= 1.5;
-      V(weak ? "bad" : "warn", `FCFがマイナスの理由：` + (weak ? "営業CFが弱いのが一番の原因。" : "") + (x != null ? `設備・無形資産・会社の買収への投資は ${fmtT(-capex)}で、減価償却費（${fmtT(dep)}）の<b>${x.toFixed(1)}倍</b>。` : "") + (grow ? (weak ? "成長のための投資もしているが、稼ぐお金が足りていない" : "成長のための投資の年。営業CFは十分なので、一時的なマイナスなら心配は小さい") : weak ? "投資は大きくないのにFCFがマイナス" : "投資は普通の水準。マイナスが何年も続くかを見る")); }
+      const ma2 = sumBy("c4", MA_RE), fb = K.fcf - (runyo || 0), maMain = ma2 != null && ma2 < 0 && -ma2 > -fb * .5, fcfx = maMain ? fb - ma2 : null;
+      V(maMain && fcfx > 0 ? "warn" : weak ? "bad" : "warn", `FCFがマイナスの理由：` + (maMain ? `一番の原因は会社の買収（${fmtT(-ma2)}）。買収を除くとFCFは ${fmtS(fcfx)}。` + (weak ? "営業CFも利益のわりに少ない。" : "") : weak ? "営業CFが弱いのが一番の原因。" : "") + (x != null ? `設備・無形資産・会社の買収への投資は ${fmtT(-capex)}で、減価償却費（${fmtT(dep)}）の<b>${x.toFixed(1)}倍</b>。` : "") + (grow ? (weak ? "成長のための投資もしているが、稼ぐお金が足りていない" : "成長のための投資の年。営業CFは十分なので、一時的なマイナスなら心配は小さい") : weak ? "投資は大きくないのにFCFがマイナス" : "投資は普通の水準。マイナスが何年も続くかを見る")); }
   }
   const own = K.own != null ? K.own : has("na") ? K.na - (K.ncib || 0) : null;
   // ⑤⑥に単体（親会社だけ）の数字が入っていないか
@@ -766,15 +771,16 @@ function mets(C){
   const inv = sb("c5", INV_RE) ?? K.inv, recv = sb("c5", /受取手形|売掛金|営業債権|電子記録債権/) ?? K.recv;
   const own = K.own != null ? K.own : K.na != null ? K.na - (K.ncib || 0) : null, ok = v => v != null && isFinite(v) ? v : null, P = "pct", D = "day", M = "amt", X = "x";
   const share = K.niall > 0 && K.ni != null ? K.ni / K.niall : 1;
+  const f0 = K.fcf ?? (K.ocf != null && K.icf != null ? K.ocf + K.icf : null), fcf = f0 != null ? f0 - (sb("c4", RUNYO_RE) || 0) : null;
   return [
     ["sales", "売上高", ok(K.sales), 1, M], ["op", "営業利益", ok(K.op), 1, M], ["opm", "営業利益率", ok(K.sales > 0 ? K.op / K.sales : null), 1, P],
     ["ni", "最終利益", ok(K.ni), 1, M], ["gap", "段差（営業利益×0.7と最終利益の差）", ok(K.op > 0 && K.ni != null ? K.ni / (K.op * .7 * share) - 1 : null), 0, P],
     ["tax", "税率", ok(K.pre > 0 && K.tax != null ? -K.tax / K.pre : null), 0, P],
     ["ocf", "営業CF", ok(K.ocf), 1, M], ["ocfni", "営業CF ÷ 最終利益", ok(K.ni > 0 && K.ocf != null ? K.ocf / K.ni : null), 1, X],
-    ["fcf", "FCF", ok(K.fcf), 1, M], ["divfcf", "配当 ÷ FCF", ok(K.div < 0 && K.fcf > 0 ? -K.div / K.fcf : null), -1, P],
+    ["fcf", "FCF（運用を除く）", ok(fcf), 1, M], ["divfcf", "配当 ÷ FCF", ok(K.div < 0 && fcf > 0 ? -K.div / fcf : null), -1, P],
     ["invd", "在庫の日数", ok(inv != null && K.cogs < 0 ? inv / -K.cogs * 365 : null), -1, D], ["recd", "売掛金の回収日数", ok(recv != null && K.sales > 0 ? recv / K.sales * 365 : null), -1, D],
     ["eqr", "自己資本比率", ok(own != null && K.ta > 0 ? own / K.ta : null), 1, P], ["roe", "ROE", ok(own > 0 && K.ni != null ? K.ni / own : null), 1, P],
-    ["net", "現金 − 有利子負債", ok(K.cash != null && K.debt != null ? K.cash - K.debt : null), 1, M]
+    ["net", "現金 − 有利子負債 − 預かり金", ok(K.cash != null && K.debt != null ? K.cash - K.debt - (sb("c6", AZU_RE) || 0) : null), 1, M]
   ];
 }
 function compareHtml(){
@@ -784,8 +790,8 @@ function compareHtml(){
   const now = mets(calcAll()), old = mets(calcAll(pv.d.rows)), f = (v, t, k) => v == null ? "—" : k === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : t === "pct" ? pct(v) : t === "day" ? Math.round(v) + "日" : t === "x" ? v.toFixed(2) + "倍" : fmtT(v);
   const rows = now.map((m, i) => { const o = old[i][2], n = m[2]; if (o == null && n == null) return "";
     let ch = "", cls = ""; if (o != null && n != null){ const d0 = n - o, d = Math.abs(d0) < 1e-9 ? 0 : d0;
-      const sg = x => x > 0 ? "+" : x < 0 ? "−" : "±"; ch = m[4] === "amt" ? (o ? `${sg(d)}${Math.round(Math.abs(d / Math.abs(o)) * 100)}%` : "") : m[4] === "pct" ? `${Math.abs(d) < .0005 ? "±" : sg(d)}${(Math.abs(d) * 100).toFixed(1)}pt` : m[4] === "day" ? `${Math.round(Math.abs(d)) ? sg(d) : "±"}${Math.round(Math.abs(d))}日` : `${Math.abs(d) < .005 ? "±" : sg(d)}${Math.abs(d).toFixed(2)}`;
-      const sig = m[4] === "amt" ? (o ? d / Math.abs(o) : 0) : m[4] === "pct" ? d / .01 * .05 : m[4] === "day" ? d / 10 * .1 : d;
+      const sg = x => x > 0 ? "+" : x < 0 ? "−" : "±"; ch = m[4] === "amt" ? (o < 0 && n > 0 ? "プラスに" : o > 0 && n < 0 ? "マイナスに" : o ? `${sg(d)}${Math.round(Math.abs(d / Math.abs(o)) * 100)}%` : "") : m[4] === "pct" ? `${Math.abs(d) < .0005 ? "±" : sg(d)}${(Math.abs(d) * 100).toFixed(1)}pt` : m[4] === "day" ? `${Math.round(Math.abs(d)) ? sg(d) : "±"}${Math.round(Math.abs(d))}日` : `${Math.abs(d) < .005 ? "±" : sg(d)}${Math.abs(d).toFixed(2)}`;
+      const sig = m[4] === "amt" ? (o < 0 && n > 0 ? 1 : o > 0 && n < 0 ? -1 : o ? d / Math.abs(o) : 0) : m[4] === "pct" ? d / .01 * .05 : m[4] === "day" ? d / 10 * .1 : d;
       if (m[3] && Math.abs(sig) >= .05) cls = (sig > 0) === (m[3] > 0) ? "lok" : "lng"; }
     return `<tr><td>${m[1]}</td><td class="n">${f(o, m[4], m[0])}</td><td class="n">${f(n, m[4], m[0])}</td><td class="n ${cls}">${ch}</td></tr>`; }).join("");
   box.innerHTML = `<table class="cmpt"><tr><th></th><th class="n">${esc(pv.fy || "前の決算期")}</th><th class="n">${esc(O.fy || "今回")}</th><th class="n">変化</th></tr>${rows}</table><p class="small muted" style="margin-top:6px">緑はよくなった、赤は悪くなった項目。1年だけの変化より、2年、3年と同じ向きに動いているかを見る。</p>`;
