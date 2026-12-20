@@ -102,7 +102,12 @@ body.dragmode{user-select:none;cursor:grabbing}
       <span><span class="lab">会計基準</span><span class="seg" id="stdseg"></span></span>
       <span><span class="lab">入れる単位</span><span class="seg" id="unitseg"></span></span>
       <span class="seg"><button type="button" id="copyAll" title="入れた数字・計算した合計・判定を文字にしてコピーします。Claudeに貼り付けて見てもらうときに">数字と判定をコピー</button></span>
+      <span class="seg" id="inhWrap" hidden><button type="button" id="inhOpen" title="同じ銘柄のほかの決算期で作った図から、行の名前と並びを持ってきます（数字は持ってきません）">ほかの決算期の行を使う</button></span>
       <span class="seg"><button type="button" id="pasteOpen" title="「数字と判定をコピー」で取っておいた文字から、行と数字を戻します">コピーした文字から戻す</button></span>
+    </div>
+    <div id="inhBox" hidden>
+      <p class="small" style="margin:0">同じ銘柄のほかの決算期で作った図から、行の名前・並び・種類を持ってきます。数字は持ってきません。今入っている数字は、同じ名前の行に移します。</p>
+      <div style="margin-top:6px"><select id="inhSel" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit"></select> <button type="button" class="ib" style="width:auto;padding:0 12px;color:var(--plus)" id="inhGo">この決算期の行を使う</button> <span class="small muted" id="inhMsg"></span></div>
     </div>
     <div id="pasteBox" hidden>
       <p class="small" style="margin:0">「数字と判定をコピー」で取っておいた文字を、そのまま貼り付けてください。行の名前・並び・数字・確認の数字を戻します（判定の行は読み飛ばします）。今この図に入っている行と数字は置き換わります。</p>
@@ -935,7 +940,28 @@ document.getElementById("copyAll").addEventListener("click", async e => {
   try { await navigator.clipboard.writeText(t); } catch(err){ const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
   b.textContent = "コピーしました"; setTimeout(() => b.textContent = "数字と判定をコピー", 1800);
 });
+// ほかの決算期の行の並びを引き継ぐ（数字は、同じカード・同じ名前の行に移す）
+const OTH = (O.others || []).filter(x => x && x.rows && x.rows.c1);
+function inherit(x){
+  const nm = s => String(s || "").replace(/[\s　]/g, ""), moved = {}; let lost = 0;
+  Object.entries(ROWS).forEach(([c, rs]) => rs.forEach(r => { if (r.v == null && r.chk == null) return; const k = c + "|" + r.t.replace(/[as]/, "x") + "|" + nm(r.n); (moved[k] = moved[k] || []).push(r); }));
+  const nr = clone(x.rows);
+  Object.entries(nr).forEach(([c, rs]) => rs.forEach(r => { const k = c + "|" + r.t.replace(/[as]/, "x") + "|" + nm(r.n), q = moved[k]; if (q && q.length){ const o = q.shift(); if (o.v != null && (r.t === "a" || r.t === "s")) r.v = r.t === "s" && absS(r) ? Math.abs(o.v) : o.v; if (o.chk != null) r.chk = o.chk; } }));
+  Object.values(moved).forEach(q => lost += q.length);
+  if (x.std && TPL[x.std]) STD = x.std; ROWS = nr; save(); build(); return lost; }
+if (OTH.length){
+  document.getElementById("inhWrap").hidden = false;
+  document.getElementById("inhSel").innerHTML = OTH.map((x, i) => `<option value="${i}">${esc(x.fy || "（決算期なし）")}${i === 0 && O.prev ? "（前の決算期）" : ""}</option>`).join("");
+  document.getElementById("inhOpen").addEventListener("click", () => { const b = document.getElementById("inhBox"); b.hidden = !b.hidden; });
+  document.getElementById("inhGo").addEventListener("click", () => { const x = OTH[+document.getElementById("inhSel").value]; if (!x) return;
+    if (hasVal() && !confirm(`行の名前と並びを「${x.fy}」の図と同じにします。今入っている数字は、同じ名前の行に移します。よいですか？`)) return;
+    const lost = inherit(x); document.getElementById("inhBox").hidden = true;
+    alertBox(`「${x.fy}」の図の行を使いました。` + (lost ? `同じ名前の行がなかった ${lost} 個の数字は消えました。` : "")); });
+  // まだ一度も保存していない新しい図は、最初から一番近い決算期の行を使う
+  if (!(O.d && O.d.rows && O.d.rows.c1)){ inherit(OTH[0]); O.d.inherited = OTH[0].fy; }
+}
 build();
+if (O.d && O.d.inherited && !hasVal()) alertBox(`「${O.d.inherited}」の図と同じ行の並びにしています。最初の並びに戻すときは、各表の「この図の数字と行を消して、最初の並びに戻す」を押します。`);
 try { const sm = summary(); if (sm && (ROWS.c1 || []).some(r => r.v != null) && JSON.stringify((O.d && O.d.sum && O.d.sum.top) || null) !== JSON.stringify(sm.top)) save(); } catch(e) {}
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => refresh(), 150); });
 })();

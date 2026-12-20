@@ -1237,7 +1237,10 @@ document.addEventListener("click", ev => {
     const prev = (cpk && withFs.find(x => pkOf(x, code) === prevPk(cpk))) || withFs.filter(x => cpk && pkOf(x, code) && pkSort(pkOf(x, code)) < pkSort(cpk) && pkOf(x, code).slice(-2) === cpk.slice(-2))[0] || null;
     // この端末にまだクラウドへ送っていない直し（dirty）があれば、そちらを使う
     let dd = r.fs || {}; try { const k0 = JSON.parse(localStorage.getItem("kf_fs")); if (k0 && k0.code === code && k0.study === sid && (k0.dirty || fsCount(k0.d) > fsCount(dd))) dd = k0.d; } catch(e) {}
-    o = {...o, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null}; }
+    // ほかの決算期の図の「行の並び」（数字は除く）。前の決算期を先頭に、新しい順
+    const strip = rows => Object.fromEntries(Object.entries(rows).map(([c, rs]) => [c, (rs || []).map(x => { const y = {...x}; delete y.v; delete y.chk; return y; })]));
+    const others = [prev, ...withFs.filter(x => x !== prev).sort((a, b) => pkSort(pkOf(b, code)) < pkSort(pkOf(a, code)) ? -1 : 1)].filter(Boolean).slice(0, 8).map(x => ({fy:x.period || pkLabel(pkOf(x, code)) || "", std:x.fs.std || "", rows:strip(x.fs.rows)}));
+    o = {...o, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
