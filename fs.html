@@ -409,7 +409,12 @@ let STD = (O.d && O.d.std) || O.std || "j"; if (!TPL[STD]) STD = "j";
 let UNIT = O.unit || "m";
 const clone = x => JSON.parse(JSON.stringify(x));
 let ROWS = O.d && O.d.rows && O.d.rows.c1 ? O.d.rows : clone(TPL[STD]);
-const save = () => { O.d = {std:STD, rows:ROWS, sum:summary()}; O.unit = UNIT; O.dirty = true; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} };
+// 勉強ページで使う主な数字（百万円）
+function keyNums(){ try { const C = calcAll(), K = C.K, r = v => v == null || !isFinite(v) ? null : Math.round(v * 100), sb = (c, re) => { let t = null; (C.out[c] || []).forEach(x => { if ((x.t === "a" || x.t === "s") && x.val != null && re.test(x.n)) t = (t || 0) + x.val; }); return t; };
+  const k = {sales:r(K.sales), cogs:r(K.cogs != null ? -K.cogs : null), op:r(K.op), ord:r(K.ord), pre:r(K.pre), ni:r(K.ni), ta:r(K.ta), ca:r(K.ca), cl:r(K.cl), na:r(K.na), own:r(K.own), cash:r(K.cash), debt:r(K.debt),
+    recv:r(sb("c5", /受取手形|売掛金|営業債権|電子記録債権|完成工事未収入金/)), inv:r(sb("c5", INV_RE)), ocf:r(K.ocf), icf:r(K.icf), div:r(K.div != null ? -K.div : null), intexp:r(sb("c2", /^支払利息/) != null ? -sb("c2", /^支払利息/) : null)};
+  Object.keys(k).forEach(x => { if (k[x] == null) delete k[x]; }); return k; } catch(e) { return {}; } }
+const save = () => { O.d = {std:STD, rows:ROWS, sum:summary(), k:keyNums()}; O.unit = UNIT; O.dirty = true; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} };
 const hasVal = () => Object.values(ROWS).some(rs => rs.some(r => r.v != null));
 
 // 数字の入出力（保存は億円）

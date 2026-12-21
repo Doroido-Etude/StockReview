@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>決算を読む勉強 — 配当株レビュー帳</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="learn-data.js"></script>
+<script src="learn-content.js"></script>
+<style>
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --sunk:#eceff3; --line:#d9dee5; --fg:#151a21; --muted:#4a5462;
+  --accent:#1d5d8f; --accent-ink:#ffffff; --accent-soft:#e3eef7;
+  --ok:#1f7a4d; --ok-soft:#e2f3ea; --warn:#9a6300; --warn-soft:#fbf0d9; --bad:#b3261e; --bad-soft:#fbe5e3;
+  --a1:#4f8fcf; --a2:#9cc3e6; --l1:#d4a017; --l2:#e8c66a; --e1:#1c9a8c;
+  --font:"IBM Plex Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#10141a; --panel:#171c24; --sunk:#1e2530; --line:#2b3441; --fg:#e6ebf1; --muted:#b3bdca;
+  --accent:#6fb1e6; --accent-ink:#0c1a26; --accent-soft:#1b3346;
+  --ok:#5fcf95; --ok-soft:#173326; --warn:#e9b04c; --warn-soft:#3a2d12; --bad:#f08a80; --bad-soft:#3d1c1a;
+  --a1:#3f78ad; --a2:#23435f; --l1:#b38a22; --l2:#6b5418; --e1:#17988a; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.75}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+header .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header b{font-size:17px} header .sp{flex:1}
+header a{color:var(--accent);text-decoration:none;font-size:14px}
+main{max-width:860px;margin:0 auto;padding:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+h1{font-size:20px;margin:4px 0 8px} h2{font-size:18px;margin:0 0 8px} h3{font-size:16px;margin:22px 0 6px}
+p{margin:8px 0} .small{font-size:13px} .muted{color:var(--muted)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)} .btn:disabled{opacity:.45;cursor:default}
+.btn.ok{border-color:var(--ok);color:var(--ok)} .btn.ng{border-color:var(--bad);color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lv{display:flex;flex-direction:column;gap:8px}
+.lvh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap} .lvh h2{margin:0}
+.bar{height:8px;background:var(--sunk);border-radius:99px;overflow:hidden} .bar i{display:block;height:100%;background:var(--ok)}
+.units{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.units a,.units span.u{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none;background:var(--panel)}
+.units a:hover{border-color:var(--accent)}
+.units .no{font-family:var(--mono);color:var(--muted);min-width:2.2em} .units .t{flex:1} .units .lead{display:block;font-size:12.5px;color:var(--muted)}
+.chip{font-size:12px;border-radius:99px;padding:1px 9px;border:1px solid var(--line);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)} .chip.ng{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
+.lock{opacity:.6}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 12px;flex-wrap:wrap}
+.tabs a{padding:7px 14px;text-decoration:none;color:var(--muted);border-bottom:3px solid transparent}
+.tabs a[aria-current="true"]{color:var(--fg);border-bottom-color:var(--accent);font-weight:600}
+.read table.tbl,.mt{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0;display:block;overflow-x:auto}
+.read table.tbl th,.read table.tbl td,.mt td,.mt th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.read table.tbl th{background:var(--sunk);font-weight:600;white-space:nowrap}
+td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+.fml{background:var(--accent-soft);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:14.5px}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--line);padding-left:10px}
+figure{margin:12px 0} figcaption{font-size:13px;color:var(--muted);margin-bottom:6px}
+.bscols{display:grid;grid-template-columns:1fr 1fr;gap:2px;max-width:420px}
+.bscol{display:flex;flex-direction:column;gap:2px}
+.bx{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12.5px;line-height:1.35;border-radius:4px;color:#10141a}
+.bx b{font-family:var(--mono);font-weight:500}
+.bx.as1{background:var(--a2)} .bx.as2{background:var(--a1);color:#fff} .bx.li1{background:var(--l2)} .bx.li2{background:var(--l1)} .bx.eq{background:var(--e1);color:#fff}
+.plt{border-collapse:collapse;width:100%;font-size:13.5px} .plt td{padding:3px 6px;border-bottom:1px solid var(--line)} .plt tr.b td{font-weight:600}
+.pbar{width:35%} .pbar i{display:block;height:10px;border-radius:3px;background:var(--a1)} .pbar i.neg{background:var(--l1)} .pbar i.pos{background:var(--e1)}
+.q{font-size:16px;margin:6px 0 12px}
+.opts{display:grid;gap:8px}
+.opts button{text-align:left;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer}
+.opts button:hover:not(:disabled){border-color:var(--accent)}
+.opts button.right{border-color:var(--ok);background:var(--ok-soft)} .opts button.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.numin{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .numin input{font:inherit;font-size:17px;padding:8px 10px;width:12em;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font-family:var(--mono)}
+.res{margin-top:12px;padding:10px 14px;border-radius:10px} .res.ok{background:var(--ok-soft)} .res.ng{background:var(--bad-soft)}
+.res b{display:block;margin-bottom:2px}
+.prog{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+.flip{min-height:170px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:20px;cursor:pointer;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:20px;user-select:none}
+.flip.back{font-size:16px;background:var(--accent-soft)}
+.mine table{font-size:13.5px}
+@media (max-width:560px){ body{font-size:14.5px} .card{padding:14px} .bscols{max-width:none} }
+</style>
+</head>
+<body>
+<header><div class="in"><b>決算を読む勉強</b><span class="small muted" id="st"></span><span class="sp"></span><a href="./">← レビュー帳へ</a></div></header>
+<main id="main"><p class="muted">読み込み中…</p></main>
+<script>
+(() => {
+const $ = s => document.querySelector(s), main = $("#main");
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const val = x => typeof x === "function" ? x() : x;
+const PASS = 70;   // 合格ライン（試験と同じ70点）
+
+// ---- 進み具合の記録（この端末と、ログインしていればクラウド） ----
+const LK = "kf_learn";
+let P = (() => { try { return JSON.parse(localStorage.getItem(LK)) || {}; } catch(e) { return {}; } })();
+P.u = P.u || {}; P.q = P.q || {}; P.c = P.c || {}; P.f = P.f || {};
+let REF = null, saveT = null;
+const setSt = t => { $("#st").textContent = t; };
+function save(){ try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {}
+  clearTimeout(saveT); if (REF) saveT = setTimeout(() => REF.set(JSON.parse(JSON.stringify(P))).then(() => setSt("保存しました")).catch(() => setSt("この端末にだけ保存しています")), 600); }
+function merge(r){ if (!r) return;
+  for (const k of ["u", "f"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.best || 0) > (m.best || 0) || (v.at || "") > (m.at || "")) P[k][id] = {...m, ...v, best:Math.max(v.best || 0, (m && m.best) || 0)}; }
+  for (const k of ["q", "c"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.at || "") > (m.at || "")) P[k][id] = v; } }
+
+// ---- 自分で作った決算短信の図の数字 ----
+let MINE = [];
+
+// ---- 解放のルール ----
+const LV = LEVELS, uOk = id => ((P.u[id] || {}).best || 0) >= PASS, hasBody = u => !!(u.read && u.qs);
+const lvOpen = i => i === 0 || ((P.f[LV[i - 1].id] || {}).best || 0) >= PASS;
+const finalOpen = lv => lv.units.length && lv.units.every(u => uOk(u.id));
+const lvDone = lv => ((P.f[lv.id] || {}).best || 0) >= PASS;
+const findU = id => { for (const [i, lv] of LV.entries()){ const u = lv.units.find(x => x.id === id); if (u) return {lv, u, i}; } return null; };
+const now = () => new Date().toISOString();
+
+// ---- 画面 ----
+function home(){
+  const wrong = Object.entries(P.q).filter(([, v]) => v && v.ok === false).length;
+  main.innerHTML = `<div class="card"><h1>ビジネス会計検定の範囲を、段階的に</h1>
+    <p>3級→2級→1級の順に進みます。各単元は「解説を読む → 確認問題 → 用語カード」の順がおすすめです。</p>
+    <p class="small muted"><b>解放のしくみ</b>：級の中の単元は、どの順で進めても構いません。全部の単元の確認問題で${PASS}点以上を取ると、その級の「まとめテスト」が開きます。まとめテストで${PASS}点以上を取ると、次の級が開きます（${PASS}点は本番の試験の合格ラインと同じです）。</p>
+    <div class="row"><a class="btn" href="#review">間違えた問題の復習（${wrong}問）</a><a class="btn" href="#cards">用語カード</a></div></div>` +
+  LV.map((lv, i) => { const open = lvOpen(i), n = lv.units.filter(u => uOk(u.id)).length, fb = (P.f[lv.id] || {}).best;
+    return `<div class="card lv ${open ? "" : "lock"}"><div class="lvh"><h2>${lv.name}</h2>${lvDone(lv) ? '<span class="chip ok">合格</span>' : ""}<span class="small muted">単元 ${n}/${lv.units.length}${fb != null ? `・まとめテスト最高 ${fb}点` : ""}</span></div>
+      <div class="bar"><i style="width:${lv.units.length ? n / lv.units.length * 100 : 0}%"></i></div>
+      <p class="small">${esc(lv.goal)}</p>
+      ${open ? "" : `<p class="small"><b>${LV[i - 1].name}のまとめテストで${PASS}点以上を取ると開きます。</b></p>`}
+      <ul class="units">${lv.units.map((u, k) => { const b = (P.u[u.id] || {}).best, lab = `<span class="no">${k + 1}</span><span class="t">${esc(u.title)}<span class="lead">${esc(u.lead || "")}</span></span>${b != null ? `<span class="chip ${b >= PASS ? "ok" : "ng"}">${b}点</span>` : ""}`;
+        return `<li>${open ? `<a href="#u/${u.id}">${lab}</a>` : `<span class="u">${lab}</span>`}</li>`; }).join("")}
+      <li>${open && finalOpen(lv) && lv.final && lv.final.length ? `<a href="#final/${lv.id}"><span class="no">★</span><span class="t"><b>${lv.name}のまとめテスト</b><span class="lead">20問。${PASS}点以上で${LV[i + 1] ? LV[i + 1].name + "が開く" : "修了"}</span></span>${fb != null ? `<span class="chip ${fb >= PASS ? "ok" : "ng"}">${fb}点</span>` : ""}</a>`
+        : `<span class="u lock"><span class="no">★</span><span class="t"><b>${lv.name}のまとめテスト</b><span class="lead">${open && !(lv.final && lv.final.length) ? "中身はこれから足します" : `全部の単元で${PASS}点以上を取ると開く`}</span></span></span>`}</li></ul></div>`; }).join("");
+}
+
+function unitPage(id, tab){
+  const f = findU(id); if (!f || !lvOpen(f.i)){ location.hash = ""; return; }
+  const {lv, u} = f, t = tab || "read", b = (P.u[u.id] || {}).best;
+  const tabs = `<nav class="tabs">${[["read", "解説"], ["quiz", "確認問題"], ["cards", "用語カード"]].map(([k, n]) => `<a href="#u/${u.id}/${k}" aria-current="${k === t}">${n}</a>`).join("")}</nav>`;
+  let body;
+  if (!hasBody(u)) body = `<p>この単元の中身はまだありません。Claudeに「${lv.name}の『${esc(u.title)}』の中身を足して」と頼むと、ここに入ります。</p>`;
+  else if (t === "read") body = `<div class="read">${u.read()}</div>${mineBox(u.id)}<div class="row" style="margin-top:16px"><a class="btn pri" href="#u/${u.id}/quiz">確認問題へ（${u.qs.length}問）</a></div>`;
+  else if (t === "quiz") return runQuiz(u.qs, {title:`${lv.name}・${u.title}`, back:`#u/${u.id}`, onEnd:sc => { const o = P.u[u.id] || {}; P.u[u.id] = {best:Math.max(o.best || 0, sc), last:sc, n:(o.n || 0) + 1, at:now()}; save(); }});
+  else body = cardsHtml(u.terms || [], u.id);
+  main.innerHTML = `<div class="card"><p class="small muted"><a href="#">${lv.name}</a> ／ 単元${lv.units.indexOf(u) + 1}${b != null ? `　確認問題の最高 ${b}点` : ""}</p><h1>${esc(u.title)}</h1>${tabs}${body}</div>`;
+  if (t === "cards") bindCards(u.terms || [], u.id);
+  scrollTo(0, 0);
+}
+
+// ---- 自分の図の数字で計算 ----
+const MET = {
+  "3-6":[["流動比率", k => k.ca / k.cl, "%"], ["自己資本比率", k => k.own / k.ta, "%"], ["負債比率", k => (k.ta - k.na) / k.own, "%"]],
+  "3-7":[["営業CFマージン", k => k.ocf / k.sales, "%"], ["営業CF対流動負債比率", k => k.ocf / k.cl, "%"], ["FCF（百万円）", k => k.ocf + k.icf, "n"], ["配当（百万円）", k => k.div, "n"]],
+  "3-8":[["売上高営業利益率", k => k.op / k.sales, "%"], ["ROE", k => k.ni / k.own, "%"], ["ROA", k => k.ni / k.ta, "%"], ["総資本回転率", k => k.sales / k.ta, "回"], ["売上債権回転期間", k => k.recv / (k.sales / 365), "日"], ["棚卸資産回転期間", k => k.inv / (k.cogs / 365), "日"]]
+};
+function mineBox(uid){
+  const m = MET[uid]; if (!m) return "";
+  if (!MINE.length) return `<div class="card mine" style="background:var(--sunk);margin-top:16px"><p class="small"><b>自分の図で計算</b>：レビュー帳の「決算短信の図」を一度開き直すと、自分で入れた会社の数字でこの単元の指標が出ます。</p></div>`;
+  const fm = (v, t) => v == null || !isFinite(v) ? "—" : t === "%" ? (v * 100).toFixed(1) + "%" : t === "回" ? v.toFixed(2) + "回" : t === "日" ? Math.round(v) + "日" : Math.round(v).toLocaleString("ja-JP");
+  return `<div class="card mine" style="background:var(--sunk);margin-top:16px"><p><b>自分の図で計算</b>（レビュー帳で入れた決算短信の図から）</p><table class="mt"><tr><th></th>${m.map(x => `<th class="n">${x[0]}</th>`).join("")}</tr>${MINE.map(c => `<tr><td>${esc(c.name)}<br><span class="small muted">${esc(c.fy)}</span></td>${m.map(x => { let v = null; try { v = x[1](c.k); } catch(e) {} return `<td class="n">${fm(v, x[2])}</td>`; }).join("")}</tr>`).join("")}</table></div>`;
+}
+
+// ---- 確認問題 ----
+const toNum = s => { const t = String(s).replace(/[０-９．，－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[，,円%％倍回日\s]/g, "").replace(/^[△▲−ー-]/, "-"); return t === "" || isNaN(+t) ? null : +t; };
+const fmtA = (v, q) => { const d = q.tol >= 0.5 ? 0 : q.tol >= 0.1 ? 1 : 2; return Number(v).toLocaleString("ja-JP", {minimumFractionDigits:d, maximumFractionDigits:d}) + (q.u === "百万円" ? "百万円" : q.u || ""); };
+const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+function runQuiz(qs, o){
+  let i = 0, ok = 0; const list = qs.slice();
+  const show = () => {
+    if (i >= list.length){ const sc = Math.round(ok / list.length * 100); if (o.onEnd) o.onEnd(sc);
+      main.innerHTML = `<div class="card"><h1>${esc(o.title)}</h1><p style="font-size:22px"><b>${sc}点</b>（${list.length}問中 ${ok}問正解）</p><p>${sc >= PASS ? "合格ラインの" + PASS + "点を超えました。" : PASS + "点まであと少し。解説を読み直して、もう一度挑戦できます。"}</p>
+        <div class="row"><a class="btn pri" href="${o.back}">戻る</a><button class="btn" id="again">もう一度</button>${Object.values(P.q).some(v => v.ok === false) ? '<a class="btn" href="#review">間違えた問題の復習</a>' : ""}</div></div>`;
+      $("#again").onclick = () => runQuiz(o.shuffle ? shuffle(qs) : qs, o); scrollTo(0, 0); return; }
+    const q = list[i], opts = q.t === "mc" ? shuffle(q.o.map((t, k) => ({t: val(t), k}))) : null;
+    main.innerHTML = `<div class="card"><div class="prog"><span>${esc(o.title)}</span><span>${i + 1} / ${list.length}</span></div>
+      <p class="q">${esc(val(q.q))}</p>
+      ${q.t === "mc" ? `<div class="opts">${opts.map(x => `<button data-k="${x.k}">${esc(x.t)}</button>`).join("")}</div>`
+        : `<div class="numin"><input id="ans" inputmode="decimal" autocomplete="off" placeholder="答え"><span>${esc(q.u || "")}</span><button class="btn pri" id="chk">答え合わせ</button></div><p class="small muted">「,」や「%」は付けても付けなくても大丈夫です。マイナスは「−」か「△」を付けます。</p>`}
+      <div id="res"></div><div class="row" style="margin-top:12px"><a class="btn" href="${o.back}">やめる</a></div></div>`;
+    const done = good => { const r = P.q[q.id] || {}; P.q[q.id] = {ok:good, c:(r.c || 0) + (good ? 1 : 0), w:(r.w || 0) + (good ? 0 : 1), at:now()}; save(); if (good) ok++;
+      $("#res").innerHTML = `<div class="res ${good ? "ok" : "ng"}"><b>${good ? "○ 正解" : "× 不正解"}</b>${q.t === "num" ? `答え：${fmtA(val(q.a), q)}<br>` : ""}${esc(val(q.ex))}</div><div class="row" style="margin-top:10px"><button class="btn pri" id="next">${i + 1 < list.length ? "次へ" : "結果を見る"}</button></div>`;
+      $("#next").onclick = () => { i++; show(); scrollTo(0, 0); }; $("#next").focus(); };
+    if (q.t === "mc") main.querySelectorAll(".opts button").forEach(b => b.onclick = () => { const k = +b.dataset.k, good = k === q.a;
+      main.querySelectorAll(".opts button").forEach(x => { x.disabled = true; if (+x.dataset.k === q.a) x.classList.add("right"); else if (x === b) x.classList.add("wrong"); }); done(good); });
+    else { const inp = $("#ans"), go = () => { const v = toNum(inp.value); if (v == null){ inp.focus(); return; } inp.disabled = true; $("#chk").disabled = true; done(Math.abs(v - val(q.a)) <= q.tol + 1e-9); };
+      $("#chk").onclick = go; inp.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); inp.focus(); }
+  };
+  show();
+}
+
+// ---- 用語カード ----
+function cardsHtml(terms, scope){ if (!terms.length) return '<p class="muted">用語はまだありません。</p>';
+  return `<p class="small muted">カードを押すと意味が出ます。「まだ」にしたカードだけを繰り返せます。</p><div class="row" style="margin-bottom:10px"><label class="small"><input type="checkbox" id="onlyNo"> 「まだ」だけ</label><span class="small muted" id="cnt"></span></div><div id="fl"></div>`; }
+function bindCards(terms, scope){
+  if (!terms.length) return; let deck = [], j = 0, back = false;
+  const build = () => { const only = $("#onlyNo").checked; deck = terms.filter(([t]) => !only || !(P.c[t] && P.c[t].k)); j = 0; back = false; draw(); };
+  const draw = () => { const known = terms.filter(([t]) => P.c[t] && P.c[t].k).length; $("#cnt").textContent = `覚えた ${known} / ${terms.length}`;
+    if (!deck.length){ $("#fl").innerHTML = '<p>このモードのカードはありません。全部覚えました。</p>'; return; }
+    const [t, m] = deck[j % deck.length];
+    $("#fl").innerHTML = `<div class="flip ${back ? "back" : ""}" id="fc">${back ? `<div><b>${esc(t)}</b><br>${esc(m)}</div>` : esc(t)}</div>
+      <div class="row" style="margin-top:10px;justify-content:space-between"><span class="small muted">${j % deck.length + 1} / ${deck.length}</span><span class="row"><button class="btn ng" id="no">まだ</button><button class="btn ok" id="yes">覚えた</button></span></div>`;
+    $("#fc").onclick = () => { back = !back; draw(); };
+    const mark = k => { P.c[t] = {k, at:now()}; save(); j++; back = false; draw(); };
+    $("#no").onclick = () => mark(false); $("#yes").onclick = () => mark(true); };
+  $("#onlyNo").onchange = build; build();
+}
+function allCards(){
+  const open = LV.filter((lv, i) => lvOpen(i)), terms = open.flatMap(lv => lv.units.flatMap(u => u.terms || []));
+  main.innerHTML = `<div class="card"><p class="small muted"><a href="#">もどる</a></p><h1>用語カード（開いている級のすべて）</h1>${cardsHtml(terms, "all")}</div>`; bindCards(terms, "all");
+}
+
+// ---- 復習・まとめテスト ----
+function allQs(){ const m = {}; LV.forEach((lv, i) => { if (!lvOpen(i)) return; lv.units.forEach(u => (u.qs || []).forEach(q => m[q.id] = q)); (lv.final || []).forEach(q => m[q.id] = q); }); return m; }
+function review(){
+  const m = allQs(), qs = Object.entries(P.q).filter(([id, v]) => v.ok === false && m[id]).map(([id]) => m[id]);
+  if (!qs.length){ main.innerHTML = `<div class="card"><h1>間違えた問題の復習</h1><p>今、間違えたままの問題はありません。</p><a class="btn" href="#">もどる</a></div>`; return; }
+  runQuiz(shuffle(qs), {title:"間違えた問題の復習", back:"#", shuffle:true});
+}
+function finalTest(id){
+  const i = LV.findIndex(l => l.id === id), lv = LV[i]; if (!lv || !lvOpen(i) || !finalOpen(lv)){ location.hash = ""; return; }
+  const pool = shuffle(lv.units.flatMap(u => u.qs || [])).slice(0, Math.max(0, 20 - lv.final.length)), qs = shuffle([...lv.final, ...pool]);
+  runQuiz(qs, {title:`${lv.name}のまとめテスト`, back:"#", onEnd:sc => { const o = P.f[lv.id] || {}; P.f[lv.id] = {best:Math.max(o.best || 0, sc), last:sc, at:now()}; save(); }});
+}
+
+function route(){
+  const h = location.hash.slice(1).split("/");
+  if (h[0] === "u") unitPage(h[1], h[2]); else if (h[0] === "review") review(); else if (h[0] === "cards") allCards(); else if (h[0] === "final") finalTest(h[1]); else home();
+}
+addEventListener("hashchange", route);
+route();
+
+// ---- ログイン（レビュー帳と同じ設定）----
+(async () => {
+  let cfg = null; try { cfg = JSON.parse(localStorage.getItem("haitou.fbconfig")); } catch(e) {}
+  if (!cfg || !window.firebase){ setSt("この端末にだけ保存しています"); return; }
+  try { firebase.initializeApp(cfg); } catch(e) { setSt("この端末にだけ保存しています"); return; }
+  const db = firebase.firestore();
+  firebase.auth().onAuthStateChanged(async u => {
+    if (!u){ setSt("レビュー帳でログインすると、ほかの端末と進み具合を共有できます"); return; }
+    const base = "users/" + u.uid + "/";
+    REF = db.doc(base + "learn/progress");
+    try { const d = await REF.get(); if (d.exists) merge(d.data()); try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {} setSt("クラウドに保存しています"); } catch(e) { REF = null; setSt("この端末にだけ保存しています"); }
+    try { const [ms, ws, ys] = await Promise.all([db.collection(base + "memos").get(), db.collection(base + "watch").get(), db.collection(base + "years").get()]);
+      const names = {}; ws.docs.forEach(d => { const x = d.data(); if (x && x.name) names[d.id] = x.name; });
+      ys.docs.forEach(d => { Object.entries((d.data() || {}).entries || {}).forEach(([c, e]) => { if (e && e.name) names[c] = e.name; }); });
+      MINE = []; ms.docs.forEach(d => { const x = d.data() || {}; Object.values(x.study || {}).forEach(s => { if (s && s.fs && s.fs.k && s.fs.k.sales) MINE.push({name:names[d.id] || x.name || d.id, fy:s.period || "", k:s.fs.k}); }); });
+      MINE.sort((a, b) => a.name.localeCompare(b.name, "ja") || (a.fy < b.fy ? 1 : -1));
+    } catch(e) {}
+    route();
+  });
+})();
+})();
+</script>
+</body>
+</html>
