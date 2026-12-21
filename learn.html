@@ -10,6 +10,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="learn-data.js"></script>
 <script src="learn-content.js"></script>
+<script src="learn-mock.js"></script>
 <style>
 :root{
   --bg:#f4f6f8; --panel:#ffffff; --sunk:#eceff3; --line:#d9dee5; --fg:#151a21; --muted:#4a5462;
@@ -77,6 +78,18 @@ figure{margin:12px 0} figcaption{font-size:13px;color:var(--muted);margin-bottom
 .flip{min-height:170px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:20px;cursor:pointer;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:20px;user-select:none}
 .flip.back{font-size:16px;background:var(--accent-soft)}
 .mine table{font-size:13.5px}
+.q{white-space:pre-line}
+table.doc{font-size:13px;display:table;margin:0 0 10px} table.doc td{padding:2px 8px;border-bottom:1px solid var(--line)} table.doc th{background:var(--sunk);padding:4px 8px;text-align:left}
+table.doc tr.h td{font-weight:600;background:var(--sunk)} table.doc tr.h2 td{font-weight:600} table.doc tr.b td{font-weight:600}
+.docs{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+@media (max-width:760px){.docs{grid-template-columns:1fr}}
+.mq{border-top:1px solid var(--line);padding:14px 0} .mq .opts label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer}
+.mq .opts label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.mq .opts label.right{border-color:var(--ok);background:var(--ok-soft)} .mq .opts label.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.timer{position:sticky;top:52px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.timer b{font-family:var(--mono);font-size:17px} .timer.over b{color:var(--bad)}
+#docov{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:12px 16px 80px} #docov[hidden]{display:none}
+#docbtn{position:fixed;right:16px;bottom:16px;z-index:21;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 @media (max-width:560px){ body{font-size:14.5px} .card{padding:14px} .bscols{max-width:none} }
 </style>
 </head>
@@ -93,13 +106,13 @@ const PASS = 70;   // 合格ライン（試験と同じ70点）
 // ---- 進み具合の記録（この端末と、ログインしていればクラウド） ----
 const LK = "kf_learn";
 let P = (() => { try { return JSON.parse(localStorage.getItem(LK)) || {}; } catch(e) { return {}; } })();
-P.u = P.u || {}; P.q = P.q || {}; P.c = P.c || {}; P.f = P.f || {};
+P.u = P.u || {}; P.q = P.q || {}; P.c = P.c || {}; P.f = P.f || {}; P.m = P.m || {};
 let REF = null, saveT = null;
 const setSt = t => { $("#st").textContent = t; };
 function save(){ try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {}
   clearTimeout(saveT); if (REF) saveT = setTimeout(() => REF.set(JSON.parse(JSON.stringify(P))).then(() => setSt("保存しました")).catch(() => setSt("この端末にだけ保存しています")), 600); }
 function merge(r){ if (!r) return;
-  for (const k of ["u", "f"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.best || 0) > (m.best || 0) || (v.at || "") > (m.at || "")) P[k][id] = {...m, ...v, best:Math.max(v.best || 0, (m && m.best) || 0)}; }
+  for (const k of ["u", "f", "m"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.best || 0) > (m.best || 0) || (v.at || "") > (m.at || "")) P[k][id] = {...m, ...v, best:Math.max(v.best || 0, (m && m.best) || 0)}; }
   for (const k of ["q", "c"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.at || "") > (m.at || "")) P[k][id] = v; } }
 
 // ---- 自分で作った決算短信の図の数字 ----
@@ -128,7 +141,9 @@ function home(){
       <ul class="units">${lv.units.map((u, k) => { const b = (P.u[u.id] || {}).best, lab = `<span class="no">${k + 1}</span><span class="t">${esc(u.title)}<span class="lead">${esc(u.lead || "")}</span></span>${b != null ? `<span class="chip ${b >= PASS ? "ok" : "ng"}">${b}点</span>` : ""}`;
         return `<li>${open ? `<a href="#u/${u.id}">${lab}</a>` : `<span class="u">${lab}</span>`}</li>`; }).join("")}
       <li>${open && finalOpen(lv) && lv.final && lv.final.length ? `<a href="#final/${lv.id}"><span class="no">★</span><span class="t"><b>${lv.name}のまとめテスト</b><span class="lead">20問。${PASS}点以上で${LV[i + 1] ? LV[i + 1].name + "が開く" : "修了"}</span></span>${fb != null ? `<span class="chip ${fb >= PASS ? "ok" : "ng"}">${fb}点</span>` : ""}</a>`
-        : `<span class="u lock"><span class="no">★</span><span class="t"><b>${lv.name}のまとめテスト</b><span class="lead">${open && !(lv.final && lv.final.length) ? "中身はこれから足します" : `全部の単元で${PASS}点以上を取ると開く`}</span></span></span>`}</li></ul></div>`; }).join("");
+        : `<span class="u lock"><span class="no">★</span><span class="t"><b>${lv.name}のまとめテスト</b><span class="lead">${open && !(lv.final && lv.final.length) ? "中身はこれから足します" : `全部の単元で${PASS}点以上を取ると開く`}</span></span></span>`}</li>
+      ${mocksOf(lv).map(mk => { const mb = (P.m[mk.id] || {}).best, ok2 = open && finalOpen(lv), lab = `<span class="no">◆</span><span class="t"><b>${esc(mk.title)}</b><span class="lead">${ok2 ? `架空の会社の決算書を見て、選択肢から答える${mk.qs.length}問。目安${mk.min}分` : `本番形式の練習。全部の単元で${PASS}点以上を取ると開く`}</span></span>${mb != null ? `<span class="chip ${mb >= PASS ? "ok" : "ng"}">${mb}点</span>` : ""}`;
+        return `<li>${ok2 ? `<a href="#mock/${mk.id}">${lab}</a>` : `<span class="u lock">${lab}</span>`}</li>`; }).join("")}</ul></div>`; }).join("");
 }
 
 function unitPage(id, tab){
@@ -171,7 +186,7 @@ function runQuiz(qs, o){
       $("#again").onclick = () => runQuiz(o.shuffle ? shuffle(qs) : qs, o); scrollTo(0, 0); return; }
     const q = list[i], opts = q.t === "mc" ? shuffle(q.o.map((t, k) => ({t: val(t), k}))) : null;
     main.innerHTML = `<div class="card"><div class="prog"><span>${esc(o.title)}</span><span>${i + 1} / ${list.length}</span></div>
-      <p class="q">${esc(val(q.q))}</p>
+      <p class="q">${esc(val(q.q))}</p>${q.doc ? `<details style="margin-bottom:10px"><summary class="small">資料（決算書）を見る</summary>${q.doc}</details>` : ""}
       ${q.t === "mc" ? `<div class="opts">${opts.map(x => `<button data-k="${x.k}">${esc(x.t)}</button>`).join("")}</div>`
         : `<div class="numin"><input id="ans" inputmode="decimal" autocomplete="off" placeholder="答え"><span>${esc(q.u || "")}</span><button class="btn pri" id="chk">答え合わせ</button></div><p class="small muted">「,」や「%」は付けても付けなくても大丈夫です。マイナスは「−」か「△」を付けます。</p>`}
       <div id="res"></div><div class="row" style="margin-top:12px"><a class="btn" href="${o.back}">やめる</a></div></div>`;
@@ -208,7 +223,8 @@ function allCards(){
 }
 
 // ---- 復習・まとめテスト ----
-function allQs(){ const m = {}; LV.forEach((lv, i) => { if (!lvOpen(i)) return; lv.units.forEach(u => (u.qs || []).forEach(q => m[q.id] = q)); (lv.final || []).forEach(q => m[q.id] = q); }); return m; }
+function allQs(){ const m = {}; LV.forEach((lv, i) => { if (!lvOpen(i)) return; lv.units.forEach(u => (u.qs || []).forEach(q => m[q.id] = q)); (lv.final || []).forEach(q => m[q.id] = q); mocksOf(lv).forEach(mk => mk.qs.forEach(q => m[q.id] = {...q, t:"mc", doc:mk.doc})); }); return m; }
+const mocksOf = lv => (typeof MOCK !== "undefined" ? MOCK : []).filter(x => x.lv === lv.id);
 function review(){
   const m = allQs(), qs = Object.entries(P.q).filter(([id, v]) => v.ok === false && m[id]).map(([id]) => m[id]);
   if (!qs.length){ main.innerHTML = `<div class="card"><h1>間違えた問題の復習</h1><p>今、間違えたままの問題はありません。</p><a class="btn" href="#">もどる</a></div>`; return; }
@@ -220,9 +236,41 @@ function finalTest(id){
   runQuiz(qs, {title:`${lv.name}のまとめテスト`, back:"#", onEnd:sc => { const o = P.f[lv.id] || {}; P.f[lv.id] = {best:Math.max(o.best || 0, sc), last:sc, at:now()}; save(); }});
 }
 
+// ---- 本番形式の模擬問題 ----
+let TIMER = null;
+function mockPage(id){
+  const mk = (typeof MOCK !== "undefined" ? MOCK : []).find(x => x.id === id), i = mk ? LV.findIndex(l => l.id === mk.lv) : -1;
+  if (!mk || !lvOpen(i) || !finalOpen(LV[i])){ location.hash = ""; return; }
+  const end = Date.now() + mk.min * 60000, ans = {};
+  main.innerHTML = `<div class="card"><p class="small muted"><a href="#">もどる</a></p><h1>${esc(mk.title)}</h1>
+    <p class="small">本番と同じく、資料の決算書を見て、選択肢から1つ選びます。目安の時間は${mk.min}分です（時間が過ぎても続けられます）。下の「資料」ボタンで、いつでも決算書を見られます。全部答えたら、いちばん下の「採点する」を押します。</p>
+    <div class="timer" id="tm"><span class="small">残り時間</span><b id="tmv"></b><span class="small muted" id="tmn">0 / ${mk.qs.length}問 回答</span></div>
+    <details open><summary>資料（決算書）</summary>${mk.doc}</details>
+    ${mk.qs.map((q, k) => `<div class="mq" data-k="${k}"><p class="q"><b>問${k + 1}</b>　${esc(q.q)}</p><div class="opts">${q.o.map((t, j) => `<label><input type="radio" name="q${k}" value="${j}"><span>${"①②③④⑤"[j]}　${esc(t)}</span></label>`).join("")}</div><div class="mres"></div></div>`).join("")}
+    <div class="row" style="margin-top:14px"><button class="btn pri" id="grade">採点する</button><a class="btn" href="#">やめる</a></div></div>
+    <button class="btn pri" id="docbtn">資料</button><div id="docov" hidden><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>資料（決算書）</b><button class="btn" id="docx">閉じる</button></div>${mk.doc}</div>`;
+  const tick = () => { const r = Math.round((end - Date.now()) / 1000), a = Math.abs(r); $("#tmv").textContent = (r < 0 ? "超過 " : "") + Math.floor(a / 60) + ":" + String(a % 60).padStart(2, "0"); $("#tm").classList.toggle("over", r < 0); };
+  clearInterval(TIMER); TIMER = setInterval(tick, 1000); tick();
+  main.querySelectorAll(".mq input").forEach(x => x.onchange = () => { ans[+x.closest(".mq").dataset.k] = +x.value; $("#tmn").textContent = `${Object.keys(ans).length} / ${mk.qs.length}問 回答`; });
+  $("#docbtn").onclick = () => { $("#docov").hidden = false; }; $("#docx").onclick = () => { $("#docov").hidden = true; };
+  $("#grade").onclick = () => {
+    const left = mk.qs.length - Object.keys(ans).length; if (left && !confirm(`まだ${left}問、答えていません。採点しますか？（答えていない問題は不正解になります）`)) return;
+    clearInterval(TIMER); let ok = 0;
+    mk.qs.forEach((q, k) => { const g = ans[k] === q.a, box = main.querySelector(`.mq[data-k="${k}"]`); if (g) ok++;
+      const r = P.q[q.id] || {}; P.q[q.id] = {ok:g, c:(r.c || 0) + (g ? 1 : 0), w:(r.w || 0) + (g ? 0 : 1), at:now()};
+      box.querySelectorAll("label").forEach((l, j) => { l.querySelector("input").disabled = true; if (j === q.a) l.classList.add("right"); else if (j === ans[k]) l.classList.add("wrong"); });
+      box.querySelector(".mres").innerHTML = `<div class="res ${g ? "ok" : "ng"}"><b>${g ? "○ 正解" : "× 不正解"}（正解は${"①②③④⑤"[q.a]}）</b>${esc(q.ex)}</div>`; });
+    const sc = Math.round(ok / mk.qs.length * 100), o = P.m[mk.id] || {}, used = Math.round((Date.now() - (end - mk.min * 60000)) / 60000);
+    P.m[mk.id] = {best:Math.max(o.best || 0, sc), last:sc, at:now()}; save();
+    $("#grade").outerHTML = `<div class="res ${sc >= PASS ? "ok" : "ng"}" style="flex:1"><b>${sc}点（${mk.qs.length}問中 ${ok}問正解・約${used}分）</b>${sc >= PASS ? "合格ラインの" + PASS + "点を超えました。" : "間違えた問題は、トップの「間違えた問題の復習」でもう一度解けます。"}</div>`;
+    $("#tm").innerHTML = `<span><b>${sc}点</b></span><span class="small muted">${ok} / ${mk.qs.length}問 正解</span>`; scrollTo(0, 0); };
+  scrollTo(0, 0);
+}
+
 function route(){
+  clearInterval(TIMER); const ov = document.getElementById("docbtn"); if (ov && !location.hash.startsWith("#mock/")){ ov.remove(); const d = document.getElementById("docov"); if (d) d.remove(); }
   const h = location.hash.slice(1).split("/");
-  if (h[0] === "u") unitPage(h[1], h[2]); else if (h[0] === "review") review(); else if (h[0] === "cards") allCards(); else if (h[0] === "final") finalTest(h[1]); else home();
+  if (h[0] === "u") unitPage(h[1], h[2]); else if (h[0] === "review") review(); else if (h[0] === "cards") allCards(); else if (h[0] === "final") finalTest(h[1]); else if (h[0] === "mock") mockPage(h[1]); else home();
 }
 addEventListener("hashchange", route);
 route();
