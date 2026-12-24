@@ -2549,7 +2549,7 @@ function renderDrawer(){
   const tier = tierOf({e, c, s}, isW), tp = tierProgress(e, tier), lvl = needLevel({e, c, s}, isW);
   const ho = isW ? null : handoffOf(e.code, S.year), hoNew = !!ho;
   const isQ = isW && isLite(stageOf(e));
-  const tabs = isQ ? [["quick","ざっと見る"]] : [["sum","概要"],["trend","推移"],["basic","基本情報"],["num","数値"],["res","レビュー" + (hoNew ? '<span class="tabdot" title="申し送りあり"></span>' : "")],["study","決算を読む"],["memo","メモ・チェック"]];
+  const tabs = isQ ? [["quick","ざっと見る"]] : [["sum","概要"],["basic","基本情報"],["trend","推移"],["num","数値"],["res","レビュー" + (hoNew ? '<span class="tabdot" title="申し送りあり"></span>' : "")],["study","決算を読む"],["memo","メモ・チェック"]];
   if (!tabs.some(t => t[0] === S.dtab)) S.dtab = tabs[0][0];
   const nf = (k, label, step = "any", hint) => `<label class="field">${label}<input type="number" step="${step}" data-f="${k}" value="${esc(e[k] ?? "")}">${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
   const mf = (k, label, hint) => `<label class="field">${label}<span class="inunit"><input type="number" step="any" data-f="${k}" data-unit="oku" value="${num(e[k]) == null ? "" : +(num(e[k]) / 100).toFixed(4)}"><span>億円</span></span>${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
@@ -2587,12 +2587,14 @@ function renderDrawer(){
           return `<div class="field">${l}${seg(k)}<span class="small">${isW ? "「数値」の「過去の決算」に入れると自動になります" : "数値が2年分そろうと自動になります"}</span></div>`; }).join("")}</div>
         ${(g => g ? `<div class="field" style="margin-top:6px">売上の伸びに利益がついてきているか <span><span class="chip ${g.z}">${g.z === "ok" ? "○" : g.z === "bad" ? "×" : "△"}</span> <span class="small">${esc(g.note)}</span>${gapYearsHtml(g.years)}</span></div>` : "")(salesEpsGap(e))}
         <p class="small" style="margin:8px 0 0">○：最初より増えていて、減った年が半分以下　×：最初より5%以上減った（営業CF・EPSは赤字のとき、1株配当は最初より減ったとき）　△：それ以外</p>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
-          <label class="check"><input type="checkbox" data-c="cut"${e.cut ? " checked" : ""}> 今年、減配した</label>
-          <label class="check"><input type="checkbox" data-c="oneTime"${e.oneTime ? " checked" : ""}> 配当性向が高いのは一時的な理由（記念配当・特別損失など）</label>
-          ${isW ? "" : `<label class="check"><input type="checkbox" data-c="sellHit"${e.sellHit ? " checked" : ""}> 自分で決めた「売るルール」に当てはまった <button class="link small" type="button" data-dtab="memo">売るルールを見る</button></label>
-          <label class="check"><input type="checkbox" data-c="wantMore"${e.wantMore ? " checked" : ""}> 買い増しを考えている（1〜7まで深く調べる）</label>`}
-        </div></div>`;
+      </div>`;
+  // この年の判断（点数や、次にやることに効くチェック）
+  const decideH = () => `<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
+          <label class="check"><input type="checkbox" data-c="cut"${e.cut ? " checked" : ""}> 今年、減配した<span class="small muted">　→ 警戒項目「減配」が付き、総合判定が下がる</span></label>
+          <label class="check"><input type="checkbox" data-c="oneTime"${e.oneTime ? " checked" : ""}> 配当性向が高いのは一時的な理由（記念配当・特別損失など）<span class="small muted">　→ 配当性向が100%を超えても警戒項目にしない</span></label>
+          ${isW ? "" : `<label class="check"><input type="checkbox" data-c="sellHit"${e.sellHit ? " checked" : ""}> 自分で決めた「売るルール」に当てはまった<span class="small muted">　→ ダッシュボードの「売却を検討」に出る</span> <button class="link small" type="button" data-dtab="memo">売るルールを見る</button></label>
+          <label class="check"><input type="checkbox" data-c="wantMore"${e.wantMore ? " checked" : ""}> 買い増しを考えている<span class="small muted">　→ レビューの1〜7が全部必須になる</span></label>`}
+        </div>`;
   if (S.dtab === "quick"){
     const segQ = (k, opts) => `<div class="seg" role="group">${opts.map(v => `<button type="button" data-t="${k}" data-v="${v}" aria-pressed="${e[k] === v}">${v}</button>`).join("")}</div>`;
     const TF = {t_sales:["sales", "億円", 1], t_eps:["eps", "円", 0], t_cf:["opcf", "億円", 1], t_cash:["cash", "億円", 1], t_dps:["dps", "円", 0]};
@@ -2795,7 +2797,7 @@ function renderDrawer(){
         ${isW ? "" : `<div class="banner warn small" id="rvDelConfirm" hidden>${esc(Y)}年の「${esc(e.name || e.code)}」のレビュー（数値・○△×・サマリ・1〜7）を削除します。投資メモと基本情報は残ります。
           <button class="btn sm danger" type="button" id="rvDelYes">削除する</button> <button class="btn sm" type="button" id="rvDelNo">やめる</button></div>`}
         ${isW || finKind(e) ? "" : (() => { const r = studyForYear(e.code, Y); return `<div class="tsec"><h5>この年の決算短信の図<span class="grow"></span></h5>${r && fsCount(r.fs) ? fsSumHtml(r) : `<p class="small muted" style="margin:0 0 6px">${r ? `「${esc(r.period || "")}」の図はまだ数字が入っていません。` : "この年の決算期の図はまだありません。"}損益計算書・キャッシュ・フロー計算書・貸借対照表の数字から、図と判定を作れます。前の年の図があれば、前の年とも比べられます。</p>${S.readOnly ? "" : r ? `<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を作る</button>` : `<button class="btn sm" type="button" data-fsfig="study" data-fsnew="${esc(Y)}">この年の図を作る</button>`}`}</div>`; })()}
-        <div class="tsec"><h5>点数と主な数字</h5>${statsH()}${scoreH()}${isW ? critH() : ""}</div>
+        <div class="tsec"><h5>点数と主な数字</h5>${statsH()}${scoreH()}${isW ? critH() : ""}<h5 style="margin-top:12px">この年の判断</h5>${decideH()}</div>
         <div class="tgroup">${numSnap}${tsec(sumSec, e, "f", true, Y, true)}
         ${YEARLY.map(sec => tsec(sec, (e.rv || {})[sec.id], "rv", lvl !== "light" || sec.tier === 1, Y)).join("")}</div></div>`;
     body = isW ? main : `<div class="rvwrap">${rail}${main}</div>`;
