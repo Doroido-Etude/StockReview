@@ -44,6 +44,7 @@ svg .row:hover .hit{fill:var(--hl)}
 svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
 .tip{position:fixed;z-index:20;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.82rem;max-width:300px;box-shadow:0 4px 14px rgb(0 0 0 / .12);line-height:1.6}
 .tip .w{color:var(--muted);margin-top:2px}
+.term{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 .empty{font-size:.88rem;color:var(--muted);padding:6px 0}
 .verdicts{display:flex;flex-direction:column;gap:6px}
 .v{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:.88rem;padding:7px 10px;border-radius:8px;background:var(--hl)}
@@ -531,6 +532,24 @@ function draw(box, rows, marks = []){
     const tx = el("text", {x:Math.min(Math.max(x, pad + 60), W - pad - 60), y:y2 + 12, "text-anchor":"middle", class:"sub", fill:m.color || "var(--bad)", style:`fill:${m.color || "var(--bad)"};font-weight:600`}, svg); tx.textContent = `${m.label} ${fmtT(m.v)}`; });
 }
 addEventListener("scroll", () => tip.hidden = true, {passive:true});
+// 判定文の中の言葉：カーソルを当てる（スマホは押す）と、式と意味を出す
+const TERM = {
+  nim:["最終利益率", "最終利益 ÷ 売上。売上のうち、最後に利益として残った割合"],
+  tat:["総資産回転率", "売上 ÷ 資産。1年の売上が資産の何倍か。資産が売上の形で1年に何回入れ替わったかと考えるので「回」"],
+  lev:["（資産 ÷ 自己資本）", "資産 ＝ 負債 ＋ 自己資本 なので、資産 ÷ 自己資本 ＝ 1 ＋ （負債 ÷ 自己資本）。負債がなければ1倍。1.8倍なら、自分のお金1円に対して、他人のお金（負債）を0.8円使っている"],
+  roe:["ROE", "最終利益 ÷ 自己資本。株主のお金で、1年にどれだけ利益を出したか。最終利益率 × 総資産回転率 × （資産 ÷ 自己資本）に分けられる"],
+};
+const tm = (k, label) => `<span class="term" tabindex="0" data-term="${k}">${label || TERM[k][0]}</span>`;
+let termOn = null;
+const termShow = el => { const t = TERM[el.dataset.term]; if (!t) return; termOn = el; tip.replaceChildren(); const h = document.createElement("b"); h.textContent = t[0].replace(/^（|）$/g, ""); const d = document.createElement("div"); d.className = "w"; d.textContent = t[1]; tip.append(h, d); tip.hidden = false;
+  const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = document.documentElement.clientWidth;
+  tip.style.left = Math.max(8, Math.min(r.left, vw - tw - 8)) + "px"; tip.style.top = (r.bottom + th + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - th - 6)) + "px"; };
+const termHide = () => { if (termOn){ termOn = null; tip.hidden = true; } };
+document.addEventListener("pointerover", ev => { const el = ev.target.closest && ev.target.closest(".term"); if (el && ev.pointerType === "mouse") termShow(el); });
+document.addEventListener("pointerout", ev => { const el = ev.target.closest && ev.target.closest(".term"); if (el && ev.pointerType === "mouse" && !el.contains(ev.relatedTarget)) termHide(); });
+document.addEventListener("click", ev => { const el = ev.target.closest && ev.target.closest(".term"); if (el){ ev.preventDefault(); ev.stopPropagation(); termOn === el && !tip.hidden ? termHide() : termShow(el); } else termHide(); }, true);
+document.addEventListener("focusin", ev => { if (ev.target.classList && ev.target.classList.contains("term")) termShow(ev.target); });
+document.addEventListener("focusout", ev => { if (ev.target.classList && ev.target.classList.contains("term")) termHide(); });
 
 // ②の段差：営業利益 × 0.7 × 親会社の取り分（目安）と、毎年ある分だけを足した「実力の目安」
 function stepCalc(K, C){
@@ -682,11 +701,11 @@ function verdicts(id, K, C){
       V(q >= 1 ? "ok" : est ? "na" : "warn", `当座比率 = （${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} ＋ 営業債権 ${fmtT(K.recv)}${sec ? ` ＋ 有価証券 ${fmtT(sec)}` : ""}） ÷ 流動負債 ${fmtT(K.cl)} = <b>${Math.round(q * 100)}%</b>（100%以上で○）。` + (q >= 1 ? "在庫を売らなくても、手元のお金と売掛金で1年以内の支払いをまかなえる" : est ? "在庫を売らないと、1年以内の支払いをまかなえない。住宅・不動産会社は売るための土地や建物を在庫に持つので、もともと低い。在庫が売れているかを⑤の在庫の日数で確かめる" : "在庫を売るか新しく借りないと、1年以内の支払いをまかなえない") + (ir != null && ir >= .3 ? `。流動資産の${pct(ir)}が在庫なので、流動比率より当座比率のほうが実際の余裕に近い` : "")); }
     if (own > 0 && has("ni")){ let po = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pk = calcAll(O.prev.d.rows).K, x = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (x > 0) po = x; } catch(e) {} }
       const base = po != null ? (own + po) / 2 : own, r = K.ni / base;
-      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ${fmtT(K.ni)} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図がないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "")); }
+      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ${fmtT(K.ni)} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図がないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "") + (po != null && K.ni > 0 && Math.abs(K.ni / own - r) >= .001 ? `<br><span class="muted small">期末の自己資本で割ると${pct(K.ni / own)}（下のROEの分解はこちら）。1年で自己資本が${own > po ? "増えた" : "減った"}ほど、平均で割ったほうが${own > po ? "高く" : "低く"}なる</span>` : "")); }
     // ROEを3つに分ける（期末の数字）：最終利益率 × 総資産回転率 × （資産 ÷ 自己資本）。前の年の図があれば、変わった原因を出す
     if (own > 0 && has("ni", "sales", "ta") && K.ni > 0 && K.sales > 0 && K.ta > 0){
       const f = (ni, sl, ta, ow) => [ni / sl, sl / ta, ta / ow, ni / ow], a = f(K.ni, K.sales, K.ta, own);
-      const tx = x => `最終利益率 ${pct(x[0])} × 総資産回転率 ${x[1].toFixed(2)}回 × （資産 ÷ 自己資本） ${x[2].toFixed(2)}倍 ＝ ROE ${pct(x[3])}`;
+      const tx = x => `${tm("nim")} ${pct(x[0])} × ${tm("tat")} ${x[1].toFixed(2)}回 × ${tm("lev")} ${x[2].toFixed(2)}倍 ＝ ${tm("roe")} ${pct(x[3])}`;
       let b = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pk = calcAll(O.prev.d.rows).K, po = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (po > 0 && pk.ni > 0 && pk.sales > 0 && pk.ta > 0) b = f(pk.ni, pk.sales, pk.ta, po); } catch(e) {} }
       if (!b) V("na", `<b>ROEの分解</b>（期末の数字）：${tx(a)}<br><span class="muted small">前の年の図があると、ROEが変わった原因が分かる</span>`);
       else { const NM = ["利益率", "総資産回転率", "負債を使う度合い（資産 ÷ 自己資本）"], c = [0, 1, 2].map(i => Math.log(a[i] / b[i])), m = [0, 1, 2].reduce((x, i) => Math.abs(c[i]) > Math.abs(c[x]) ? i : x, 0), dd = a[3] - b[3], up = dd > 0;
