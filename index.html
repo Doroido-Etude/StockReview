@@ -1373,7 +1373,7 @@ function factorBlock(rows, T){
         <details class="fachelp"><summary>どんな会社がどっち？</summary>${F.hint.map(([h, t]) => `<p>${F.hint.length > 1 || h !== "目安" ? `<b>${esc(h)}</b>：` : ""}${esc(t)}</p>`).join("")}</details>
         ${cycWarn ? `<p class="small" style="color:var(--bad);margin:4px 0">景気敏感が上限の${st.cyclicalMax}%を超えています</p>` : ""}${pie(data.filter(d => d.value > 0), {label:F.l + "の偏り", size:140, noLegend:true})}
         <button class="link facmore" type="button" data-facmore>銘柄を見る</button><ul class="facnames">${data.filter(d => names[d.v]).map(d => `<li><i style="background:${d.color}"></i><b>${esc(d.label)}</b> ${T.cost ? fmt(d.value / T.cost * 100) : "—"}%<span>${esc(names[d.v].join("、"))}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
-    <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。景気は業種から、バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。為替・金利・資源・政策・配当のタイプ・稼ぐ場所は、銘柄を開いた「概要」タブで変えられます（最初の値はClaudeの見立てです）。為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプは推定しません）。</p></section>`;
+    <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。景気は業種から、バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。為替・金利・資源・政策・配当のタイプ・稼ぐ場所は、銘柄を開いた「基本情報」タブで変えられます（最初の値はClaudeの見立てです）。為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプは推定しません）。</p></section>`;
 }
 function pie(data, opts = {}){
   const size = opts.size || 168, r = size / 2 - 2, cx = size / 2, cy = size / 2;
@@ -2549,7 +2549,8 @@ function renderDrawer(){
   const tier = tierOf({e, c, s}, isW), tp = tierProgress(e, tier), lvl = needLevel({e, c, s}, isW);
   const ho = isW ? null : handoffOf(e.code, S.year), hoNew = !!ho;
   const isQ = isW && isLite(stageOf(e));
-  const tabs = isQ ? [["quick","ざっと見る"]] : [["sum","概要"],["basic","基本情報"],["trend","推移"],["num","数値"],["res","レビュー" + (hoNew ? '<span class="tabdot" title="申し送りあり"></span>' : "")],["study","決算を読む"],["memo","メモ・チェック"]];
+  const tabs = isQ ? [["quick","ざっと見る"]] : [["sum","基本情報"],["trend","推移"],["num","数値"],["res","レビュー" + (hoNew ? '<span class="tabdot" title="申し送りあり"></span>' : "")],["study","決算を読む"],["memo","メモ・チェック"]];
+  if (S.dtab === "basic") S.dtab = "sum";   // 基本情報は概要とひとつにした
   if (!tabs.some(t => t[0] === S.dtab)) S.dtab = tabs[0][0];
   const nf = (k, label, step = "any", hint) => `<label class="field">${label}<input type="number" step="${step}" data-f="${k}" value="${esc(e[k] ?? "")}">${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
   const mf = (k, label, hint) => `<label class="field">${label}<span class="inunit"><input type="number" step="any" data-f="${k}" data-unit="oku" value="${num(e[k]) == null ? "" : +(num(e[k]) / 100).toFixed(4)}"><span>億円</span></span>${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
@@ -2689,7 +2690,8 @@ function renderDrawer(){
         <div class="facsel">${FACS.map(F => `<div class="field"><span title="${esc(F.hint.map(([h, t]) => h + "：" + t).join("\n"))}" style="text-decoration:underline dotted;text-underline-offset:3px;cursor:help">${esc(F.l)}：${esc(F.q)}</span><div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}" data-v="${v}" title="${esc(l)}" aria-pressed="${(m.fac || {})[F.k] === v}"${!(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
         <label class="field" style="margin-top:8px">分類の理由（メモ）<input type="text" data-m="facNote" value="${esc(m.facNote ?? "")}" placeholder="例：売上の6割が海外なので円安で得"${S.readOnly ? " disabled" : ""}></label></div>`;
     const qBox = isW && e.qDate ? `<details class="hobox"><summary>📝 ${esc(e.qDate)} にざっと見たときの記録</summary>${e.qNote ? `<p class="small" style="margin:6px 0">${esc(e.qNote)}</p>` : ""}${qRec()}</div></details>` : "";
-    body = `${bizBox}${qBox}${linksBox}`;
+    const bp = BASIC.reduce((a, sec) => a + filled(rs[sec.id], sec.f.map(x => x[0])), 0), ball = BASIC.reduce((a, sec) => a + sec.f.length, 0);
+    body = `${bizBox}${qBox}<div class="dsec"><h4>調べたこと <span class="chip na">記入 ${bp}/${ball}</span></h4><div class="tgroup">${BASIC.map(sec => tsec(sec, rs[sec.id], "rs", lvl === "new")).join("")}</div></div>${linksBox}`;
 
   } else if (S.dtab === "trend"){
     body = `${trendCharts(e, isW)}${isW ? "" : (() => { const t = stockYearTable(e.code); return t ? `<div class="dsec"><h4>年ごとの数字（表）</h4>${t}</div>` : ""; })()}${trendH()}`;
@@ -2704,7 +2706,7 @@ function renderDrawer(){
         <span class="small">${esc(S.year)}年のレビューの数字は <b>${esc(pkLabel(reviewPk(e.code, S.year)))}</b> のもの（${fyMonthOf(e.code) >= 11 ? `${fyMonthOf(e.code)}月決算は、決算期の次の年の初めに発表されるので、${esc(S.year)}年に発表される前の年の決算期` : `${esc(S.year)}年に発表される本決算`}）。決算を読む・決算短信の図も、この決算期とつながります</span></div>
         ${e.fy && !/月期/.test(e.fy) ? "" : ""}</div>`}
       ${finKind(e) ? "" : `<p class="small muted" style="margin:6px 0 0">決算短信の図（損益計算書・キャッシュ・フロー計算書・貸借対照表）は「決算を読む」タブで、決算期ごとに作れます。</p>`}
-      <p class="small" style="margin:0">ここに入れた数字が、概要・レビュー・銘柄の比較・年ごとの比較のすべてで使われます。金額は<b>億円</b>で入れます（決算短信の「百万円」の数字は100で割る：23,781百万円 → 237.81億円）。</p>
+      <p class="small" style="margin:0">ここに入れた数字が、レビュー・推移・銘柄の比較のすべてで使われます。金額は<b>億円</b>で入れます（決算短信の「百万円」の数字は100で割る：23,781百万円 → 237.81億円）。</p>
       <p class="small muted" style="margin:4px 0 0">「決算短信サマリー情報」＝決算短信の最初にある、東証の参考様式に沿った表（経営成績・財政状態・キャッシュ・フローの状況・配当の状況・業績予想）。会社が違っても表の名前と項目は同じです。ただしIFRSの会社は、「自己資本」が「親会社の所有者に帰属する持分」、「自己資本比率」が「親会社所有者帰属持分比率」という名前になります。</p>
       <div class="numsec"><h4>会計基準と会社の種類</h4><p class="where">会計基準によって、決算短信の項目の名前が変わります（売上高／売上収益、自己資本／親会社の所有者に帰属する持分 など）。決算短信1ページ目のタイトルの〔　〕の中を見て選ぶと、下の欄の名前がそろいます</p><div class="fgrid">
         <label class="field">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select><span class="hint2">「決算短信〔日本基準〕」「〔IFRS〕」「〔米国基準〕」</span></label>
@@ -2836,10 +2838,6 @@ function renderDrawer(){
         ${st.sel2 ? stSel(st.sel2) : ""}${(st.f3 || []).map(([k, l, ph]) => stTa(k, l, ph, "st")).join("")}
         ${!st.earn && !cur ? `<p class="small muted" style="margin:0">決算期を追加すると書き込めます</p>` : ""}
       </div>`; }).join("")}`;
-  } else if (S.dtab === "basic"){
-    const bp = BASIC.reduce((a, sec) => a + filled(rs[sec.id], sec.f.map(x => x[0])), 0), ball = BASIC.reduce((a, sec) => a + sec.f.length, 0);
-    body = `<p class="small" style="margin:0">毎年は変わらない情報です。年をまたいで残ります。<span class="chip na">記入 ${bp}/${ball}</span></p>
-      <div class="tgroup">${BASIC.map(sec => tsec(sec, rs[sec.id], "rs", lvl === "new")).join("")}</div>`;
   } else {
     const checks = isW ? [] : history(e.code).flatMap(h => (h.e.checks || []).map(ch => ({...ch, y:h.y}))).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     body = `<div class="dsec"><h4>投資メモ<span class="small muted">年をまたいで残る</span></h4><div style="display:flex;flex-direction:column;gap:8px">
