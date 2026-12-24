@@ -237,6 +237,15 @@ td.c-up{background:var(--ok-soft)} td.c-down{background:var(--bad-soft)}
 .links .lrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
 .links .lrow a{word-break:break-all}
 .qlinks{display:flex;gap:6px;flex-wrap:wrap}
+.peers{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0 10px}
+.peerhd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px}
+.peerrow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:4px 0;border-top:1px solid var(--line)}
+.peerrow .pn{flex:1 1 140px;min-width:0}
+.pper{display:inline-flex;align-items:center;gap:4px;font-size:12px}.pper input{width:5.5em}
+.peerrow .x{border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;padding:0 4px}
+.peercand{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.peercand .pc{font-size:12px;border:1px dashed var(--line);border-radius:999px;padding:2px 10px;background:none;color:inherit;cursor:pointer}
+.peeradd{display:flex;gap:6px;margin-top:4px}.peeradd input{width:7em}
 .dlinks{margin-top:-4px} .dlinks a.mine{background:var(--accent-soft, var(--ok-soft))}
 @media (max-width:640px){.dlinks{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.dlinks a{white-space:nowrap}}
 .qlinks a{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;text-decoration:none}
@@ -805,6 +814,17 @@ function studyText(code, r, m, name){
 let JPX = null;
 function normCode(s){ return String(s ?? "").normalize("NFKC").trim().toUpperCase(); }
 function jpx(code){ if (!JPX){ JPX = new Map(); for (const r of JPX_RAW.split("|")){ const [c, n, k, m] = r.split("~"); JPX.set(c, {name:n, sector:SECTORS[+k], mkt:m || ""}); } } return JPX.get(normCode(code)) || null; }
+// 比べる会社：会社ごとに年をまたいで残す（research.peers）。PERは年ごと（entry.peerPers）
+const peersOf = code => ((S.research[code] || {}).peers || []).filter(p => p && p.code);
+function peersAvg(e){ const v = peersOf(e.code).map(p => num((e.peerPers || {})[p.code])).filter(x => x != null && x > 0); return v.length ? {per:v.reduce((a, b) => a + b, 0) / v.length, n:v.length} : null; }
+// 候補：同じ33業種で、証券コードが近い会社（コードはおおむね業種ごとに付けられている）。同じ市場区分を先に
+function peerCands(e, k = 6){
+  const j = jpx(e.code), sec = e.sector || (j && j.sector); if (!sec || !JPX) return [];
+  const me = normCode(e.code), have = new Set(peersOf(e.code).map(p => normCode(p.code))), mk = (j && j.mkt) || "";
+  const cn = c => /^\d{4}$/.test(c) ? +c : null, c0 = cn(me), out = [];
+  for (const [c, r] of JPX) if (c !== me && !have.has(c) && normSector(r.sector) === normSector(sec)) out.push({code:c, name:r.name, d:(c0 != null && cn(c) != null ? Math.abs(cn(c) - c0) : 1e5) + (mk && r.mkt !== mk ? 5e4 : 0)});
+  return out.sort((a, b) => a.d - b.d).slice(0, k);
+}
 const DEF_DEFENSIVE = ["サービス業","その他製品","医薬品","金属製品","小売業","情報・通信業","食料品","倉庫・運輸関連業","電気・ガス業","不動産業","保険業","水産・農林業","パルプ・紙","陸運業"];
 const normSector = s => String(s || "").trim().replace(/業$/, "").replace(/、商品先物取引$/, "");
 function cycleOfSector(sec){
@@ -856,7 +876,7 @@ function calc(e){
     mcap: price && equity && bps && bps > 0 ? price * equity / bps : price && netIncome && eps && eps > 0 ? price * netIncome / eps : num(e.mcapM) != null ? num(e.mcapM) : num(e.mcapIn) != null ? num(e.mcapIn) * 100 : null,
     pbr: price && bps && bps > 0 ? price / bps : num(e.pbr), pbrAuto: !!(price && bps && bps > 0),
     roe: netIncome != null && equity && equity > 0 ? netIncome / equity * 100 : num(e.roe), roeAuto: !!(netIncome != null && equity && equity > 0),
-    peerPer: num(e.peerPer) ?? (peerAuto(e) || {}).per ?? null, peerAuto: num(e.peerPer) == null ? peerAuto(e) : null, streak: num(e.streak),
+    peerPer: num(e.peerPer) ?? (peersAvg(e) || {}).per ?? (peerAuto(e) || {}).per ?? null, peerPeers: num(e.peerPer) == null ? peersAvg(e) : null, peerAuto: num(e.peerPer) == null && !peersAvg(e) ? peerAuto(e) : null, streak: num(e.streak),
     fcfPayout: fcf != null && divTotal != null ? (fcf > 0 ? divTotal / fcf * 100 : Infinity) : null,
     splitSuspect: cost && price ? price / cost < 0.45 : false
   };
@@ -1255,7 +1275,7 @@ document.addEventListener("click", ev => {
   const raw = ctxRaw(); if (!raw) return;
   // 前に開いた図の直しがまだ保存されていなければ、上書きする前に保存する
   applyFs(true);
-  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", crit:fsCrit(raw), d:raw.fs || {}, unit:raw.fsUnit || "m"};
+  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", crit:fsCrit(raw), d:raw.fs || {}, unit:raw.fsUnit || "m", divTotal:num(raw.divTotal) != null ? num(raw.divTotal) / 100 : null};
   const bt = ev.target.closest("[data-fsfig]"), code = S.sel.code;
   // 年次レビューから：その年の決算期がなければ作ってから開く
   if (bt.dataset.fsnew){ const Y = bt.dataset.fsnew, mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36);
@@ -1269,7 +1289,9 @@ document.addEventListener("click", ev => {
     // ほかの決算期の図の「行の並び」（数字は除く）。前の決算期を先頭に、新しい順
     const strip = rows => Object.fromEntries(Object.entries(rows).map(([c, rs]) => [c, (rs || []).map(x => { const y = {...x}; delete y.v; delete y.chk; return y; })]));
     const others = [prev, ...withFs.filter(x => x !== prev).sort((a, b) => pkSort(pkOf(b, code)) < pkSort(pkOf(a, code)) ? -1 : 1)].filter(Boolean).slice(0, 8).map(x => ({fy:x.period || pkLabel(pkOf(x, code)) || "", std:x.fs.std || "", rows:strip(x.fs.rows)}));
-    o = {...o, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
+    // 配当性向用：この決算期にあたる年の数値タブの配当金総額（百万円→図の億円）
+    const Yd = cpk && /FY$/.test(cpk) ? yearKeys().find(Y => reviewPk(code, Y) === cpk) : null, dtv = Yd ? num(((S.years[Yd] || {}).entries || {})[code]?.divTotal) : null;
+    o = {...o, divTotal:dtv != null ? dtv / 100 : null, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
@@ -2383,7 +2405,7 @@ function calcOut(kind, e, c, pe){
     else v = ["ok", "利益どおりお金が入っている"];
   } else {
     const r = c.per != null && c.peerPer ? c.per / c.peerPer : null;
-    cells = cell("per") + cell("pbr", false) + cell("roe", false) + `<div class="cell"><span class="k">同業と比べたPER</span><span class="v">${r == null ? "—" : fmt(r, 2) + "倍"}</span><span class="f">自分のPER ÷ 同業のPER（${c.peerAuto ? esc(fmt(c.peerPer)) + "倍：" + esc(peerNote(c.peerAuto)) : c.peerPer != null ? esc(fmt(c.peerPer)) + "倍：自分で入れた値" : "未入力"}）。0.85倍以下なら割安、1.15倍より上なら割高</span></div>`;
+    cells = cell("per") + cell("pbr", false) + cell("roe", false) + `<div class="cell"><span class="k">同業と比べたPER</span><span class="v">${r == null ? "—" : fmt(r, 2) + "倍"}</span><span class="f">自分のPER ÷ 同業のPER（${c.peerPeers ? esc(fmt(c.peerPer)) + "倍：比べる会社" + c.peerPeers.n + "社の平均" : c.peerAuto ? esc(fmt(c.peerPer)) + "倍：" + esc(peerNote(c.peerAuto)) : c.peerPer != null ? esc(fmt(c.peerPer)) + "倍：自分で入れた値" : "未入力"}）。0.85倍以下なら割安、1.15倍より上なら割高</span></div>`;
     if (c.eps == null) need.push("EPS"); if (!c.pbrAuto) need.push("1株あたり純資産（BPS）"); if (!c.roeAuto) need.push("自己資本"); if (c.peerPer == null) need.push("同業のPER");
     if (r == null) v = c.per == null ? null : ["na", "同業のPERを入れると判定します"];
     else if (r <= 0.85) v = ["ok", "割安（同業より安い）"];
@@ -2564,6 +2586,17 @@ function tsec(sec, vals, attr, on, y, flat){
   return `<div class="${sec.aside ? "aside" : "tsec"}"${edit ? ` data-sk="${key}"` : ""}>${head}${prevBox}${hint}${calcBox}${body}${sec.note ? `<p class="note">${esc(sec.note)}</p>` : ""}</div>`;
 }
 function needLevel(r, isW){ return isW ? "new" : (r.s.judge !== "ok" || r.e.wantMore) ? "deep" : "light"; }
+function peersBox(e){
+  const ps = peersOf(e.code), pv = peersAvg(e), cd = peerCands(e), pp = e.peerPers || {};
+  return `<div class="peers"><div class="peerhd"><b>比べる会社</b>${pv ? `<span class="small">PERの平均 <b>${esc(fmt(pv.per))}倍</b>（${pv.n}社）</span>` : ""}</div>
+    ${ps.map(p => `<div class="peerrow"><span class="pn">${esc(p.name || (jpx(p.code) || {}).name || p.code)} <span class="muted small">${esc(p.code)}</span></span>
+      <a class="small" href="https://finance.yahoo.co.jp/quote/${encodeURIComponent(p.code)}.T" target="_blank" rel="noopener">PERを見る ↗</a>
+      <label class="pper">PER<input type="number" step="any" inputmode="decimal" data-pper="${esc(p.code)}" value="${esc(pp[p.code] ?? "")}">倍</label>
+      <button class="x" data-pdel="${esc(p.code)}" title="外す" aria-label="外す">×</button></div>`).join("")}
+    ${cd.length ? `<div class="peercand"><span class="small muted">候補</span>${cd.map(x => `<button class="pc" data-padd="${esc(x.code)}">＋ ${esc(x.name)}</button>`).join("")}</div>` : ""}
+    <div class="peeradd"><input id="peerCode" placeholder="証券コード" maxlength="4" autocomplete="off"><button class="btn" id="peerAddBtn">追加</button></div>
+    <p class="small muted" style="margin:4px 0 0">候補は同じ業種で証券コードが近い会社です。四季報の【比較会社】欄も参考になります</p></div>`;
+}
 function renderDrawer(){
   const root = $("#drawerRoot");
   const e = ctxEntry();
@@ -2792,8 +2825,8 @@ function renderDrawer(){
         ${mf("opcf", "営業CF", "営業活動によるキャッシュ・フロー")}${mf("invcf", "投資CF", "投資活動によるキャッシュ・フロー。ふつうはマイナス（−を付けて入れる）")}
         ${mf("divTotal", "配当金総額", "決算短信サマリー情報「配当の状況」の表の「配当金総額（合計）」。空欄なら1株配当×株数で推定" + (c.divEst != null ? "（今の推定：" + oku(c.divEst) + "）" : ""))}
         ${autoOut("fcf", c)}${autoOut("ocfRatio", c)}${autoOut("fcfPayout", c, c.divEst != null ? "配当金総額は推定値" : "")}</div></div>`}
-      <div class="numsec"><h4>割安度・稼ぐ効率</h4><p class="where">PER・PBR・ROEは上の数字から自動で計算します。同業のPERだけ、同じ業種の会社を3社ほど選び、Yahoo!ファイナンスの各銘柄ページの「参考指標」にあるPER（会社予想）を平均して入れます</p><div class="fgrid">
-        ${(() => { const pa = peerAuto(e); return `<label class="field">同業のPER（倍）<input type="number" step="any" data-f="peerPer" value="${esc(e.peerPer ?? "")}" placeholder="${pa ? esc(fmt(pa.per)) + "（自動）" : ""}"><span class="hint2">${pa ? `空欄なら${esc(peerNote(pa))}の${esc(fmt(pa.per))}倍を使います。ライバル会社と比べたいときだけ入力` : "業種が分からないので手で入れてください"}</span></label>`; })()}${autoOut("per", c)}${autoOut("pbr", c, c.pbrAuto || c.pbr == null ? "" : "BPSが未入力なので以前入れた値")}${autoOut("roe", c, c.roeAuto || c.roe == null ? "" : "自己資本が未入力なので以前入れた値")}</div></div>
+      <div class="numsec"><h4>割安度・稼ぐ効率</h4><p class="where">PER・PBR・ROEは上の数字から自動で計算します</p>${peersBox(e)}<div class="fgrid">
+        ${(() => { const pa = peerAuto(e), pv = peersAvg(e); return `<label class="field">同業のPER（倍）<input type="number" step="any" data-f="peerPer" value="${esc(e.peerPer ?? "")}" placeholder="${pv ? esc(fmt(pv.per)) + "（比べる会社）" : pa ? esc(fmt(pa.per)) + "（自動）" : ""}"><span class="hint2">${pv ? `空欄なら比べる会社${pv.n}社の平均 ${esc(fmt(pv.per))}倍を使います` : pa ? `空欄なら${esc(peerNote(pa))}の${esc(fmt(pa.per))}倍を使います` : "業種が分からないので手で入れてください"}</span></label>`; })()}${autoOut("per", c)}${autoOut("pbr", c, c.pbrAuto || c.pbr == null ? "" : "BPSが未入力なので以前入れた値")}${autoOut("roe", c, c.roeAuto || c.roe == null ? "" : "自己資本が未入力なので以前入れた値")}</div></div>
       ${isFirst ? `<div class="numsec"><h4>過去の決算（推移の判定用）</h4><p class="where">${isW ? "買う前の過去4期分を入れると、EPS・売上・配当などの推移（○△×）が自動で判定されます。IRBANKの「決算まとめ」が見やすいです" : "この銘柄の最初の年より前の決算です。入れると推移（○△×）の判定に使われます"}</p>
         <div class="tablewrap pasttbl"><table><thead><tr><th class="l">項目</th><th>4期前</th><th>3期前</th><th>2期前</th><th>1期前</th><th>${isW ? "今" : esc(S.year) + "年"}</th></tr></thead><tbody>
           ${pastRow("sales", lblOf("sales", e, "売上高") + "（百万円）", true)}${finKind(e) || isShosha(e) ? "" : pastRow("op", lblOf("op", e, "営業利益") + "（百万円）", true)}${pastRow("eps", "EPS（円）")}${finKind(e) ? "" : pastRow("opcf", "営業CF（百万円）", true) + pastRow("cash", "現金等（百万円）", true)}${pastRow("dps", "1株配当（円）")}
@@ -2950,6 +2983,18 @@ function bindDrawer(){
     ctxSave(); toast(`保有数 ${nq}株・平均取得単価 ${fmt(avg, 2)}円 にしました`); render(); });
   root.querySelectorAll("[data-rv]").forEach(inp => inp.addEventListener("input", () => {
     const [sid, k] = inp.dataset.rv.split("."); const raw = ctxRaw(); raw.rv = raw.rv || {}; raw.rv[sid] = {...(raw.rv[sid] || {}), [k]: inp.value}; ctxSave(); }));
+  const addPeer = c => { c = normCode(c); const j = jpx(c); if (!/^[0-9][0-9A-Z]{3}$/.test(c)){ toast("4けたの証券コードを入れてください"); return; }
+    if (c === normCode(code)){ toast("この銘柄そのものです"); return; }
+    const rs = S.research[code] = S.research[code] || {}; const ps = (rs.peers || []).filter(p => p && p.code);
+    if (ps.some(p => normCode(p.code) === c)){ toast("もう入っています"); return; }
+    rs.peers = [...ps, {code:c, name:j ? j.name : ""}]; saveResearch(code); renderDrawer(); };
+  root.querySelectorAll("[data-padd]").forEach(b => b.addEventListener("click", () => addPeer(b.dataset.padd)));
+  $("#peerAddBtn", root)?.addEventListener("click", () => addPeer($("#peerCode", root).value));
+  $("#peerCode", root)?.addEventListener("keydown", ev => { if (ev.key === "Enter"){ ev.preventDefault(); ev.target.blur(); addPeer(ev.target.value); } });
+  root.querySelectorAll("[data-pdel]").forEach(b => b.addEventListener("click", () => { const rs = S.research[code] || {};
+    rs.peers = (rs.peers || []).filter(p => p && normCode(p.code) !== normCode(b.dataset.pdel)); saveResearch(code); render(); renderDrawer(); }));
+  root.querySelectorAll("[data-pper]").forEach(inp => inp.addEventListener("input", () => { const raw = ctxRaw(); if (!raw) return;
+    const m = {...(raw.peerPers || {})}; const v = num(inp.value); if (v == null) delete m[inp.dataset.pper]; else m[inp.dataset.pper] = v; raw.peerPers = m; ctxSave(); }));
   root.querySelectorAll("[data-rs]").forEach(inp => inp.addEventListener("input", () => {
     const [sid, k] = inp.dataset.rs.split("."); const rs = S.research[code] = S.research[code] || {}; rs[sid] = {...(rs[sid] || {}), [k]: inp.value}; saveResearch(code); }));
   root.querySelectorAll("[data-fac]").forEach(b => b.addEventListener("click", () => { const mm = S.memos[code] = {...(S.memos[code] || {})}, f = {...(mm.fac || {})};
@@ -3171,7 +3216,7 @@ function setTab(t){ S.tab = t; try { localStorage.setItem("hr_tab", t); } catch(
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
 function carryEntry(code, e){
   return {code, name:e.name, sector:e.sector, qty:e.qty, cost:e.cost, price:e.price, dps:e.dps, eps:e.eps, eq:e.eq, sales:e.sales, op:e.op, streak:e.streak ?? null,
-    opcf:e.opcf ?? null, invcf:e.invcf ?? null, divTotal:e.divTotal ?? null, netIncome:e.netIncome ?? null, cash:e.cash ?? null, debt:e.debt ?? null, pbr:e.pbr ?? null, roe:e.roe ?? null, peerPer:e.peerPer ?? null,
+    opcf:e.opcf ?? null, invcf:e.invcf ?? null, divTotal:e.divTotal ?? null, netIncome:e.netIncome ?? null, cash:e.cash ?? null, debt:e.debt ?? null, pbr:e.pbr ?? null, roe:e.roe ?? null, peerPer:e.peerPer ?? null, peerPers:e.peerPers || null,
     t_sales:"", t_eps:"", t_cf:"", t_cash:"", t_dps:"", cut:false, oneTime:false, c1:"", c2:"", c3:"", c3_n:"", c4:"", c5:""};
 }
 async function createYear(y, mode){
@@ -3180,7 +3225,7 @@ async function createYear(y, mode){
     const before = ks.filter(k => k < y); const src = S.years[before.length ? before[before.length - 1] : ks[0]];
     // 今ある年より前の年（買った年）を作るときは、株価＝取得単価にして、その年の数字は空にする
     for (const [code, e] of Object.entries(src.entries || {})) if (!e.archived) en[code] = before.length ? carryEntry(code, e)
-      : {...carryEntry(code, e), price:e.cost ?? null, dps:null, eps:null, eq:null, sales:null, op:null, streak:null, opcf:null, invcf:null, divTotal:null, netIncome:null, cash:null, debt:null, pbr:null, roe:null, peerPer:null};
+      : {...carryEntry(code, e), price:e.cost ?? null, dps:null, eps:null, eq:null, sales:null, op:null, streak:null, opcf:null, invcf:null, divTotal:null, netIncome:null, cash:null, debt:null, pbr:null, roe:null, peerPer:null, peerPers:null};
     order = (src.order || []).filter(k => en[k]);
   }
   S.years[y] = {year:y, reviewDate:today(), bench:{}, entries:en, order};
@@ -3198,7 +3243,7 @@ async function startStockYear(code, y){
     const before = hist.filter(k => k < y), srcKey = before.length ? before[before.length - 1] : hist[hist.length - 1];
     if (!srcKey){ toast("引き継げるデータがありません"); return; }
     const src0 = S.years[srcKey].entries[code];
-    doc.entries[code] = before.length ? carryEntry(code, src0) : {...carryEntry(code, src0), price:src0.cost ?? null, dps:null, eps:null, eq:null, sales:null, op:null, streak:null, opcf:null, invcf:null, divTotal:null, netIncome:null, cash:null, debt:null, pbr:null, roe:null, peerPer:null};
+    doc.entries[code] = before.length ? carryEntry(code, src0) : {...carryEntry(code, src0), price:src0.cost ?? null, dps:null, eps:null, eq:null, sales:null, op:null, streak:null, opcf:null, invcf:null, divTotal:null, netIncome:null, cash:null, debt:null, pbr:null, roe:null, peerPer:null, peerPers:null};
     doc.order = [...(doc.order || []).filter(x => x !== code), code];
     await saveWholeYear(y);
     toast(y + "年のレビューにこの銘柄を追加しました");

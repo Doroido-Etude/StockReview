@@ -570,7 +570,7 @@ function verdicts(id, K, C){
       const rowsT = [], T = (label, v, names) => { if (Math.abs(v) >= Math.abs(K.op) * .01) rowsT.push(`<tr><td>${label}</td><td class="n">${fmtS(v)}</td><td class="muted">${names}</td></tr>`); };
       T("毎年ある", sum.rec, nm.rec.slice(0, 4).join("・")); T("年による", sum.fx, nm.fx.slice(0, 4).join("・")); T("1回きり", sum.one, nm.one.slice(0, 4).join("・")); T("税金の差", taxd, "普通（30%）より少ない分");
       const cg = K.ni / core - 1, near = Math.abs(K.ni / K.op - 1) < .2;
-      V(big ? "warn" : "ok", `<b>段差</b>：最終利益を、営業利益から税金などを引いた<b>目安</b>（図の赤い点線）と比べる。<br>目安 ＝ 営業利益 ${fmtT(K.op)} × 0.7（税金30%を引く）${share < .999 ? ` × ${share.toFixed(2)}（子会社のほかの株主の取り分を引く。最終利益 ${fmtT(K.ni)} ÷ 当期純利益 ${fmtT(K.niall)}）` : ""} ＝ <b>${fmtT(exp)}</b><br>実際の最終利益 ${fmtT(K.ni)} は目安より <b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}${big && near ? `<br><span class="muted">営業利益と最終利益の金額が近いのは、本業以外のもうけと、税金・子会社のほかの株主の取り分がたまたま打ち消し合っているため。段差がないわけではない</span>` : ""}`
+      V(big ? "warn" : "ok", `<b>段差</b>：最終利益を、営業利益から税金などを引いた<b>目安</b>（図の赤い点線）と比べる。<br>目安 ＝ 営業利益 ${fmtT(K.op)} × 0.7（税金30%を引く）${share < .999 ? ` × 最終利益 ${fmtT(K.ni)} ÷ 当期純利益 ${fmtT(K.niall)}（子会社のほかの株主の取り分を引く）` : ""} ＝ <b>${fmtT(exp)}</b><br>実際の最終利益 ${fmtT(K.ni)} は目安より <b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}${big && near ? `<br><span class="muted">営業利益と最終利益の金額が近いのは、本業以外のもうけと、税金・子会社のほかの株主の取り分がたまたま打ち消し合っているため。段差がないわけではない</span>` : ""}`
         + (big && rowsT.length ? `<table class="mt"><tr><th>差の内訳（税引前）</th><th></th><th></th></tr>${rowsT.join("")}</table>`
           + `<b>実力の目安</b>（図の緑の点線。営業利益に毎年ある分だけを足して、同じように税金などを引いた額）：${fmtT(core)}。` + (Math.abs(cg) > .2 ? `実際はこれより<b>${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多い → 来年は減りやすい" : "少ない → 来年は戻りやすい"}</b>` : "実際との差は2割以内 → 心配は小さい")
           + `<br><span class="muted small">分け方は行の名前による目安。決算短信の前期の列にも同じ行があれば、毎年ある可能性が高い</span>` : "")); }
@@ -582,8 +582,8 @@ function verdicts(id, K, C){
       V(r >= .25 && r <= .35 ? "ok" : "warn", `税率 <b>${pct(r)}</b>。` + (r >= .25 && r <= .35 ? "普通の水準。最終利益は税金でゆがんでいない" : r < .25 ? "普通（25〜35%）より低い。その年だけ最終利益が膨らんでいる可能性があり、EPS・配当性向・ROEも実力よりよく見えている。注記の「法人所得税」で理由を確かめる" : "普通（25〜35%）より高い。その年だけ最終利益がしぼんでいる可能性があり、EPSや配当性向は実力より悪く見えている")); }
     if (has("ni") && K.ni < 0){ const opOk = has("op") && K.op > 0;
       V(opOk ? "warn" : "bad", `最終赤字（<b>${u(K.ni)}</b>）。` + (opOk ? "本業は黒字なので原因は本業以外。一時的なら配当は続く可能性があるが、減配の理由にされやすい" : "本業から赤字。減配の可能性が高い")); }
-    if (has("ni", "div") && K.ni > 0 && K.div < 0){ const r = -K.div / K.ni;
-      V(r <= .7 ? (taxOdd ? "warn" : "ok") : "warn", `配当金の支払額 ÷ 最終利益 = <b>${pct(r)}</b>（配当性向の目安）。` + (taxOdd ? "税率が普通でない年なので、この配当性向は実力とずれている。③④のお金で見るほうが確か" : r <= .7 ? "利益の範囲で配当している" : "利益の大部分を配当に回していて、利益が減ると減配しやすい")); }
+    if (has("ni") && K.ni > 0 && (O.divTotal > 0 || (has("div") && K.div < 0))){ const dt = O.divTotal > 0, r = (dt ? O.divTotal : -K.div) / K.ni;
+      V(r <= .7 ? (taxOdd ? "warn" : "ok") : "warn", (dt ? `配当性向 = 配当金総額 ${fmtT(O.divTotal)}（レビュー帳の数値タブ） ÷ 最終利益 = <b>${pct(r)}</b>。` : `配当金の支払額 ÷ 最終利益 = <b>${pct(r)}</b>（配当性向の目安）。`) + (taxOdd ? "税率が普通でない年なので、この配当性向は実力とずれている。③④のお金で見るほうが確か" : r <= .7 ? "利益の範囲で配当している" : "利益の大部分を配当に回していて、利益が減ると減配しやすい") + (dt ? "" : `<br><span class="muted small">支払額は、前の年の期末配当と今年の中間配当を払った額なので、今年の利益に対する配当とは少しずれる。レビュー帳の数値タブに配当金総額を入れると、配当性向で見られる</span>`)); }
   }
   if (id === "c3"){
     const propped = has("ocf") && K.ocf > 0 && prop.add > K.ocf * .3, adj = has("ocf") ? K.ocf - prop.add : null;
@@ -595,7 +595,7 @@ function verdicts(id, K, C){
     else if (has("ocf")) V("na", "②の最終利益も入れると、利益どおりにお金が入っているかが分かります");
   }
   if (id === "c4"){
-    const capex = sumBy("c4", /有形固定資産の取得|無形(固定)?資産の取得|子会社(株式)?の取得/), runyo = sumBy("c4", RUNYO_RE), dep = sumBy("c3", /減価償却/);
+    const capex = sumBy("c4", /(有形|無形)?固定資産の(取得|購入)|無形資産の(取得|購入)|子会社(株式)?(等)?の取得/), runyo = sumBy("c4", RUNYO_RE), dep = sumBy("c3", /減価償却/);
     // 配当の安全性：運用を除いたFCFで、配当と自社株買いをまかなえているか。足りなければ手元のお金で何年払えるか
     if (has("ocf", "icf")){
       const fx = (K.fcf ?? (K.ocf + K.icf)) - (runyo || 0), useL = STD === "i" && K.lease, base = useL ? fx + K.lease : fx;
@@ -630,6 +630,9 @@ function verdicts(id, K, C){
         V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収で ${fmtT(-pmv)} 使った。` + (og != null ? `営業利益は ${fmtT(pop)} → ${fmtT(K.op)}（${sg(og)}）、` : "") + `営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? sg(g) : "—"}）。` + (low && g > .02 ? `ただし前の年は、営業CFが最終利益の${(pocf / pni).toFixed(2)}倍しかなく、在庫や売掛金の増加でお金が少なかった年。営業CFの増え方には、その戻りも入っているので、買収の効果は営業利益の伸びで見る。` : "") + (low && g > .02 ? "" : g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
       V(split ? "warn" : J.st, `<b>配当の安全性</b>：${msg}<table class="mt">${rows}</table>${has("chg") ? `<span class="muted small">現金（3か月以内の預金など）は1年で ${fmtS(K.chg)}。</span>` : ""}`, true);
     }
+    { const cx = sumBy("c4", /(有形|無形)?固定資産の(取得|購入)|無形資産の(取得|購入)|ソフトウ[ェエ]アの取得|設備投資/);
+      if (cx != null && cx < 0 && dep > 0){ const x = -cx / dep;
+        V("na", `設備などへの投資 ${fmtT(-cx)} ÷ 減価償却費 ${fmtT(dep)} = <b>${x.toFixed(2)}倍</b>。` + (x >= 1.2 ? "古くなった分より多く投資して、設備を増やしている。その後、売上や利益が伸びているかを推移で見る" : x >= .8 ? "古くなった分とほぼ同じだけ投資している。今の設備を保つ水準" : "古くなった分より投資が少ない。設備が増えない年が続くと、先の稼ぐ力が落ちることがある。投資を先送りしてFCFを大きく見せていないかに注意")); } }
     if (has("fcf", "ocf", "icf") && K.fcf <= 0 && capex != null){
       const weak = K.ocf <= 0 || (has("ni") && K.ni > 0 && K.ocf / K.ni < .7), x = dep > 0 ? -capex / dep : null, grow = x != null && x >= 1.5;
       const ma2 = sumBy("c4", MA_RE), fb = K.fcf - (runyo || 0), maMain = ma2 != null && ma2 < 0 && -ma2 > -fb * .5, fcfx = maMain ? fb - ma2 : null;
@@ -647,15 +650,20 @@ function verdicts(id, K, C){
     // 前の年との比べ方：⑤は期末の残高だけなので、③の「〜の増減」（1年で増えた・減った分）を引いて期首の残高を出し、同じ計算をする
     const rowOf = (cid, re) => ((C && C.out[cid]) || []).find(r => (r.t === "a" || r.t === "s") && r.val != null && re.test(r.n));
     const backTxt = (what, end, cfr, d, d0, base) => { const cf = cfr.val, st = end + cf;
-      return `<br>前の年と比べる：⑤には期末の残高しかないので、③の「${esc(cfr.n)} ${fmtS(cf)}」を使って期首の残高を出す。期首 ＝ 期末 ${fmtT(end)} ${cf <= 0 ? "−" : "＋"} ${fmtT(Math.abs(cf))}（1年で${cf <= 0 ? "増えた" : "減った"}分）＝ ${fmtT(st)}。期首の残高で同じ計算をすると約${Math.round(d0)}日${Math.round(d) === Math.round(d0) ? "で、ほぼ変わらない" : `で、1年で${Math.abs(Math.round(d) - Math.round(d0))}日${d > d0 ? "長く" : "短く"}なった`}（${base}は今年の数字で代用した目安）。`; };
+      return `<br>期首の残高：⑤には期末の残高しかないので、③の「${esc(cfr.n)} ${fmtS(cf)}」を使って出す。期首 ＝ 期末 ${fmtT(end)} ${cf <= 0 ? "−" : "＋"} ${fmtT(Math.abs(cf))}（1年で${cf <= 0 ? "増えた" : "減った"}分）＝ ${fmtT(st)}。<br>前の年と比べる：期首の残高で同じ計算をすると約${Math.round(d0)}日、期末の残高では約${Math.round(d)}日${Math.round(d) === Math.round(d0) ? "で、ほぼ変わらない" : `で、1年で${Math.abs(Math.round(d) - Math.round(d0))}日${d > d0 ? "長く" : "短く"}なった`}（${base}は今年の数字で代用した目安）。`; };
+    const daysHead = (lbl, what, end, st, base, bv) => st != null && st > 0 ? `${lbl} <b>${Math.round((end + st) / 2 / bv * 365)}日</b>（${what}の期首と期末の平均 ${fmtT((end + st) / 2)} ÷ ${base} ${fmtT(bv)} × 365）` : `${lbl} <b>${Math.round(end / bv * 365)}日</b>（${what} ${fmtT(end)} ÷ ${base} ${fmtT(bv)} × 365。期首の残高が分からないので期末の残高で計算）`;
     if (has("recv", "sales") && K.sales > 0){ const d = K.recv / K.sales * 365;
-      const cfr = rowOf("c3", /(営業債権|売上債権|売掛金).*増減/), st = cfr ? K.recv + cfr.val : null, g = st > 0 ? K.recv / st - 1 : null, d0 = st != null ? st / K.sales * 365 : null, worse = g != null && g > .1 && d0 != null && d - d0 > 10;
-      V(worse ? "warn" : d > 90 ? "na" : "ok", `売掛金の回収日数 <b>${Math.round(d)}日</b>（営業債権 ${fmtT(K.recv)} ÷ 売上 ${fmtT(K.sales)} × 365）。売ってから代金を受け取るまでの平均の日数。` + (worse ? "回収が遅くなっている。回収が遅れているか、無理な売り方をしていて、お金が寝ている" : d > 90 ? "日本の会社の平均（全産業で約2か月）より長い。業種や売り方（分割払いなど）で長くなることもあるので、良し悪しは前の年より長くなっていないかで見る" : "長くない。売上がちゃんとお金になっている") + (g != null ? backTxt("営業債権", K.recv, cfr, d, d0, "売上") : "")); }
+      const cfr = rowOf("c3", /(営業債権|売上債権|売掛金).*増減/), st = cfr ? K.recv + cfr.val : null, g = st > 0 ? K.recv / st - 1 : null, d0 = st != null ? st / K.sales * 365 : null, worse = g != null && g > .1 && d0 != null && d - d0 > 10, da = st > 0 ? (K.recv + st) / 2 / K.sales * 365 : d;
+      const lr = ((C && C.out.c5) || []).filter(r => (r.t === "a" || r.t === "s") && r.val > 0 && /長期(の)?(売上|営業)債権|長期売掛金|割賦売掛金|長期(の)?受取手形/.test(r.n)), lt = lr.reduce((t, r) => t + r.val, 0);
+      V(worse ? "warn" : da > 90 ? "na" : "ok", daysHead("売掛金の回収日数", "営業債権", K.recv, st, "売上", K.sales) + `。売ってから代金を受け取るまでの平均の日数。` + (worse ? "回収が遅くなっている。回収が遅れているか、無理な売り方をしていて、お金が寝ている" : da > 90 ? "日本の会社の平均（全産業で約2か月）より長い。業種や売り方（分割払いなど）で長くなることもあるので、良し悪しは前の年より長くなっていないかで見る" : "長くない。売上がちゃんとお金になっている") + (g != null ? backTxt("営業債権", K.recv, cfr, d, d0, "売上") : "")
+        + (lt > 0 ? `<br>このほかに${lr.map(r => `「${esc(r.n)}」${fmtT(r.val)}`).join("・")}がある。分割払いや、売った相手にお金を貸して売る分で、回収が1年より先になる。合わせると売上債権は ${fmtT(K.recv + lt)}で、期末の残高では約${Math.round((K.recv + lt) / K.sales * 365)}日分。この分が売上より速く増えていたら、回収が先へ延びている` : "")); }
     if (has("inv", "cogs") && K.cogs < 0){ const d = K.inv / -K.cogs * 365;
-      const cfr = rowOf("c3", /(棚卸資産|在庫).*増減/), st = cfr ? K.inv + cfr.val : null, g = st > 0 ? K.inv / st - 1 : null, d0 = st != null ? st / -K.cogs * 365 : null, estate = ((C && C.out.c5) || []).some(r => r.val != null && ESTATE_RE.test(r.n)), worse = g != null && g > .1 && d0 != null && d - d0 > (estate ? 30 : 15), lim = estate ? Infinity : pharma ? 250 : 100;
-      V(worse ? "warn" : d > lim ? "na" : "ok", `在庫の日数 <b>${Math.round(d)}日</b>（棚卸資産 ${fmtT(K.inv)} ÷ 売上原価 ${fmtT(-K.cogs)} × 365）。在庫が売れるまでの平均の日数。` + (estate ? "住宅・不動産会社の在庫は、売るための土地や建物。仕入れてから売るまで1年以上かかるのが普通なので、日数の長さではなく増え方を見る。" + (worse ? "売れる速さより速く在庫が増えている。売れ残りなら値下げや評価損で利益が減るおそれ。土地の仕入れを増やして先の売上を準備しているだけなら問題は小さいので、決算説明資料で理由を確かめる" : g != null ? "1年で大きくは増えていない" : "前の年の図か③の棚卸資産の増減額があると、増え方を見られる") : (pharma ? "医薬品は原料から薬になるまで長く、在庫日数がもともと長い業種。" : "") + (worse ? "在庫が売れる速さより速く増えている。売れ残りなら、値引きや評価損で利益が減るおそれ。新製品の準備で積み増しているなら問題は小さいので、決算説明資料で理由を確かめる" : d > lim ? `${lim}日より長い。作るのに時間がかかる製品や、在庫を多めに持つ業種では長くなるので、良し悪しは前の年より長くなっていないかで見る` : "長くない。在庫にお金が寝ていない")) + (g != null ? backTxt("在庫", K.inv, cfr, d, d0, "売上原価") : "")); }
+      const cfr = rowOf("c3", /(棚卸資産|在庫).*増減/), st = cfr ? K.inv + cfr.val : null, g = st > 0 ? K.inv / st - 1 : null, d0 = st != null ? st / -K.cogs * 365 : null, estate = ((C && C.out.c5) || []).some(r => r.val != null && ESTATE_RE.test(r.n)), worse = g != null && g > .1 && d0 != null && d - d0 > (estate ? 30 : 15), lim = estate ? Infinity : pharma ? 250 : 100, da = st > 0 ? (K.inv + st) / 2 / -K.cogs * 365 : d;
+      V(worse ? "warn" : da > lim ? "na" : "ok", daysHead("在庫の日数", "棚卸資産", K.inv, st, "売上原価", -K.cogs) + `。在庫が売れるまでの平均の日数。` + (estate ? "住宅・不動産会社の在庫は、売るための土地や建物。仕入れてから売るまで1年以上かかるのが普通なので、日数の長さではなく増え方を見る。" + (worse ? "売れる速さより速く在庫が増えている。売れ残りなら値下げや評価損で利益が減るおそれ。土地の仕入れを増やして先の売上を準備しているだけなら問題は小さいので、決算説明資料で理由を確かめる" : g != null ? "1年で大きくは増えていない" : "前の年の図か③の棚卸資産の増減額があると、増え方を見られる") : (pharma ? "医薬品は原料から薬になるまで長く、在庫日数がもともと長い業種。" : "") + (worse ? "在庫が売れる速さより速く増えている。売れ残りなら、値引きや評価損で利益が減るおそれ。新製品の準備で積み増しているなら問題は小さいので、決算説明資料で理由を確かめる" : da > lim ? `${lim}日より長い。作るのに時間がかかる製品や、在庫を多めに持つ業種では長くなるので、良し悪しは前の年より長くなっていないかで見る` : "長くない。在庫にお金が寝ていない")) + (g != null ? backTxt("在庫", K.inv, cfr, d, d0, "売上原価") : "")); }
     if (has("gw") && own > 0){ const r = K.gw / own, gr = rowOf("c5", /のれん|営業権/), gn = gr ? gr.n : "のれん";
       V(r > .2 ? "warn" : "ok", `${gn === "のれん" ? "のれん" : `のれん（この表では「${esc(gn)}」）`} ${fmtT(K.gw)} ÷ 自己資本 ${fmtT(own)} = <b>${pct(r)}</b>。会社を買ったときに、相手の純資産より多く払った分。` + (r > .2 ? "大きい。買った会社がうまくいかず減損が出ると、最終利益が大きく減り、配当に影響することがある" : "小さい。減損が出ても影響は小さい")); }
+    if (has("sales", "ta") && K.ta > 0){ const t = K.sales / K.ta; let pt = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pk = calcAll(O.prev.d.rows).K; if (pk.sales > 0 && pk.ta > 0) pt = pk.sales / pk.ta; } catch(e) {} }
+      V(pt != null && t < pt * .9 ? "warn" : "na", `総資産回転率 = 売上 ${fmtT(K.sales)} ÷ 資産合計 ${fmtT(K.ta)} = <b>${t.toFixed(2)}回</b>。持っている資産1円で、1年に何円売っているか。工場や土地を多く持つ業種は低く、小売や商社は高いので、同業や前の年と比べる。` + (pt != null ? `前の年は${pt.toFixed(2)}回で、` + (t < pt * .9 ? "1割以上下がった。資産の増え方に売上が追いついていない" : t > pt * 1.1 ? "1割以上上がった。資産をより効率よく使えている" : "大きくは変わらない") : "前の年の図があると、変化を見られる")); }
   }
   if (id === "c6"){
     if (own != null && has("ta") && K.ta > 0){ const r = own / K.ta;
@@ -663,8 +671,15 @@ function verdicts(id, K, C){
     { const bd = sumBy("c6", /引当金|契約負債|前受金/); if (bd && has("ta") && K.ta > 0 && bd / K.ta >= .15) V("warn", `引当金・契約負債の合計 <b>${u(bd)}</b>は資産の${pct(bd / K.ta)}。借金ではないが、引当金は将来払うお金、契約負債は売上に変わってもお金が入らない分。自己資本比率が高くても、そのぶん将来の自由に使えるお金は見た目より少ない`); }
     if (has("ca", "cl") && K.cl > 0){ const r = K.ca / K.cl;
       V(r >= 1.5 ? "ok" : r >= 1 ? "warn" : "bad", `流動比率 = 流動資産 ÷ 流動負債 = <b>${Math.round(r * 100)}%</b>。` + (r >= 1.5 ? "1年以内に払うお金に余裕がある" : r >= 1 ? "余裕は少ない" : "1年以内に払うお金が足りない。資金繰りに注意")); }
-    if (own > 0 && has("ni")){ const r = K.ni / own;
-      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"} = <b>${pct(r)}</b>（期末の数字で計算）。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "")); }
+    if (has("cash", "cl") && K.cl > 0 && K.recv != null){ const sec = sumBy("c5", /^有価証券$/) || 0, q = (K.cash + K.recv + sec) / K.cl, ir = K.inv != null && has("ca") && K.ca > 0 ? K.inv / K.ca : null;
+      const est = ((C && C.out.c5) || []).some(r => r.val != null && ESTATE_RE.test(r.n));
+      V(q >= 1 ? "ok" : est ? "na" : "warn", `当座比率 = （${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} ＋ 営業債権 ${fmtT(K.recv)}${sec ? ` ＋ 有価証券 ${fmtT(sec)}` : ""}） ÷ 流動負債 ${fmtT(K.cl)} = <b>${Math.round(q * 100)}%</b>。流動資産から、売れるまでお金にならない在庫などを除いて、すぐ払えるかを見る。` + (q >= 1 ? "すぐお金になる資産だけで、1年以内に払うお金をまかなえる" : est ? "住宅・不動産会社は、売るための土地や建物を在庫として多く持つので、当座比率はもともと低い。在庫が売れているかを⑤の在庫の日数で見る" : "すぐお金になる資産だけでは、1年以内に払うお金に足りない。在庫を売ってお金にする必要がある") + (ir != null && ir >= .3 ? `。流動資産の${pct(ir)}が在庫なので、流動比率より当座比率のほうが実際の余裕に近い` : "")); }
+    if (own > 0 && has("ni")){ let po = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pk = calcAll(O.prev.d.rows).K, x = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (x > 0) po = x; } catch(e) {} }
+      const base = po != null ? (own + po) / 2 : own, r = K.ni / base;
+      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ${fmtT(K.ni)} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図がないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "")); }
+    { const ie = sumBy("c2", /^支払利息/), ii = sumBy("c2", /^受取利息|^受取配当金/) || 0;
+      if (ie != null && ie < 0 && has("op")){ const x = (K.op + ii) / -ie;
+        V(x < 1 ? "bad" : "na", `インタレスト・カバレッジ・レシオ = （営業利益 ${fmtT(K.op)}${ii ? ` ＋ 受取利息・配当金 ${fmtT(ii)}` : ""}） ÷ 支払利息 ${fmtT(-ie)} = <b>${x.toFixed(1)}倍</b>。利息の何倍を本業などで稼いでいるか。` + (x < 1 ? "本業のもうけで利息を払えていない。借金が重い" : x < 3 ? "利息の負担がやや重い。金利が上がると利益が大きく減る" : "利息の負担に対して利益に余裕がある")); } }
     if (K.debt != null) V("na", `<b>有利子負債</b> = ${(K.debtRows || []).map(([n, v]) => `${esc(n)} ${fmtT(v)}`).join(" ＋ ")} = <b>${u(K.debt)}</b>。⑥の「有利子負債」の印が付いた行の合計（借入金・社債・コマーシャル・ペーパー・リース債務）。印を押すと、入れる・外すを変えられる`);
   }
   return o;
