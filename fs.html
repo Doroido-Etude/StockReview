@@ -683,6 +683,19 @@ function verdicts(id, K, C){
     if (own > 0 && has("ni")){ let po = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pk = calcAll(O.prev.d.rows).K, x = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (x > 0) po = x; } catch(e) {} }
       const base = po != null ? (own + po) / 2 : own, r = K.ni / base;
       V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ${fmtT(K.ni)} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図がないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "")); }
+    // ROEを3つに分ける（期末の数字）：最終利益率 × 総資産回転率 × 資産÷自己資本。前の年の図があれば、変わった原因を出す
+    if (own > 0 && has("ni", "sales", "ta") && K.ni > 0 && K.sales > 0 && K.ta > 0){
+      const f = (ni, sl, ta, ow) => [ni / sl, sl / ta, ta / ow, ni / ow], a = f(K.ni, K.sales, K.ta, own);
+      const tx = x => `最終利益率 ${pct(x[0])} × 総資産回転率 ${x[1].toFixed(2)}回 × 資産÷自己資本 ${x[2].toFixed(2)}倍 ＝ ROE ${pct(x[3])}`;
+      let b = null; if (O.prev && O.prev.d && O.prev.d.rows){ try { const pk = calcAll(O.prev.d.rows).K, po = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (po > 0 && pk.ni > 0 && pk.sales > 0 && pk.ta > 0) b = f(pk.ni, pk.sales, pk.ta, po); } catch(e) {} }
+      if (!b) V("na", `<b>ROEの分解</b>（期末の数字）：${tx(a)}<br><span class="muted small">前の年の図があると、ROEが変わった原因が分かる</span>`);
+      else { const NM = ["利益率", "総資産回転率", "借金を使う度合い（資産÷自己資本）"], c = [0, 1, 2].map(i => Math.log(a[i] / b[i])), m = [0, 1, 2].reduce((x, i) => Math.abs(c[i]) > Math.abs(c[x]) ? i : x, 0), dd = a[3] - b[3], up = dd > 0;
+        const st = Math.abs(dd) < .005 ? ["na", "ROEはほぼ変わらない"]
+          : up ? (m === 2 ? ["warn", `ROEが上がった一番の原因は、${NM[2]}が上がったこと。借金を増やしたか自己資本が減っただけで、稼ぐ力が強くなったわけではない`] : ["ok", `ROEが上がった一番の原因は、${NM[m]}が上がったこと。${m === 0 ? "売上から利益を多く残せるようになった" : "持っている資産で多く売れるようになった"}`])
+          : (m === 2 ? ["na", `ROEが下がった一番の原因は、${NM[2]}が下がったこと。借金を減らしたか自己資本が増えたためで、稼ぐ力が落ちたわけではない`] : ["warn", `ROEが下がった一番の原因は、${NM[m]}が下がったこと。${m === 0 ? "売上から利益を残す力が落ちた" : "資産の増え方に売上が追いついていない"}`]);
+        const sub = [0, 1, 2].filter(i => i !== m && Math.sign(c[i]) === Math.sign(c[m]) && Math.abs(c[i]) >= Math.abs(c[m]) * .5).map(i => NM[i].replace(/（.*）/, ""));
+        if (sub.length && st[1] !== "ROEはほぼ変わらない") st[1] += `。${sub.join("と")}も${up ? "上" : "下"}がった`;
+        V(st[0], `<b>ROEの分解</b>：${st[1]}<br><span class="muted small">今年 ${tx(a)}<br>前の年 ${tx(b)}（どちらも期末の数字）</span>`); } }
     { const ie = sumBy("c2", /^支払利息/), ii = sumBy("c2", /^受取利息|^受取配当金/) || 0;
       if (ie != null && ie < 0 && has("op")){ const x = (K.op + ii) / -ie;
         V(x < 1 ? "bad" : "na", `インタレスト・カバレッジ・レシオ = （営業利益 ${fmtT(K.op)}${ii ? ` ＋ 受取利息・配当金 ${fmtT(ii)}` : ""}） ÷ 支払利息 ${fmtT(-ie)} = <b>${x.toFixed(1)}倍</b>。利息の何倍を本業などで稼いでいるか。` + (x < 1 ? "本業のもうけで利息を払えていない。借金が重い" : x < 3 ? "利息の負担がやや重い。金利が上がると利益が大きく減る" : "利息の負担に対して利益に余裕がある")); } }
