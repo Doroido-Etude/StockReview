@@ -2417,6 +2417,14 @@ const TCH = [
   {t:"営業CF ÷ 純利益", u:"x", s:[["ocfRatio","営業CF ÷ 純利益"]]}
 ];
 const PASTF = ["sales","op","eps","dps","opcf","cash"];   // 「過去の決算」に入れられる項目
+// 決算短信の図（本決算）から、レビューの年ごとの主な数字（百万円・%・倍）
+function fsYears(code){ const out = {};
+  studyList(code).forEach(r => { const pk = pkOf(r, code), k = r.fs && r.fs.k; if (!pk || !/-FY$/.test(pk) || !k || !k.sales) return;
+    const py = +pk.slice(0, 4), Y = [py, py + 1].find(y => reviewPk(code, String(y)) === pk); if (!Y) return;
+    const q = (a, b, m = 1) => a != null && b ? a / b * m : null;
+    out[String(Y)] = {sales:k.sales, op:k.op ?? null, netIncome:k.ni ?? null, opcf:k.ocf ?? null, invcf:k.icf ?? null, fcf:k.ocf != null && k.icf != null ? k.ocf + k.icf : null,
+      cash:k.cash ?? null, debt:k.debt ?? null, eq:q(k.own, k.ta, 100), opm:q(k.op, k.sales, 100), roe:q(k.ni, k.own, 100), ocfRatio:q(k.ocf, k.ni)}; });
+  return out; }
 function trendPoints(e, isW){
   const val = (k, c, ee) => { const g = G[k]; let v = g ? g.f(c) : c[k]; if ((v == null || !isFinite(v)) && ee) v = num(ee[k]); return v == null || !isFinite(v) ? null : v; };
   const pastPts = (P, base, lab) => { const n = Math.max(0, ...PASTF.map(f => Array.isArray(P[f]) ? P[f].length : 0)); const out = [];
@@ -2424,10 +2432,16 @@ function trendPoints(e, isW){
     return out; };
   if (isW){ const c = calc(e), cur = {}; TCH.forEach(ch => ch.s.forEach(([k]) => cur[k] = val(k, c, e)));
     return [...pastPts(e.past || {}, null, b => b + "期前"), {x:"今", v:cur}]; }
-  const hist = history(e.code); if (!hist.length) return [];
-  const y0 = Number(hist[0].y), pts = pastPts(hist[0].e.past || {}, y0, b => String(y0 - b));
-  hist.forEach(h => { const v = {}; TCH.forEach(ch => ch.s.forEach(([k]) => v[k] = val(k, h.c, h.e))); pts.push({x:h.y, v}); });
-  return pts;
+  const hist = history(e.code), fsY = fsYears(e.code); if (!hist.length && !Object.keys(fsY).length) return [];
+  const by = {};
+  if (hist.length){ const y0 = Number(hist[0].y); pastPts(hist[0].e.past || {}, y0, b => String(y0 - b)).forEach(p => by[p.x] = p); }
+  hist.forEach(h => { const v = {}; TCH.forEach(ch => ch.s.forEach(([k]) => v[k] = val(k, h.c, h.e))); by[h.y] = {x:h.y, v}; });
+  // 決算短信の図（本決算）の数字：レビューの年がない年は図の数字で足し、ある年は空いている項目だけ図で埋める
+  for (const [Y, fv] of Object.entries(fsY)){ const p = by[Y];
+    if (!p) by[Y] = {x:Y, v:{...fv}, fs:true};
+    else if (p.past){ by[Y] = {x:Y, v:{...p.v, ...Object.fromEntries(Object.entries(fv).filter(([, x]) => x != null))}, fs:true}; }
+    else Object.entries(fv).forEach(([k, x]) => { if (p.v[k] == null && x != null) p.v[k] = x; }); }
+  return Object.values(by).sort((a, b) => Number(a.x) - Number(b.x));
 }
 function niceTicks(lo, hi, n = 4){ if (lo === hi){ hi = lo + 1; } const span = hi - lo, step0 = Math.pow(10, Math.floor(Math.log10(span / n))), err = span / n / step0, step = step0 * (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1);
   const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, t = []; for (let v = a; v <= b + step / 2; v += step) t.push(+v.toFixed(10)); return t; }
@@ -2455,7 +2469,7 @@ function chartSvg(ch, pts0){
   else ser.forEach(([k], si) => { let d = "", dots = ""; pts.forEach((p, i) => { const v = p.v[k]; if (v == null){ return; } const x = L + band * (i + .5), y = Y(conv(v)); d += (d && pts[i - 1] && pts[i - 1].v[k] != null ? "L" : "M") + x + "," + y; dots += `<circle cx="${x}" cy="${y}" r="4" class="s${si + 1}"/>`; });
     marks += `<path d="${d}" class="ln s${si + 1}"/>${dots}`; });
   const hits = pts.map((p, i) => `<rect x="${L + band * i}" y="${T}" width="${band}" height="${ih}" class="hit" data-i="${i}"/>`).join("");
-  const tip = pts.map(p => `<b>${esc(p.x)}${/^\d{4}$/.test(p.x) ? "年" : ""}</b>${p.past ? "（過去の決算）" : ""}` + ser.map(([k, l], si) => `<span><i class="sw s${si + 1}"></i>${esc(l)}：${p.v[k] == null ? "—" : fmtV(conv(p.v[k]))}</span>`).join(""));
+  const tip = pts.map(p => `<b>${esc(p.x)}${/^\d{4}$/.test(p.x) ? "年" : ""}</b>${p.past ? "（過去の決算）" : p.fs ? "（決算短信の図）" : ""}` + ser.map(([k, l], si) => `<span><i class="sw s${si + 1}"></i>${esc(l)}：${p.v[k] == null ? "—" : fmtV(conv(p.v[k]))}</span>`).join(""));
   const legend = ser.length > 1 ? `<div class="tleg">${ser.map(([k, l], si) => `<span><i class="sw s${si + 1}"></i>${esc(l)}</span>`).join("")}</div>` : "";
   return `<figure class="tchart" data-tips="${esc(JSON.stringify(tip))}"><figcaption><b>${esc(ch.t)}</b><span class="muted small">（${unit}）</span></figcaption>${legend}
     <div class="tplot"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(ch.t)}の推移">${g}${marks}<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ih}"/>${hits}</svg><div class="ttip" hidden></div></div></figure>`;
@@ -2464,7 +2478,7 @@ function trendCharts(e, isW){
   const pts = trendPoints(e, isW);
   if (!pts.length || pts.length < 2 && !TCH.some(ch => ch.s.some(([k]) => pts[0] && pts[0].v[k] != null))) return `<div class="dsec"><p class="small muted" style="margin:0">「数値」タブに入れた数字がまだありません。</p></div>`;
   const charts = TCH.map(ch => chartSvg(ch, pts)).filter(Boolean).join("");
-  return `<div class="dsec"><h4>年ごとの推移</h4>${pts.some(p => p.past) ? `<p class="small muted" style="margin:0 0 6px">薄い色の棒は「数値」タブの「過去の決算」に入れた数字です。</p>` : ""}<div class="tcharts">${charts}</div></div>`;
+  return `<div class="dsec"><h4>年ごとの推移</h4>${pts.some(p => p.past) || pts.some(p => p.fs) ? `<p class="small muted" style="margin:0 0 6px">${pts.some(p => p.past) ? "薄い色の棒は「数値」タブの「過去の決算」に入れた数字です。" : ""}${pts.some(p => p.fs) ? `${pts.filter(p => p.fs).map(p => p.x + "年").join("・")}は、決算短信の図の数字です。` : ""}</p>` : ""}<div class="tcharts">${charts}</div></div>`;
 }
 function bindTrendCharts(root){
   root.querySelectorAll(".tchart").forEach(f => { let tips; try { tips = JSON.parse(f.dataset.tips); } catch(e) { return; }
