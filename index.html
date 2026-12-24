@@ -2818,14 +2818,15 @@ function renderDrawer(){
       <p class="small" style="margin:6px 0 0"><b>結果の読み方</b>：説明どおり動いている → 説明は本当。「続くか」を考える／動いていない → 主な理由ではない。他に大きく動いた行を探す／説明以上に動いている → 書いていない理由も隠れている。セグメント情報や決算説明資料で探す</p></details>`;
     body = `<p class="small" style="margin:0">決算短信を読んで、数字の理由から投資判断までつなげる練習用の型です。決算期ごとに1枚ずつ書けます（1の「稼ぎ方」は基本情報から引用）。</p>
       <div class="dsec" style="margin-top:10px"><h4>決算期</h4>
-        <div class="toolbar" style="margin:0;flex-wrap:wrap">
-          ${list.length ? `<select id="stSel" aria-label="決算期を選ぶ">${list.map(r => `<option value="${esc(r.id)}"${cur && r.id === cur.id ? " selected" : ""}>${esc(pkOf(r, e.code) ? pkLabel(pkOf(r, e.code)) : (r.period || "") + "（決算期を選び直す）")}</option>`).join("")}</select>` : `<span class="small muted">まだありません。下で決算期を入れて追加してください</span>`}
-          ${(() => { const fm = fyMonthOf(e.code), dy = +reviewPk(e.code, S.year || String(new Date().getFullYear())).slice(0, 4), ys = []; for (let y = dy + 1; y >= dy - 5; y--) ys.push(y);
-            return `<span class="small muted">追加：</span><select id="stY" aria-label="年度"${ro}>${ys.map(y => `<option value="${y}"${y === dy ? " selected" : ""}>${y}年${fm}月期</option>`).join("")}</select><select id="stQ" aria-label="本決算か四半期か"${ro}>${["FY","Q1","Q2","Q3"].map(q => `<option value="${q}">${Q_JA[q]}</option>`).join("")}</select>`; })()}
-          <button class="btn" type="button" id="stNew"${ro}>この決算期を追加</button>
+        <div class="toolbar" style="margin:0;flex-wrap:wrap;align-items:center"><span class="small" style="min-width:7.5em">開いている決算期</span>
+          ${list.length ? `<select id="stSel" aria-label="決算期を選ぶ">${list.map(r => `<option value="${esc(r.id)}"${cur && r.id === cur.id ? " selected" : ""}>${esc(pkOf(r, e.code) ? pkLabel(pkOf(r, e.code)) : (r.period || "") + "（決算期を選び直す）")}</option>`).join("")}</select>` : `<span class="small muted">まだありません</span>`}
           ${cur ? `<button class="btn" type="button" id="stCopy">書いた内容をコピー</button><button class="btn danger" type="button" id="stDel"${ro}>この決算期を削除</button><span id="stDelOk" hidden><span class="small">削除しますか？</span> <button class="btn danger" type="button" id="stDelYes">削除する</button></span>` : ""}
         </div>
-        <p class="small muted" style="margin:6px 0 0">決算月（${fyMonthOf(e.code)}月）は数値タブで変えられます。${(() => { const r = list.find(x => pkOf(x, e.code) === reviewPk(e.code, S.year || "")); return S.year ? `${esc(S.year)}年のレビューは「${esc(pkLabel(reviewPk(e.code, S.year)))}」とつながります。` : ""; })()}「書いた内容をコピー」すると、Claudeに見せてコメントをもらうときに、そのまま貼り付けられます。</p>
+        <div class="toolbar" style="margin:8px 0 0;flex-wrap:wrap;align-items:center"><span class="small" style="min-width:7.5em">決算期を追加</span>
+          ${(() => { const fm = fyMonthOf(e.code), dy = +reviewPk(e.code, S.year || String(new Date().getFullYear())).slice(0, 4), ys = []; for (let y = dy + 1; y >= dy - 5; y--) ys.push(y);
+            return `<select id="stY" aria-label="年度"${ro}>${ys.map(y => `<option value="${y}"${y === dy ? " selected" : ""}>${y}年${fm}月期</option>`).join("")}</select><select id="stQ" aria-label="本決算か四半期か"${ro}>${["FY","Q1","Q2","Q3"].map(q => `<option value="${q}">${Q_JA[q]}</option>`).join("")}</select>`; })()}
+          <button class="btn" type="button" id="stNew"${ro}>追加して開く</button>
+        </div>
         ${cur && !pkOf(cur, e.code) ? `<p class="small" style="margin:6px 0 0;color:var(--warn)">「${esc(cur.period || "")}」は決算期を読み取れませんでした。上で正しい決算期を選んで「この決算期にする」を押してください。<button class="btn sm" type="button" id="stRepk"${ro}>この決算期にする</button></p>` : ""}
       </div>
       ${finKind(e) ? "" : `<div class="dsec" style="margin-top:10px"><h4>決算短信の図</h4>${cur ? `<p class="small" style="margin:0 0 6px">この決算期の損益計算書・キャッシュ・フロー計算書・貸借対照表の数字を入れると、表ごとの図と判定が出ます。${(n => n ? `入力済み：${n}項目` : "まだ入れていません")(fsCount(cur.fs))}</p><button class="btn sm" type="button" data-fsfig="study">${fsCount(cur.fs) ? "図を見る・数字を直す" : "決算短信の数字で図を作る"}</button>` : `<p class="small muted" style="margin:0">決算期を追加すると作れます</p>`}</div>`}
