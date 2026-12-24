@@ -504,6 +504,26 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 .gapy .tmp{color:var(--muted)}
 @media (max-width:640px){.gapy{gap:1px 7px;font-size:11.5px;max-width:100%;overflow-x:auto}}
 .fssum .chip{font-size:.75rem}
+
+/* 推移のグラフ（系列の色は色覚の違いでも見分けられるよう確かめた3色） */
+:root{--s1:#257de0;--s2:#f47230;--s3:#00b894}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--s1:#338ced;--s2:#e76624;--s3:#00a888}}
+:root[data-theme="dark"]{--s1:#338ced;--s2:#e76624;--s3:#00a888}
+.tcharts{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))}
+.tchart{margin:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.tchart figcaption{display:flex;gap:4px;align-items:baseline;font-size:14px}
+.tleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin:2px 0 4px}
+.tleg span,.ttip span{display:inline-flex;align-items:center;gap:5px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px}
+.sw.s1{background:var(--s1)} .sw.s2{background:var(--s2)} .sw.s3{background:var(--s3)}
+.tplot{position:relative} .tplot svg{display:block;width:100%;height:auto;overflow:visible}
+.tplot .grid{stroke:var(--line);stroke-width:1} .tplot .zero{stroke:var(--muted);stroke-width:1}
+.tplot .yl{font-size:12px;fill:var(--muted);text-anchor:end} .tplot .xl{font-size:12px;fill:var(--muted);text-anchor:middle} .tplot .xl.past{opacity:.7}
+.tplot path.s1{fill:var(--s1)} .tplot path.s2{fill:var(--s2)} .tplot path.s3{fill:var(--s3)} .tplot path.past{opacity:.45}
+.tplot path.ln{fill:none;stroke-width:2} .tplot path.ln.s1{stroke:var(--s1)} .tplot path.ln.s2{stroke:var(--s2)} .tplot path.ln.s3{stroke:var(--s3)}
+.tplot circle{stroke:var(--panel);stroke-width:2} .tplot circle.s1{fill:var(--s1)} .tplot circle.s2{fill:var(--s2)} .tplot circle.s3{fill:var(--s3)}
+.tplot .hit{fill:transparent;cursor:crosshair} .tplot .xh{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;visibility:hidden} .tplot .xh.on{visibility:visible} .ttip[hidden]{display:none}
+.ttip{position:absolute;top:0;z-index:3;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:2px;white-space:nowrap}
 </style>
 
 <header class="top">
@@ -2375,6 +2395,82 @@ function calcBlock(sec){
 function refreshCalc(){}
 // この銘柄の年ごとの比較（読み方つき）
 const YT_ROWS = ["price","dps","eps","payout","yoc","sales","op","opm","ohr","bankCredit","netIncome","eq","netCash","opcf","fcf","fcfPayout","ocfRatio","per","pbr","roe"];
+// ---- 推移のグラフ：円の項目は棒、%・倍の項目は折れ線。単位が同じ項目は1つのグラフにまとめる ----
+const TCH = [
+  {t:"売上高", u:"oku", s:[["sales","売上高"]]},
+  {t:"利益", u:"oku", s:[["op","営業利益"], ["netIncome","純利益"]]},
+  {t:"キャッシュ・フロー", u:"oku", s:[["opcf","営業CF"], ["invcf","投資CF"], ["fcf","FCF"]]},
+  {t:"現金と有利子負債", u:"oku", s:[["cash","現金及び預金"], ["debt","有利子負債"]]},
+  {t:"与信関係費用", u:"oku", s:[["bankCredit","与信関係費用"]]},
+  {t:"1株あたり", u:"yen", s:[["eps","EPS"], ["dps","1株配当"]]},
+  {t:"株価", u:"yen", s:[["price","株価"]]},
+  {t:"利益率とROE", u:"pct", s:[["opm","営業利益率"], ["roe","ROE"]]},
+  {t:"経費率（OHR）", u:"pct", s:[["ohr","経費率"]]},
+  {t:"配当性向", u:"pct", s:[["payout","配当性向"], ["fcfPayout","現金での配当性向"]]},
+  {t:"自己資本比率", u:"pct", s:[["eq","自己資本比率"]]},
+  {t:"配当利回り", u:"pct", s:[["yoc","買値に対する利回り"], ["yld","今の株価での利回り"]]},
+  {t:"PER", u:"x", s:[["per","PER"]]},
+  {t:"PBR", u:"x", s:[["pbr","PBR"]]},
+  {t:"営業CF ÷ 純利益", u:"x", s:[["ocfRatio","営業CF ÷ 純利益"]]}
+];
+const PASTF = ["sales","op","eps","dps","opcf","cash"];   // 「過去の決算」に入れられる項目
+function trendPoints(e, isW){
+  const val = (k, c, ee) => { const g = G[k]; let v = g ? g.f(c) : c[k]; if ((v == null || !isFinite(v)) && ee) v = num(ee[k]); return v == null || !isFinite(v) ? null : v; };
+  const pastPts = (P, base, lab) => { const n = Math.max(0, ...PASTF.map(f => Array.isArray(P[f]) ? P[f].length : 0)); const out = [];
+    for (let i = 0; i < n; i++){ const back = n - i, v = {}; PASTF.forEach(f => { const a = Array.isArray(P[f]) ? P[f] : []; const x = a[a.length - back]; v[f] = x == null || x === "" ? null : num(x); }); out.push({x:lab(back), past:true, v}); }
+    return out; };
+  if (isW){ const c = calc(e), cur = {}; TCH.forEach(ch => ch.s.forEach(([k]) => cur[k] = val(k, c, e)));
+    return [...pastPts(e.past || {}, null, b => b + "期前"), {x:"今", v:cur}]; }
+  const hist = history(e.code); if (!hist.length) return [];
+  const y0 = Number(hist[0].y), pts = pastPts(hist[0].e.past || {}, y0, b => String(y0 - b));
+  hist.forEach(h => { const v = {}; TCH.forEach(ch => ch.s.forEach(([k]) => v[k] = val(k, h.c, h.e))); pts.push({x:h.y, v}); });
+  return pts;
+}
+function niceTicks(lo, hi, n = 4){ if (lo === hi){ hi = lo + 1; } const span = hi - lo, step0 = Math.pow(10, Math.floor(Math.log10(span / n))), err = span / n / step0, step = step0 * (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, t = []; for (let v = a; v <= b + step / 2; v += step) t.push(+v.toFixed(10)); return t; }
+function chartSvg(ch, pts0){
+  const ser = ch.s.filter(([k]) => pts0.some(p => p.v[k] != null)); if (!ser.length) return "";
+  // そのグラフの数字がない最初の年は省く
+  const first = pts0.findIndex(p => ser.some(([k]) => p.v[k] != null)), pts = pts0.slice(first);
+  const W = 420, Hh = 190, L = 46, R = 6, T = 8, B = 24, iw = W - L - R, ih = Hh - T - B, n = pts.length, band = iw / n;
+  const conv = v => ch.u === "oku" ? v / 100 : v, vals = []; ser.forEach(([k]) => pts.forEach(p => { if (p.v[k] != null) vals.push(conv(p.v[k])); }));
+  const bar = ch.u === "oku" || ch.u === "yen";
+  // 0を入れて、小さな変化が大きく見えないようにする
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (!bar) hi += (hi - lo) * 0.08;
+  const ticks = niceTicks(lo, hi), y0 = ticks[0], y1 = ticks[ticks.length - 1], Y = v => T + ih - (v - y0) / (y1 - y0) * ih;
+  const unit = {oku:"億円", yen:"円", pct:"%", x:"倍"}[ch.u], fmtV = v => (ch.u === "oku" ? fmt(v, Math.abs(v) < 10 ? 1 : 0) + "億円" : ch.u === "yen" ? fmt(v, Math.abs(v) < 100 && v % 1 ? 1 : 0) + "円" : ch.u === "pct" ? fmt(v, 1) + "%" : fmt(v, 2) + "倍");
+  const stp = ticks.length > 1 ? ticks[1] - ticks[0] : 1, dec = stp < 1 ? Math.min(3, Math.ceil(-Math.log10(stp) - 1e-9)) : 0;
+  const tk = v => Math.abs(y1) >= 100000 ? fmt(v / 10000, stp / 10000 < 1 ? 1 : 0) + "万" : fmt(v, dec);
+  let g = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? "zero" : "grid"}"/><text x="${L - 5}" y="${Y(v) + 4}" class="yl">${tk(v)}</text>`).join("");
+  const every = n > 7 ? 2 : 1;
+  g += pts.map((p, i) => i % every && i !== n - 1 ? "" : `<text x="${L + band * (i + .5)}" y="${Hh - 8}" class="xl${p.past ? " past" : ""}">${esc(p.x)}</text>`).join("");
+  let marks = "";
+  if (bar){ const gw = band * 0.72, bw = Math.max(3, gw / ser.length - 2);
+    ser.forEach(([k], si) => pts.forEach((p, i) => { const v = p.v[k]; if (v == null) return; const cv = conv(v), x = L + band * i + (band - gw) / 2 + si * (bw + 2), ya = Y(Math.max(0, cv)), yb = Y(Math.min(0, cv)), h = Math.max(1, yb - ya), r = Math.min(4, bw / 2, h);
+      marks += cv >= 0 ? `<path d="M${x},${yb}V${ya + r}Q${x},${ya} ${x + r},${ya}H${x + bw - r}Q${x + bw},${ya} ${x + bw},${ya + r}V${yb}Z" class="s${si + 1}${p.past ? " past" : ""}"/>`
+        : `<path d="M${x},${ya}V${yb - r}Q${x},${yb} ${x + r},${yb}H${x + bw - r}Q${x + bw},${yb} ${x + bw},${yb - r}V${ya}Z" class="s${si + 1}${p.past ? " past" : ""}"/>`; })); }
+  else ser.forEach(([k], si) => { let d = "", dots = ""; pts.forEach((p, i) => { const v = p.v[k]; if (v == null){ return; } const x = L + band * (i + .5), y = Y(conv(v)); d += (d && pts[i - 1] && pts[i - 1].v[k] != null ? "L" : "M") + x + "," + y; dots += `<circle cx="${x}" cy="${y}" r="4" class="s${si + 1}"/>`; });
+    marks += `<path d="${d}" class="ln s${si + 1}"/>${dots}`; });
+  const hits = pts.map((p, i) => `<rect x="${L + band * i}" y="${T}" width="${band}" height="${ih}" class="hit" data-i="${i}"/>`).join("");
+  const tip = pts.map(p => `<b>${esc(p.x)}${/^\d{4}$/.test(p.x) ? "年" : ""}</b>${p.past ? "（過去の決算）" : ""}` + ser.map(([k, l], si) => `<span><i class="sw s${si + 1}"></i>${esc(l)}：${p.v[k] == null ? "—" : fmtV(conv(p.v[k]))}</span>`).join(""));
+  const legend = ser.length > 1 ? `<div class="tleg">${ser.map(([k, l], si) => `<span><i class="sw s${si + 1}"></i>${esc(l)}</span>`).join("")}</div>` : "";
+  return `<figure class="tchart" data-tips="${esc(JSON.stringify(tip))}"><figcaption><b>${esc(ch.t)}</b><span class="muted small">（${unit}）</span></figcaption>${legend}
+    <div class="tplot"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(ch.t)}の推移">${g}${marks}<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ih}"/>${hits}</svg><div class="ttip" hidden></div></div></figure>`;
+}
+function trendCharts(e, isW){
+  const pts = trendPoints(e, isW);
+  if (!pts.length || pts.length < 2 && !TCH.some(ch => ch.s.some(([k]) => pts[0] && pts[0].v[k] != null))) return `<div class="dsec"><p class="small muted" style="margin:0">「数値」タブに入れた数字がまだありません。</p></div>`;
+  const charts = TCH.map(ch => chartSvg(ch, pts)).filter(Boolean).join("");
+  return `<div class="dsec"><h4>年ごとの推移</h4>${pts.some(p => p.past) ? `<p class="small muted" style="margin:0 0 6px">薄い色の棒は「数値」タブの「過去の決算」に入れた数字です。</p>` : ""}<div class="tcharts">${charts}</div></div>`;
+}
+function bindTrendCharts(root){
+  root.querySelectorAll(".tchart").forEach(f => { let tips; try { tips = JSON.parse(f.dataset.tips); } catch(e) { return; }
+    const svg = f.querySelector("svg"), tip = f.querySelector(".ttip"), xh = f.querySelector(".xh"), plot = f.querySelector(".tplot");
+    const show = r => { const i = +r.dataset.i, x = +r.getAttribute("x") + +r.getAttribute("width") / 2; tip.innerHTML = tips[i]; tip.hidden = false; xh.setAttribute("x1", x); xh.setAttribute("x2", x); xh.classList.add("on");
+      const pw = plot.clientWidth, px = x / 420 * pw; tip.style.left = Math.min(Math.max(0, px - tip.offsetWidth / 2), pw - tip.offsetWidth) + "px"; };
+    svg.querySelectorAll(".hit").forEach(r => { r.addEventListener("pointerenter", () => show(r)); r.addEventListener("pointerdown", () => show(r)); });
+    svg.addEventListener("pointerleave", () => { tip.hidden = true; xh.classList.remove("on"); }); });
+}
 function stockYearTable(code){
   const hist = history(code); if (!hist.length) return "";
   const rows = YT_ROWS.filter(k => hist.some(h => { const v = G[k].f(h.c); return v != null && isFinite(v); }));
@@ -2391,7 +2487,7 @@ function stockYearTable(code){
         const out = `<td class="num ${cls}">${v == null || !isFinite(v) ? "—" : g.fm(v)}</td>`; prev = v; return out; }).join("");
       const ch = hist.length > 1 ? `<td class="num">${diff(k, g.f(hist[hist.length - 2].c), g.f(hist[hist.length - 1].c))}</td>` : "";
       return `<tr><td class="l">${esc(g.l)}</td>${tds}${ch}<td class="read">${esc(gread(k))}</td></tr>`; }).join("")}
-    <tr><td class="l">総合判定</td>${hist.map(h => `<td>${chip(h.s.judge)}</td>`).join("")}${hist.length > 1 ? "<td></td>" : ""}<td class="read">点数と警戒項目で決まる（概要タブの点数を参照）</td></tr>
+    <tr><td class="l">総合判定</td>${hist.map(h => `<td>${chip(h.s.judge)}</td>`).join("")}${hist.length > 1 ? "<td></td>" : ""}<td class="read">点数と警戒項目で決まる（レビュータブの点数を参照）</td></tr>
   </tbody></table></div>
   <p class="small" style="margin:6px 0 0">色の意味：株価・配当・売上・利益のように<b>増えたか減ったかで見る項目</b>は、前の年より増えたら緑・減ったら赤。配当性向・自己資本比率のように<b>水準で見る項目</b>は、目安の範囲なら緑・注意なら黄・危険なら赤。</p>`;
 }
@@ -2453,7 +2549,7 @@ function renderDrawer(){
   const tier = tierOf({e, c, s}, isW), tp = tierProgress(e, tier), lvl = needLevel({e, c, s}, isW);
   const ho = isW ? null : handoffOf(e.code, S.year), hoNew = !!ho;
   const isQ = isW && isLite(stageOf(e));
-  const tabs = isQ ? [["quick","ざっと見る"]] : [["sum","概要"],["basic","基本情報"],["num","数値"],["res","レビュー" + (hoNew ? '<span class="tabdot" title="申し送りあり"></span>' : "")],["study","決算を読む"],["memo","メモ・チェック"]];
+  const tabs = isQ ? [["quick","ざっと見る"]] : [["sum","概要"],["trend","推移"],["basic","基本情報"],["num","数値"],["res","レビュー" + (hoNew ? '<span class="tabdot" title="申し送りあり"></span>' : "")],["study","決算を読む"],["memo","メモ・チェック"]];
   if (!tabs.some(t => t[0] === S.dtab)) S.dtab = tabs[0][0];
   const nf = (k, label, step = "any", hint) => `<label class="field">${label}<input type="number" step="${step}" data-f="${k}" value="${esc(e[k] ?? "")}">${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
   const mf = (k, label, hint) => `<label class="field">${label}<span class="inunit"><input type="number" step="any" data-f="${k}" data-unit="oku" value="${num(e[k]) == null ? "" : +(num(e[k]) / 100).toFixed(4)}"><span>億円</span></span>${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
@@ -2466,6 +2562,37 @@ function renderDrawer(){
       ${groups.map(gname => `<div style="font-weight:600;font-size:12px;margin:10px 0 4px;color:var(--muted)">${esc(gname === "重要" ? "点数の基準（重要・各2点）" : gname === "補助" ? "点数の基準（補助・各1点）" : "警戒項目・新規購入の基準")}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 16px">
       ${qc.filter(x => x[3] === gname).map(([l, z, note]) => `<div class="critrow"><span class="chip ${z || "na"}">${z === "ok" ? "○" : z === "warn" ? "△" : z === "bad" ? "×" : "—"}</span><span>${esc(l)}<br><span class="small">${esc(note)}</span></span><span></span></div>`).join("")}</div>`).join("")}`; };
+  // 点数・主な数字・推移の判定（レビュー・推移タブで使う）
+  const critH = () => isW ? `<div class="dsec"><h4>新規購入の基準<span class="small" style="font-weight:400">×の項目は「入力する」から埋めると、自動で判定されます</span></h4>
+        ${(() => { const nb = newBuyChecks(e, c), groups = [...new Set(nb.map(x => x[4]))];
+          return groups.map(gname => { const rows = nb.filter(x => x[4] === gname), okN = rows.filter(x => x[1]).length;
+            return `<div style="margin-top:8px"><div style="font-weight:600;font-size:13px;margin-bottom:4px">${esc(gname)} <span class="chip tiny ${okN === rows.length ? "ok" : "na"}">${okN}/${rows.length}</span></div><div style="display:flex;flex-direction:column;gap:6px">${rows.map(([l, ok, note, tab]) => `<div class="critrow"><span class="chip ${ok ? "ok" : "bad"}">${ok ? "○" : "×"}</span><span>${esc(l)}<br><span class="small">${esc(note)}</span></span>${tab === "policy" ? `<label class="check"><input type="checkbox" data-c="hasPolicy"${e.hasPolicy ? " checked" : ""}${S.readOnly ? " disabled" : ""}> ある</label>` : tab.startsWith("chk:") ? `<span style="display:flex;gap:6px;align-items:center">${QLINKS(e.code)[4] ? `<a class="small" href="${esc(QLINKS(e.code)[4][1])}" target="_blank" rel="noopener" title="株探のチャートで「月足」を選ぶと、無料で長期（約25年）まで見られます">株探チャート ↗</a>` : ""}<label class="check"><input type="checkbox" data-c="${tab.slice(4)}"${e[tab.slice(4)] ? " checked" : ""}${S.readOnly ? " disabled" : ""}> 確認した</label></span>` : ok ? "<span></span>" : `<button class="btn sm" type="button" data-dtab="${tab}">入力する →</button>`}</div>`).join("")}</div></div>`; }).join(""); })()}
+        <p class="small" style="margin:8px 0 0">「安定した配当」と「着実な成長」の両方がそろう銘柄が理想です。どちらかが×なら、理由をレビューに書いてから判断しましょう。</p></div>` : "";
+  const statsH = () => `<div class="stats">
+        ${isW ? "" : `<div class="stat"><div class="k">${term("ret")}</div><div class="v ${sgn(c.ret)}">${pct(c.ret, 1, true)}</div></div><div class="stat"><div class="k">年間配当</div><div class="v">${yen(c.divT)}</div></div><div class="stat"><div class="k">${term("yoc")}</div><div class="v">${pct(c.yoc, 2)}</div></div>`}
+        <div class="stat"><div class="k">${term("yld")}</div><div class="v">${pct(c.yld, 2)}</div></div>
+        <div class="stat"><div class="k">${term("payout")}</div><div class="v">${pct(c.payout)}</div></div>
+        <div class="stat"><div class="k">${term("fcfPayout")}</div><div class="v ${c.fcfPayout != null && c.fcfPayout > 100 ? "neg" : ""}">${c.fcfPayout == null ? "—" : c.fcfPayout === Infinity ? "FCF赤字" : pct(c.fcfPayout, 0)}</div></div>
+        <div class="stat"><div class="k">${term("per", "PER")}</div><div class="v">${c.per == null ? "—" : fmt(c.per) + "倍"}</div></div>
+        <div class="stat"><div class="k">増配率</div><div class="v ${sgn(c.dpsGrowth)}">${c.dpsGrowth == null ? "—" : pct(c.dpsGrowth, 1, true)}</div></div>
+        <div class="stat"><div class="k">連続増配</div><div class="v">${c.streak == null ? "—" : c.streak + "年"}</div></div></div>
+      ${c.splitSuspect ? `<div class="banner warn small">株価が購入価格の半分未満です。株式分割があった場合は「数値」タブで分割を反映してください。</div>` : ""}`;
+  const scoreH = () => `<div class="dsec"><h4>点数</h4><div class="score">
+        ${s.cuts.length ? `<div class="srow" style="color:var(--bad)"><span>警戒項目</span><span>${esc(s.cuts.join("・"))}</span></div>` : ""}
+        ${s.items.map(i => `<div class="srow"><span>${esc(i.label)} <span class="muted small">${esc(i.note)}</span></span><span class="num">${i.pts}/${i.max}</span></div>`).join("")}
+        <div class="srow tot"><span>合計</span><span class="num">${s.total}/10</span></div></div></div>`;
+  const trendH = () => `<div class="dsec"><h4>推移の判定<span class="small" style="font-weight:400">${isW ? "「数値」タブの「過去の決算」と今の数字から自動で判定" : "各年に入れた数値から自動で判定（最大5期分）"}</span></h4><div class="trend">${TRENDS.filter(([k]) => !(finKind(e) && (k === "t_cf" || k === "t_cash"))).map(([k, l0]) => { const l = lblOf(k, e, l0), a = e._auto && e._auto[k];
+          if (a){ const p0 = a.pts[0], p1 = a.pts[a.pts.length - 1], ch = p0.v > 0 ? (p1.v / p0.v - 1) * 100 : null;
+            return `<div class="field">${l}<span data-tip="${esc(a.pts.map(p => p.x + "：" + fmt(p.v, Math.abs(p.v) < 1000 ? 1 : 0)).join("\n"))}"><span class="chip ${a.v === "○" ? "ok" : a.v === "×" ? "bad" : "warn"}">${a.v}</span> <span class="small">${a.pts.length}期で ${ch == null ? "—" : pct(ch, 1, true)}</span></span></div>`; }
+          return `<div class="field">${l}${seg(k)}<span class="small">${isW ? "「数値」の「過去の決算」に入れると自動になります" : "数値が2年分そろうと自動になります"}</span></div>`; }).join("")}</div>
+        ${(g => g ? `<div class="field" style="margin-top:6px">売上の伸びに利益がついてきているか <span><span class="chip ${g.z}">${g.z === "ok" ? "○" : g.z === "bad" ? "×" : "△"}</span> <span class="small">${esc(g.note)}</span>${gapYearsHtml(g.years)}</span></div>` : "")(salesEpsGap(e))}
+        <p class="small" style="margin:8px 0 0">○：最初より増えていて、減った年が半分以下　×：最初より5%以上減った（営業CF・EPSは赤字のとき、1株配当は最初より減ったとき）　△：それ以外</p>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
+          <label class="check"><input type="checkbox" data-c="cut"${e.cut ? " checked" : ""}> 今年、減配した</label>
+          <label class="check"><input type="checkbox" data-c="oneTime"${e.oneTime ? " checked" : ""}> 配当性向が高いのは一時的な理由（記念配当・特別損失など）</label>
+          ${isW ? "" : `<label class="check"><input type="checkbox" data-c="sellHit"${e.sellHit ? " checked" : ""}> 自分で決めた「売るルール」に当てはまった <button class="link small" type="button" data-dtab="memo">売るルールを見る</button></label>
+          <label class="check"><input type="checkbox" data-c="wantMore"${e.wantMore ? " checked" : ""}> 買い増しを考えている（1〜7まで深く調べる）</label>`}
+        </div></div>`;
   if (S.dtab === "quick"){
     const segQ = (k, opts) => `<div class="seg" role="group">${opts.map(v => `<button type="button" data-t="${k}" data-v="${v}" aria-pressed="${e[k] === v}">${v}</button>`).join("")}</div>`;
     const TF = {t_sales:["sales", "億円", 1], t_eps:["eps", "円", 0], t_cf:["opcf", "億円", 1], t_cash:["cash", "億円", 1], t_dps:["dps", "円", 0]};
@@ -2549,55 +2676,21 @@ function renderDrawer(){
     const ml = Array.isArray(m.links) ? m.links : [];
     const linksBox = `<div class="dsec"><h4>よく使うページを追加・削除<span class="small" style="font-weight:400">ここで追加したページは、上の銘柄名の下に並び、どのタブからも開けます</span></h4>
         <div class="links" style="margin-top:8px">${ml.map((x, i) => `<div class="lrow"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label || x.url)} ↗</a>${x.label ? `<span class="small muted">${esc(x.url)}</span>` : ""}${S.readOnly ? "" : `<button class="btn sm" type="button" data-lkdel="${i}">削除</button>`}</div>`).join("")}</div>
-        ${S.readOnly ? "" : `<div class="toolbar" style="margin:8px 0 0"><input id="lkName" type="text" placeholder="名前（例：会社のIRページ）" style="width:200px"><input id="lkUrl" type="url" placeholder="https://..." style="flex:1;min-width:220px"><button class="btn" type="button" id="lkAdd">追加</button></div>`}
-        <p class="small" style="margin:4px 0 0">年をまたいで残ります。いくつでも追加できます。</p></div>`;
-    const crit = isW ? `<div class="dsec"><h4>新規購入の基準<span class="small" style="font-weight:400">×の項目は「入力する」から埋めると、自動で判定されます</span></h4>
-        ${(() => { const nb = newBuyChecks(e, c), groups = [...new Set(nb.map(x => x[4]))];
-          return groups.map(gname => { const rows = nb.filter(x => x[4] === gname), okN = rows.filter(x => x[1]).length;
-            return `<div style="margin-top:8px"><div style="font-weight:600;font-size:13px;margin-bottom:4px">${esc(gname)} <span class="chip tiny ${okN === rows.length ? "ok" : "na"}">${okN}/${rows.length}</span></div><div style="display:flex;flex-direction:column;gap:6px">${rows.map(([l, ok, note, tab]) => `<div class="critrow"><span class="chip ${ok ? "ok" : "bad"}">${ok ? "○" : "×"}</span><span>${esc(l)}<br><span class="small">${esc(note)}</span></span>${tab === "policy" ? `<label class="check"><input type="checkbox" data-c="hasPolicy"${e.hasPolicy ? " checked" : ""}${S.readOnly ? " disabled" : ""}> ある</label>` : tab.startsWith("chk:") ? `<span style="display:flex;gap:6px;align-items:center">${QLINKS(e.code)[4] ? `<a class="small" href="${esc(QLINKS(e.code)[4][1])}" target="_blank" rel="noopener" title="株探のチャートで「月足」を選ぶと、無料で長期（約25年）まで見られます">株探チャート ↗</a>` : ""}<label class="check"><input type="checkbox" data-c="${tab.slice(4)}"${e[tab.slice(4)] ? " checked" : ""}${S.readOnly ? " disabled" : ""}> 確認した</label></span>` : ok ? "<span></span>" : `<button class="btn sm" type="button" data-dtab="${tab}">入力する →</button>`}</div>`).join("")}</div></div>`; }).join(""); })()}
-        <p class="small" style="margin:8px 0 0">「安定した配当」と「着実な成長」の両方がそろう銘柄が理想です。どちらかが×なら、理由をレビューに書いてから判断しましょう。</p></div>` : "";
+        ${S.readOnly ? "" : `<div class="toolbar" style="margin:8px 0 0"><input id="lkName" type="text" placeholder="名前（例：会社のIRページ）" style="width:200px"><input id="lkUrl" type="url" placeholder="https://..." style="flex:1;min-width:220px"><button class="btn" type="button" id="lkAdd">追加</button></div>`}</div>`;
     const jh = jpx(e.code), canFill = jh && !S.readOnly && (!String(e.name ?? "").trim() || !String(e.sector ?? "").trim());
     const bizBox = `<div class="dsec"><h4>どんな会社か${canFill ? `<span class="grow" style="flex:1"></span><button class="btn sm" type="button" id="jpxFill" title="東証の上場銘柄一覧（${JPX_ASOF}時点）から、空いている欄だけ入れます">一覧から入れる：${esc(jh.name)}・${esc(jh.sector)}</button>` : ""}</h4><div class="fgrid">
         <label class="field">名称<input type="text" data-f="name" value="${esc(e.name ?? "")}"></label><label class="field">業種<select data-f="sector"${S.readOnly ? " disabled" : ""}><option value="">選んでください</option>${(() => { const cur = String(e.sector ?? "").trim(), hit = SECTORS.find(x => normSector(x) === normSector(cur));
           return (cur && !hit ? `<option value="${esc(cur)}" selected>${esc(cur)}（今の値）</option>` : "") + SECTORS.map(x => `<option value="${esc(x)}"${hit === x ? " selected" : ""}>${esc(x)}</option>`).join(""); })()}</select></label>
-        <div class="field">${term("cycle", "景気敏感 / ディフェンシブ")}<span style="padding:5px 0">${cycleChip(e)} <span class="small">業種から自動（変更は「ルール」タブ）</span></span></div></div>
-        <label class="field" style="margin-top:8px">何の会社か（事業内容・主な製品・強み）<textarea class="grow" data-m="biz" rows="2" placeholder="例：看護師の白衣で国内シェア約6割。病院向けの更新需要が中心"${S.readOnly ? " disabled" : ""}>${esc(m.biz ?? "")}</textarea><span class="hint2">年をまたいで残ります。会社のホームページの「事業内容」のページや、決算説明資料の会社概要のページが参考になります</span></label>
+        <div class="field">${term("cycle", "景気敏感 / ディフェンシブ")}<span style="padding:5px 0">${cycleChip(e)}</span></div></div>
+        <label class="field" style="margin-top:8px">何の会社か（事業内容・主な製品・強み）<textarea class="grow" data-m="biz" rows="2" placeholder="例：看護師の白衣で国内シェア約6割。病院向けの更新需要が中心"${S.readOnly ? " disabled" : ""}>${esc(m.biz ?? "")}</textarea></label>
         <div class="field" style="margin-top:10px">株価を動かす要因<span class="hint2">ダッシュボードの「株価を動かす要因の偏り」と「購入の試算」に使います。点線の枠は、選んでいないので業種から推定した値です</span></div>
         <div class="facsel">${FACS.map(F => `<div class="field"><span title="${esc(F.hint.map(([h, t]) => h + "：" + t).join("\n"))}" style="text-decoration:underline dotted;text-underline-offset:3px;cursor:help">${esc(F.l)}：${esc(F.q)}</span><div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}" data-v="${v}" title="${esc(l)}" aria-pressed="${(m.fac || {})[F.k] === v}"${!(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
         <label class="field" style="margin-top:8px">分類の理由（メモ）<input type="text" data-m="facNote" value="${esc(m.facNote ?? "")}" placeholder="例：売上の6割が海外なので円安で得"${S.readOnly ? " disabled" : ""}></label></div>`;
     const qBox = isW && e.qDate ? `<details class="hobox"><summary>📝 ${esc(e.qDate)} にざっと見たときの記録</summary>${e.qNote ? `<p class="small" style="margin:6px 0">${esc(e.qNote)}</p>` : ""}${qRec()}</div></details>` : "";
-    body = `${bizBox}${qBox}
-      <div class="stats">
-        ${isW ? "" : `<div class="stat"><div class="k">${term("ret")}</div><div class="v ${sgn(c.ret)}">${pct(c.ret, 1, true)}</div></div><div class="stat"><div class="k">年間配当</div><div class="v">${yen(c.divT)}</div></div><div class="stat"><div class="k">${term("yoc")}</div><div class="v">${pct(c.yoc, 2)}</div></div>`}
-        <div class="stat"><div class="k">${term("yld")}</div><div class="v">${pct(c.yld, 2)}</div></div>
-        <div class="stat"><div class="k">${term("payout")}</div><div class="v">${pct(c.payout)}</div></div>
-        <div class="stat"><div class="k">${term("fcfPayout")}</div><div class="v ${c.fcfPayout != null && c.fcfPayout > 100 ? "neg" : ""}">${c.fcfPayout == null ? "—" : c.fcfPayout === Infinity ? "FCF赤字" : pct(c.fcfPayout, 0)}</div></div>
-        <div class="stat"><div class="k">${term("per", "PER")}</div><div class="v">${c.per == null ? "—" : fmt(c.per) + "倍"}</div></div>
-        <div class="stat"><div class="k">増配率</div><div class="v ${sgn(c.dpsGrowth)}">${c.dpsGrowth == null ? "—" : pct(c.dpsGrowth, 1, true)}</div></div>
-        <div class="stat"><div class="k">連続増配</div><div class="v">${c.streak == null ? "—" : c.streak + "年"}</div></div></div>
-      ${c.splitSuspect ? `<div class="banner warn small">株価が購入価格の半分未満です。株式分割があった場合は「数値」タブで分割を反映してください。</div>` : ""}
-      ${crit}
-      ${isW ? "" : `<div class="dsec"><h4>年ごとの比較<span class="small" style="font-weight:400">「数値」タブに入れた各年の数字</span></h4>${stockYearTable(e.code)}</div>`}
-      ${isW || finKind(e) ? "" : (() => { const r = studyList(e.code).find(x => fsCount(x.fs)); return `<div class="dsec"><h4>決算短信の図<span class="small" style="font-weight:400">いちばん新しく作った決算期の判定</span></h4>${r ? fsSumHtml(r) : `<p class="small muted" style="margin:0 0 6px">まだ作っていません。「レビュー」タブや「決算を読む」タブから、決算期ごとに作れます。</p>`}</div>`; })()}
-      <div class="dsec"><h4>点数</h4><div class="score">
-        ${s.cuts.length ? `<div class="srow" style="color:var(--bad)"><span>警戒項目</span><span>${esc(s.cuts.join("・"))}</span></div>` : ""}
-        ${s.items.map(i => `<div class="srow"><span>${esc(i.label)} <span class="muted small">${esc(i.note)}</span></span><span class="num">${i.pts}/${i.max}</span></div>`).join("")}
-        <div class="srow tot"><span>合計</span><span class="num">${s.total}/10</span></div></div></div>
-      <div class="dsec"><h4>推移の判定<span class="small" style="font-weight:400">${isW ? "「数値」タブの「過去の決算」と今の数字から自動で判定" : "各年に入れた数値から自動で判定（最大5期分）"}</span></h4><div class="trend">${TRENDS.filter(([k]) => !(finKind(e) && (k === "t_cf" || k === "t_cash"))).map(([k, l0]) => { const l = lblOf(k, e, l0), a = e._auto && e._auto[k];
-          if (a){ const p0 = a.pts[0], p1 = a.pts[a.pts.length - 1], ch = p0.v > 0 ? (p1.v / p0.v - 1) * 100 : null;
-            return `<div class="field">${l}<span data-tip="${esc(a.pts.map(p => p.x + "：" + fmt(p.v, Math.abs(p.v) < 1000 ? 1 : 0)).join("\n"))}"><span class="chip ${a.v === "○" ? "ok" : a.v === "×" ? "bad" : "warn"}">${a.v}</span> <span class="small">${a.pts.length}期で ${ch == null ? "—" : pct(ch, 1, true)}</span></span></div>`; }
-          return `<div class="field">${l}${seg(k)}<span class="small">${isW ? "「数値」の「過去の決算」に入れると自動になります" : "数値が2年分そろうと自動になります"}</span></div>`; }).join("")}</div>
-        ${(g => g ? `<div class="field" style="margin-top:6px">売上の伸びに利益がついてきているか <span><span class="chip ${g.z}">${g.z === "ok" ? "○" : g.z === "bad" ? "×" : "△"}</span> <span class="small">${esc(g.note)}</span>${gapYearsHtml(g.years)}</span></div>` : "")(salesEpsGap(e))}
-        <p class="small" style="margin:8px 0 0">○：最初より増えていて、減った年が半分以下　×：最初より5%以上減った（営業CF・EPSは赤字のとき、1株配当は最初より減ったとき）　△：それ以外</p>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
-          <label class="check"><input type="checkbox" data-c="cut"${e.cut ? " checked" : ""}> 今年、減配した</label>
-          <label class="check"><input type="checkbox" data-c="oneTime"${e.oneTime ? " checked" : ""}> 配当性向が高いのは一時的な理由（記念配当・特別損失など）</label>
-          ${isW ? "" : `<label class="check"><input type="checkbox" data-c="sellHit"${e.sellHit ? " checked" : ""}> 自分で決めた「売るルール」に当てはまった <button class="link small" type="button" data-dtab="memo">売るルールを見る</button></label>
-          <label class="check"><input type="checkbox" data-c="wantMore"${e.wantMore ? " checked" : ""}> 買い増しを考えている（1〜7まで深く調べる）</label>`}
-        </div></div>
-      <div class="dsec"><h4>サマリ${isW ? "" : "（" + esc(S.year) + "年レビュー）"}<button class="btn sm" type="button" data-dtab="res">レビューを書く・別の年を見る</button></h4>
-        <div class="aside">${SUMMARY.map(([k, l, o], i) => `<div><div class="small">${i + 1}. ${esc(l)}</div><p class="ro">${sumView(e, k, o)}</p></div>`).join("")}</div></div>
-      ${linksBox}`;
+    body = `${bizBox}${qBox}${linksBox}`;
+
+  } else if (S.dtab === "trend"){
+    body = `${trendCharts(e, isW)}${isW ? "" : (() => { const t = stockYearTable(e.code); return t ? `<div class="dsec"><h4>年ごとの数字（表）</h4>${t}</div>` : ""; })()}${trendH()}`;
   } else if (S.dtab === "num"){
     const hasN = isW ? [] : yearKeys().filter(k2 => S.years[k2].entries && S.years[k2].entries[e.code]);
     const isFirst = isW || hasN[0] === S.year;
@@ -2702,6 +2795,7 @@ function renderDrawer(){
         ${isW ? "" : `<div class="banner warn small" id="rvDelConfirm" hidden>${esc(Y)}年の「${esc(e.name || e.code)}」のレビュー（数値・○△×・サマリ・1〜7）を削除します。投資メモと基本情報は残ります。
           <button class="btn sm danger" type="button" id="rvDelYes">削除する</button> <button class="btn sm" type="button" id="rvDelNo">やめる</button></div>`}
         ${isW || finKind(e) ? "" : (() => { const r = studyForYear(e.code, Y); return `<div class="tsec"><h5>この年の決算短信の図<span class="grow"></span></h5>${r && fsCount(r.fs) ? fsSumHtml(r) : `<p class="small muted" style="margin:0 0 6px">${r ? `「${esc(r.period || "")}」の図はまだ数字が入っていません。` : "この年の決算期の図はまだありません。"}損益計算書・キャッシュ・フロー計算書・貸借対照表の数字から、図と判定を作れます。前の年の図があれば、前の年とも比べられます。</p>${S.readOnly ? "" : r ? `<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を作る</button>` : `<button class="btn sm" type="button" data-fsfig="study" data-fsnew="${esc(Y)}">この年の図を作る</button>`}`}</div>`; })()}
+        <div class="tsec"><h5>点数と主な数字</h5>${statsH()}${scoreH()}${isW ? critH() : ""}</div>
         <div class="tgroup">${numSnap}${tsec(sumSec, e, "f", true, Y, true)}
         ${YEARLY.map(sec => tsec(sec, (e.rv || {})[sec.id], "rv", lvl !== "light" || sec.tier === 1, Y)).join("")}</div></div>`;
     body = isW ? main : `<div class="rvwrap">${rail}${main}</div>`;
@@ -2788,6 +2882,7 @@ function bindDrawer(){
   $("#drUndo", root)?.addEventListener("click", undo);
   $("#fullBtn", root)?.addEventListener("click", () => { S.full = !S.full; try { localStorage.setItem("hr_full", S.full ? "1" : ""); } catch(e) {} renderDrawer(); });
   root.querySelectorAll("[data-dtab]").forEach(b => b.addEventListener("click", () => { S.dtab = b.dataset.dtab; renderDrawer(); }));
+  bindTrendCharts(root);
   root.querySelectorAll("[data-f]").forEach(inp => {
     inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
       const k = inp.dataset.f; let v = inp.value; if (inp.type === "number") v = num(v); if (inp.dataset.unit === "oku" && v != null) v = Math.round(v * 100 * 1000) / 1000;
