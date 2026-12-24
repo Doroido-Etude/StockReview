@@ -110,7 +110,9 @@ P.u = P.u || {}; P.q = P.q || {}; P.c = P.c || {}; P.f = P.f || {}; P.m = P.m ||
 let REF = null, saveT = null;
 const setSt = t => { $("#st").textContent = t; };
 function save(){ try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {}
-  clearTimeout(saveT); if (REF) saveT = setTimeout(() => REF.set(JSON.parse(JSON.stringify(P))).then(() => setSt("保存しました")).catch(() => setSt("この端末にだけ保存しています")), 600); }
+  // クラウドに書く前に、ほかの端末で増えた分を読み込んで合わせる（上書きで消さないように）
+  clearTimeout(saveT); if (REF) saveT = setTimeout(() => REF.get().then(d => { if (d.exists) merge(d.data()); try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {} return REF.set(JSON.parse(JSON.stringify(P))); })
+    .then(() => setSt("クラウドに保存しました（ほかの端末と共有）")).catch(e => setSt("クラウドに保存できませんでした（この端末にだけ保存）" + (e && e.code ? "：" + e.code : ""))), 600); }
 function merge(r){ if (!r) return;
   for (const k of ["u", "f", "m"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.best || 0) > (m.best || 0) || (v.at || "") > (m.at || "")) P[k][id] = {...m, ...v, best:Math.max(v.best || 0, (m && m.best) || 0)}; }
   for (const k of ["q", "c"]) for (const [id, v] of Object.entries(r[k] || {})){ const m = P[k][id]; if (!m || (v.at || "") > (m.at || "")) P[k][id] = v; } }
@@ -285,7 +287,12 @@ route();
     if (!u){ setSt("レビュー帳でログインすると、ほかの端末と進み具合を共有できます"); return; }
     const base = "users/" + u.uid + "/";
     REF = db.doc(base + "learn/progress");
-    try { const d = await REF.get(); if (d.exists) merge(d.data()); try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {} setSt("クラウドに保存しています"); } catch(e) { REF = null; setSt("この端末にだけ保存しています"); }
+    try { const d = await REF.get(); if (d.exists) merge(d.data()); try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {} setSt("クラウドに保存しています（ほかの端末と共有）");
+      // この端末の分をクラウドにも入れておく（前にこの端末だけで解いた分も共有される）
+      REF.set(JSON.parse(JSON.stringify(P))).catch(() => {});
+      // ほかの端末で解いたら、開いているトップの表示も新しくする
+      REF.onSnapshot(x => { if (!x.exists || (x.metadata && x.metadata.hasPendingWrites)) return; merge(x.data()); try { localStorage.setItem(LK, JSON.stringify(P)); } catch(e) {} if (!location.hash || location.hash === "#") home(); }, () => {});
+    } catch(e) { REF = null; setSt("クラウドに保存できません（この端末にだけ保存）" + (e && e.code ? "：" + e.code : "")); }
     try { const [ms, ws, ys] = await Promise.all([db.collection(base + "memos").get(), db.collection(base + "watch").get(), db.collection(base + "years").get()]);
       const names = {}; ws.docs.forEach(d => { const x = d.data(); if (x && x.name) names[d.id] = x.name; });
       ys.docs.forEach(d => { Object.entries((d.data() || {}).entries || {}).forEach(([c, e]) => { if (e && e.name) names[c] = e.name; }); });
