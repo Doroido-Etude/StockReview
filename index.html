@@ -2438,6 +2438,9 @@ const TCH = [
   {t:"1株あたり", u:"yen", s:[["eps","EPS"], ["dps","1株配当"]]},
   {t:"株価", u:"yen", s:[["price","株価"]]},
   {t:"利益率とROE", u:"pct", s:[["opm","営業利益率"], ["roe","ROE"]]},
+  {t:"ROEの分解①　最終利益率", u:"pct", s:[["nim","最終利益率"]], fsOnly:true},
+  {t:"ROEの分解②　総資産回転率", u:"kai", s:[["tat","総資産回転率"]], fsOnly:true},
+  {t:"ROEの分解③　（資産 ÷ 自己資本）", u:"x", s:[["lev","資産 ÷ 自己資本"]], fsOnly:true},
   {t:"経費率（OHR）", u:"pct", s:[["ohr","経費率"]]},
   {t:"配当性向", u:"pct", s:[["payout","配当性向"], ["fcfPayout","現金での配当性向"]]},
   {t:"自己資本比率", u:"pct", s:[["eq","自己資本比率"]]},
@@ -2453,7 +2456,8 @@ function fsYears(code){ const out = {};
     const py = +pk.slice(0, 4), Y = [py, py + 1].find(y => reviewPk(code, String(y)) === pk); if (!Y) return;
     const q = (a, b, m = 1) => a != null && b ? a / b * m : null;
     out[String(Y)] = {sales:k.sales, op:k.op ?? null, netIncome:k.ni ?? null, opcf:k.ocf ?? null, invcf:k.icf ?? null, fcf:k.ocf != null && k.icf != null ? k.ocf + k.icf : null,
-      cash:k.cash ?? null, debt:k.debt ?? null, eq:q(k.own, k.ta, 100), opm:q(k.op, k.sales, 100), roe:q(k.ni, k.own, 100), ocfRatio:q(k.ocf, k.ni)}; });
+      cash:k.cash ?? null, debt:k.debt ?? null, eq:q(k.own, k.ta, 100), opm:q(k.op, k.sales, 100), roe:q(k.ni, k.own, 100), ocfRatio:q(k.ocf, k.ni),
+      nim:q(k.ni, k.sales, 100), tat:q(k.sales, k.ta), lev:q(k.ta, k.own)}; });
   return out; }
 function trendPoints(e, isW){
   const val = (k, c, ee) => { const g = G[k]; let v = g ? g.f(c) : c[k]; if ((v == null || !isFinite(v)) && ee) v = num(ee[k]); return v == null || !isFinite(v) ? null : v; };
@@ -2486,7 +2490,7 @@ function chartSvg(ch, pts0){
   // 0を入れて、小さな変化が大きく見えないようにする
   let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (!bar) hi += (hi - lo) * 0.08;
   const ticks = niceTicks(lo, hi), y0 = ticks[0], y1 = ticks[ticks.length - 1], Y = v => T + ih - (v - y0) / (y1 - y0) * ih;
-  const unit = {oku:"億円", yen:"円", pct:"%", x:"倍"}[ch.u], fmtV = v => (ch.u === "oku" ? fmt(v, Math.abs(v) < 10 ? 1 : 0) + "億円" : ch.u === "yen" ? fmt(v, Math.abs(v) < 100 && v % 1 ? 1 : 0) + "円" : ch.u === "pct" ? fmt(v, 1) + "%" : fmt(v, 2) + "倍");
+  const unit = {oku:"億円", yen:"円", pct:"%", x:"倍", kai:"回"}[ch.u], fmtV = v => (ch.u === "oku" ? fmt(v, Math.abs(v) < 10 ? 1 : 0) + "億円" : ch.u === "yen" ? fmt(v, Math.abs(v) < 100 && v % 1 ? 1 : 0) + "円" : ch.u === "pct" ? fmt(v, 1) + "%" : ch.u === "kai" ? fmt(v, 2) + "回" : fmt(v, 2) + "倍");
   const stp = ticks.length > 1 ? ticks[1] - ticks[0] : 1, dec = stp < 1 ? Math.min(3, Math.ceil(-Math.log10(stp) - 1e-9)) : 0;
   const tk = v => Math.abs(y1) >= 100000 ? fmt(v / 10000, stp / 10000 < 1 ? 1 : 0) + "万" : fmt(v, dec);
   let g = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? "zero" : "grid"}"/><text x="${L - 5}" y="${Y(v) + 4}" class="yl">${tk(v)}</text>`).join("");
