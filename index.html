@@ -1273,6 +1273,9 @@ function fsSumHtml(r, label){
   const head = sm ? `${sm.bad ? `<span class="chip bad">× ${sm.bad}</span> ` : ""}${sm.warn ? `<span class="chip warn">△ ${sm.warn}</span> ` : ""}${!sm.bad && !sm.warn ? `<span class="chip ok">気になる点なし</span>` : ""}` : `<span class="small muted">判定のまとめは、図を一度開き直すと出ます</span>`;
   return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(x => { const st = Array.isArray(x) ? x[0] : x.s, t = Array.isArray(x) ? x[1] : x.t; return `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`; }).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
 }
+// 決算短信の図の主な数字 → 数値タブの欄（どれも百万円。自己資本比率は%）
+function fsPairs(k){ const L = [["sales", k.sales, "売上高"], ["op", k.op, "営業利益"], ["netIncome", k.ni, "純利益"], ["equity", k.own, "自己資本"], ["eq", k.own != null && k.ta ? Math.round(k.own / k.ta * 1000) / 10 : null, "自己資本比率"], ["cash", k.cash, "現金及び預金"], ["debt", k.debt, "有利子負債"], ["opcf", k.ocf, "営業CF"], ["invcf", k.icf, "投資CF"], ["divTotal", k.div, "配当金総額"]];
+  return L.filter(x => x[1] != null && isFinite(x[1])); }
 function studyForYear(code, Y){ const pk = reviewPk(code, Y); return studyList(code).find(r => pkOf(r, code) === pk) || studyList(code).find(r => r.year === Y) || null; }
 // 決算短信の図の判定にも、ざっと見る・本レビューと同じ基準（設定と業種別の基準）を使う
 function fsCrit(e){ const st = S.settings, g = relaxOf(e);
@@ -2702,7 +2705,15 @@ function renderDrawer(){
     const pastRow = (f, l, money) => { const arr = Array.isArray(P[f]) ? P[f] : [], pad = Array(Math.max(0, PN - arr.length)).fill(null).concat(arr).slice(-PN);
       return `<tr><td class="l">${l}</td>${pad.map((v, i) => `<td><input type="number" step="any" data-past="${f}.${i}"${money ? '' : ""} value="${num(v) == null ? "" : money ? +num(v) : v}"></td>`).join("")}<td class="num">${money ? oku(num(e[f])) : num(e[f]) == null ? "—" : fmt(num(e[f]), 1)}</td></tr>`; };
     const buys = Array.isArray(e.buys) ? e.buys : [];
-    body = `${isW ? "" : `<div class="dsec"><div class="toolbar" style="margin:0;flex-wrap:wrap;align-items:center"><label class="field" style="flex-direction:row;align-items:center;gap:6px;margin:0">決算月<select id="fyMonth"${S.readOnly ? " disabled" : ""}>${[1,2,3,4,5,6,7,8,9,10,11,12].map(mo => `<option value="${mo}"${mo === fyMonthOf(e.code) ? " selected" : ""}>${mo}月</option>`).join("")}</select></label>
+    // この年の決算短信の図の数字を、数値タブに入れる
+    const fsFill = (() => { if (isW || S.readOnly) return ""; const r = studyForYear(e.code, S.year), k = r && r.fs && r.fs.k; if (!r) return "";
+      if (!k || !k.sales) return fsCount(r.fs) ? `<div class="dsec"><p class="small" style="margin:0">「${esc(r.period || "")}」の決算短信の図を一度開き直すと、図の数字をここに入れられるようになります。</p></div>` : "";
+      const pairs = fsPairs(k), diff = pairs.filter(([f, v]) => num(e[f]) != null && Math.abs(num(e[f]) - v) > (f === "eq" ? 0.05 : 0.5)), empty = pairs.filter(([f]) => num(e[f]) == null);
+      if (!diff.length && !empty.length) return "";
+      return `<div class="dsec"><h4>決算短信の図から入れる<span class="small" style="font-weight:400">「${esc(r.period || "")}」の図</span></h4>
+        <p class="small" style="margin:0 0 6px">${empty.length ? `空いている欄 ${empty.length}つ（${empty.map(([f, , l]) => l).join("・")}）` : ""}${empty.length && diff.length ? "、" : ""}${diff.length ? `図と違う欄 ${diff.length}つ（${diff.map(([f, v, l]) => `${l}：今 ${f === "eq" ? pct(num(e[f])) : oku(num(e[f]))} → 図 ${f === "eq" ? pct(v) : oku(v)}`).join("、")}）` : ""}</p>
+        <div class="toolbar" style="margin:0">${empty.length ? `<button class="btn primary" type="button" id="fsFillEmpty">空いている欄に入れる</button>` : ""}${diff.length ? `<button class="btn" type="button" id="fsFillAll">図の数字で上書きする</button>` : ""}</div></div>`; })();
+    body = `${fsFill}${isW ? "" : `<div class="dsec"><div class="toolbar" style="margin:0;flex-wrap:wrap;align-items:center"><label class="field" style="flex-direction:row;align-items:center;gap:6px;margin:0">決算月<select id="fyMonth"${S.readOnly ? " disabled" : ""}>${[1,2,3,4,5,6,7,8,9,10,11,12].map(mo => `<option value="${mo}"${mo === fyMonthOf(e.code) ? " selected" : ""}>${mo}月</option>`).join("")}</select></label>
         <span class="small">${esc(S.year)}年のレビューの数字は <b>${esc(pkLabel(reviewPk(e.code, S.year)))}</b> のもの（${fyMonthOf(e.code) >= 11 ? `${fyMonthOf(e.code)}月決算は、決算期の次の年の初めに発表されるので、${esc(S.year)}年に発表される前の年の決算期` : `${esc(S.year)}年に発表される本決算`}）。決算を読む・決算短信の図も、この決算期とつながります</span></div>
         ${e.fy && !/月期/.test(e.fy) ? "" : ""}</div>`}
       ${finKind(e) ? "" : `<p class="small muted" style="margin:6px 0 0">決算短信の図（損益計算書・キャッシュ・フロー計算書・貸借対照表）は「決算を読む」タブで、決算期ごとに作れます。</p>`}
@@ -2936,6 +2947,10 @@ function bindDrawer(){
   $("#stNew", root)?.addEventListener("click", () => { const pk = pkMake($("#stY", root).value, fyMonthOf(code), $("#stQ", root).value), p = pkLabel(pk);
     const ex = studyList(code).find(r => pkOf(r, code) === pk); if (ex){ S.studyId = ex.id; S.stAdd = false; renderDrawer(); toast("「" + p + "」はもうあります"); return; }
     const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36); st[id] = {pk, period:p, createdAt:new Date().toISOString()}; mm.study = st; S.stAdd = false; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); renderDrawer(); toast("「" + p + "」を追加しました"); });
+  const fsFillGo = all => { const r = studyForYear(code, S.year), k = r && r.fs && r.fs.k; if (!k) return; const en = ctxRaw(); let n = 0;
+    fsPairs(k).forEach(([f, v]) => { if (all || num(en[f]) == null){ if (num(en[f]) !== v) n++; en[f] = v; } }); ctxSave(); toast(n ? `決算短信の図から ${n}つの欄に入れました` : "入れる欄はありませんでした"); render(); renderDrawer(); };
+  $("#fsFillEmpty", root)?.addEventListener("click", () => fsFillGo(false));
+  $("#fsFillAll", root)?.addEventListener("click", () => { if (confirm("図と違う欄を、決算短信の図の数字で上書きします。よいですか？")) fsFillGo(true); });
   $("#stDel", root)?.addEventListener("click", () => { $("#stDelOk", root).hidden = false; });
   $("#stDelYes", root)?.addEventListener("click", () => { const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}; delete st[S.studyId]; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = null; saveMemo(code); renderDrawer(); toast("削除しました"); });
   $("#stCopy", root)?.addEventListener("click", async () => { const r = (S.memos[code] && S.memos[code].study || {})[S.studyId]; if (!r) return; const ent = ctxEntry(); const t = studyText(code, r, S.memos[code] || {}, (ent && ent.name) || code);
