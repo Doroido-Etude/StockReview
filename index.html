@@ -863,11 +863,19 @@ function calc(e){
 }
 // 推移の○△×を、各年に入れた数値から自動で判定する（最大5点分）
 const TREND_FIELD = {t_sales:"sales", t_eps:"eps", t_cf:"opcf", t_cash:"cash", t_dps:"dps"};
+// 「過去の決算」の数字を、どの年のページに入れたものでも年ごとにまとめる（あとから前の年のページを作っても使える）
+// 同じ年の数字がいくつかのページにあるときは、その年にいちばん近いページの数字を使う
+function pastMap(code){ const out = {};
+  yearKeys().forEach(Y => { const e = S.years[Y].entries && S.years[Y].entries[code], P = e && e.past; if (!P) return;
+    for (const [f, arr] of Object.entries(P)){ if (!Array.isArray(arr)) continue; const m = out[f] = out[f] || {};
+      arr.forEach((v, i) => { const back = arr.length - i, yr = String(Number(Y) - back), x = num(v); if (x == null) return; if (!m[yr] || m[yr].back > back) m[yr] = {v:x, back}; }); } });
+  for (const f in out) for (const yr in out[f]) out[f][yr] = out[f][yr].v;
+  return out; }
 function seriesOf(code, y, f){
   const ys = yearKeys().filter(k => k <= y && S.years[k].entries && S.years[k].entries[code]);
   if (!ys.length) return [];
-  const first = S.years[ys[0]].entries[code], past = first.past && Array.isArray(first.past[f]) ? first.past[f] : [];
-  const pts = [...past.map((v, i) => ({x:ys[0] + "年の" + (past.length - i) + "期前", v:num(v)})), ...ys.map(k => ({x:k + "年", v:num(S.years[k].entries[code][f])}))];
+  const pm = pastMap(code)[f] || {}, all = [...new Set([...Object.keys(pm).filter(k => k < ys[0]), ...ys])].sort();
+  const pts = all.map(k => { const en = ys.includes(k) ? S.years[k].entries[code] : null, v = en && num(en[f]) != null ? num(en[f]) : pm[k] ?? null; return {x:k + "年", v}; });
   return pts.filter(p => p.v != null).slice(-5);
 }
 // ○△×の決め方：①最初→最後の伸び（年平均）②前の年より下がった回数 ③1回の最大の下げ幅、の3つで機械的に決める
@@ -2434,8 +2442,9 @@ function trendPoints(e, isW){
     return [...pastPts(e.past || {}, null, b => b + "期前"), {x:"今", v:cur}]; }
   const hist = history(e.code), fsY = fsYears(e.code); if (!hist.length && !Object.keys(fsY).length) return [];
   const by = {};
-  if (hist.length){ const y0 = Number(hist[0].y); pastPts(hist[0].e.past || {}, y0, b => String(y0 - b)).forEach(p => by[p.x] = p); }
-  hist.forEach(h => { const v = {}; TCH.forEach(ch => ch.s.forEach(([k]) => v[k] = val(k, h.c, h.e))); by[h.y] = {x:h.y, v}; });
+  const pm = pastMap(e.code), y0 = hist.length ? hist[0].y : "9999";
+  [...new Set(PASTF.flatMap(f => Object.keys(pm[f] || {})))].filter(yr => yr < y0).forEach(yr => { const v = {}; PASTF.forEach(f => v[f] = pm[f] && pm[f][yr] != null ? pm[f][yr] : null); by[yr] = {x:yr, past:true, v}; });
+  hist.forEach(h => { const v = {}; TCH.forEach(ch => ch.s.forEach(([k]) => v[k] = val(k, h.c, h.e))); PASTF.forEach(f => { if (v[f] == null && pm[f] && pm[f][h.y] != null) v[f] = pm[f][h.y]; }); by[h.y] = {x:h.y, v}; });
   // 決算短信の図（本決算）の数字：レビューの年がない年は図の数字で足し、ある年は空いている項目だけ図で埋める
   for (const [Y, fv] of Object.entries(fsY)){ const p = by[Y];
     if (!p) by[Y] = {x:Y, v:{...fv}, fs:true};
@@ -2715,7 +2724,8 @@ function renderDrawer(){
   } else if (S.dtab === "num"){
     const hasN = isW ? [] : yearKeys().filter(k2 => S.years[k2].entries && S.years[k2].entries[e.code]);
     const isFirst = isW || hasN[0] === S.year;
-    const P = e.past || {}, PN = 4;
+    // 保有：あとから作った前の年のページでも、後の年のページに入れた「過去の決算」を見せる
+    const P = isW ? (e.past || {}) : (() => { const pm = pastMap(e.code), out = {}; PASTF.forEach(f => { const arr = []; for (let b = 4; b >= 1; b--) arr.push(pm[f] && pm[f][String(Number(S.year) - b)] != null ? pm[f][String(Number(S.year) - b)] : null); while (arr.length && arr[0] == null) arr.shift(); out[f] = arr; }); return out; })(), PN = 4;
     const pastRow = (f, l, money) => { const arr = Array.isArray(P[f]) ? P[f] : [], pad = Array(Math.max(0, PN - arr.length)).fill(null).concat(arr).slice(-PN);
       return `<tr><td class="l">${l}</td>${pad.map((v, i) => `<td><input type="number" step="any" data-past="${f}.${i}"${money ? '' : ""} value="${num(v) == null ? "" : money ? +num(v) : v}"></td>`).join("")}<td class="num">${money ? oku(num(e[f])) : num(e[f]) == null ? "—" : fmt(num(e[f]), 1)}</td></tr>`; };
     const buys = Array.isArray(e.buys) ? e.buys : [];
@@ -3187,7 +3197,8 @@ async function startStockYear(code, y){
     const hist = yearKeys().filter(k => k !== y && S.years[k].entries && S.years[k].entries[code]);
     const before = hist.filter(k => k < y), srcKey = before.length ? before[before.length - 1] : hist[hist.length - 1];
     if (!srcKey){ toast("引き継げるデータがありません"); return; }
-    doc.entries[code] = carryEntry(code, S.years[srcKey].entries[code]);
+    const src0 = S.years[srcKey].entries[code];
+    doc.entries[code] = before.length ? carryEntry(code, src0) : {...carryEntry(code, src0), price:src0.cost ?? null, dps:null, eps:null, eq:null, sales:null, op:null, streak:null, opcf:null, invcf:null, divTotal:null, netIncome:null, cash:null, debt:null, pbr:null, roe:null, peerPer:null};
     doc.order = [...(doc.order || []).filter(x => x !== code), code];
     await saveWholeYear(y);
     toast(y + "年のレビューにこの銘柄を追加しました");
