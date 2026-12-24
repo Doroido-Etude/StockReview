@@ -522,7 +522,7 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 .tplot path.s1{fill:var(--s1)} .tplot path.s2{fill:var(--s2)} .tplot path.s3{fill:var(--s3)} .tplot path.past{opacity:.45}
 .tplot path.ln{fill:none;stroke-width:2} .tplot path.ln.s1{stroke:var(--s1)} .tplot path.ln.s2{stroke:var(--s2)} .tplot path.ln.s3{stroke:var(--s3)}
 .tplot circle{stroke:var(--panel);stroke-width:2} .tplot circle.s1{fill:var(--s1)} .tplot circle.s2{fill:var(--s2)} .tplot circle.s3{fill:var(--s3)}
-.tplot .hit{fill:transparent;cursor:crosshair} .tplot .xh{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;visibility:hidden} .tplot .xh.on{visibility:visible} .ttip[hidden]{display:none}
+.toolbar[hidden]{display:none} .tplot .hit{fill:transparent;cursor:crosshair} .tplot .xh{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;visibility:hidden} .tplot .xh.on{visibility:visible} .ttip[hidden]{display:none}
 .ttip{position:absolute;top:0;z-index:3;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:2px;white-space:nowrap}
 </style>
 
@@ -853,7 +853,7 @@ function calc(e){
     opm: bank || finKind(e) === "ins" || isShosha(e) ? null : sales && op != null ? op / sales * 100 : num(e.opmIn),
     ohr: bank && sales && num(e.bankExp) != null ? num(e.bankExp) / sales * 100 : null, bankCredit: num(e.bankCredit), bank,
     per: price && eps && eps > 0 ? price / eps : null,
-    mcap: price && equity && bps && bps > 0 ? price * equity / bps : price && netIncome && eps && eps > 0 ? price * netIncome / eps : num(e.mcapIn) != null ? num(e.mcapIn) * 100 : null,
+    mcap: price && equity && bps && bps > 0 ? price * equity / bps : price && netIncome && eps && eps > 0 ? price * netIncome / eps : num(e.mcapM) != null ? num(e.mcapM) : num(e.mcapIn) != null ? num(e.mcapIn) * 100 : null,
     pbr: price && bps && bps > 0 ? price / bps : num(e.pbr), pbrAuto: !!(price && bps && bps > 0),
     roe: netIncome != null && equity && equity > 0 ? netIncome / equity * 100 : num(e.roe), roeAuto: !!(netIncome != null && equity && equity > 0),
     peerPer: num(e.peerPer) ?? (peerAuto(e) || {}).per ?? null, peerAuto: num(e.peerPer) == null ? peerAuto(e) : null, streak: num(e.streak),
@@ -2553,7 +2553,7 @@ function renderDrawer(){
   if (S.dtab === "basic") S.dtab = "sum";   // 基本情報は概要とひとつにした
   if (!tabs.some(t => t[0] === S.dtab)) S.dtab = tabs[0][0];
   const nf = (k, label, step = "any", hint) => `<label class="field">${label}<input type="number" step="${step}" data-f="${k}" value="${esc(e[k] ?? "")}">${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
-  const mf = (k, label, hint) => `<label class="field">${label}<span class="inunit"><input type="number" step="any" data-f="${k}" data-unit="oku" value="${num(e[k]) == null ? "" : +(num(e[k]) / 100).toFixed(4)}"><span>億円</span></span>${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
+  const mf = (k, label, hint) => `<label class="field">${label}<span class="inunit"><input type="number" step="any" data-f="${k}" value="${num(e[k]) == null ? "" : +num(e[k])}"><span>百万円</span></span>${hint ? `<span class="hint2">${hint}</span>` : ""}</label>`;
   const seg = k => `<div class="seg" role="group">${["○","△","×"].map(v => `<button type="button" data-t="${k}" data-v="${v}" aria-pressed="${e[k] === v}">${v}</button>`).join("")}</div>`;
   const ta = (k, label, val, src) => `<label class="field">${label}<textarea data-${src}="${k}" rows="2">${esc(val ?? "")}</textarea></label>`;
   let body = "";
@@ -2598,17 +2598,17 @@ function renderDrawer(){
         </div>`;
   if (S.dtab === "quick"){
     const segQ = (k, opts) => `<div class="seg" role="group">${opts.map(v => `<button type="button" data-t="${k}" data-v="${v}" aria-pressed="${e[k] === v}">${v}</button>`).join("")}</div>`;
-    const TF = {t_sales:["sales", "億円", 1], t_eps:["eps", "円", 0], t_cf:["opcf", "億円", 1], t_cash:["cash", "億円", 1], t_dps:["dps", "円", 0]};
+    const TF = {t_sales:["sales", "百万円", 1], t_eps:["eps", "円", 0], t_cf:["opcf", "百万円", 1], t_cash:["cash", "百万円", 1], t_dps:["dps", "円", 0]};
     const autoT = k => { const a = e._auto && e._auto[k], [f, u, money] = TF[k] || [], P = e.past || {};
       const arr = Array.isArray(P[f]) ? P[f] : [], pad = Array(Math.max(0, 4 - arr.length)).fill(null).concat(arr).slice(-4), open = S.tnum && S.tnum[k];
-      const cell = (v, i) => `<label class="tn"><span>${4 - i}年前</span><input type="number" step="any" data-past="${f}.${i}"${money ? ' data-unit="oku"' : ""} value="${num(v) == null ? "" : money ? +(num(v) / 100).toFixed(4) : v}"></label>`;
-      const cur = money ? `<label class="tn"><span>直近</span><input type="number" step="any" data-f="${f}" data-unit="oku" value="${num(e[f]) == null ? "" : +(num(e[f]) / 100).toFixed(4)}"></label>` : `<label class="tn"><span>直近</span><input type="number" step="any" data-f="${f}" value="${esc(e[f] ?? "")}"></label>`;
+      const cell = (v, i) => `<label class="tn"><span>${4 - i}年前</span><input type="number" step="any" data-past="${f}.${i}"${money ? '' : ""} value="${num(v) == null ? "" : money ? +num(v) : v}"></label>`;
+      const cur = money ? `<label class="tn"><span>直近</span><input type="number" step="any" data-f="${f}" value="${num(e[f]) == null ? "" : +num(e[f])}"></label>` : `<label class="tn"><span>直近</span><input type="number" step="any" data-f="${f}" value="${esc(e[f] ?? "")}"></label>`;
       return `${a ? `<span class="small muted">自動：${esc(trendWhy(k, a.pts))}</span>` : ""}
         <details class="tnum" data-tnum="${k}"${open ? " open" : ""}><summary>${a ? "数字を見る・直す" : "（迷ったら）数字で判定"}</summary><div class="tnrow">${pad.map(cell).join("")}<span class="tnlast">${cur}<span class="small muted">${u}</span></span></div>
         <p class="small muted" style="margin:4px 0 0">${esc(TREND_RULE_TEXT(k))}</p></details>`; };
     const opIn = g => { if (finKind(e) || isShosha(e)) return ""; const P = e.past || {}, arr = Array.isArray(P.op) ? P.op : [], pad = Array(Math.max(0, 4 - arr.length)).fill(null).concat(arr).slice(-4), open = S.tnum && S.tnum.op;
-      return `<details class="tnum" data-tnum="op"${open ? " open" : ""}><summary>${g.hasOp ? "営業利益を見る・直す" : "営業利益も入れると、ずれの原因が分かる"}</summary><div class="tnrow">${pad.map((v, i) => `<label class="tn"><span>${4 - i}年前</span><input type="number" step="any" data-past="op.${i}" data-unit="oku" value="${num(v) == null ? "" : +(num(v) / 100).toFixed(4)}"></label>`).join("")}<span class="tnlast"><label class="tn"><span>直近</span><input type="number" step="any" data-f="op" data-unit="oku" value="${num(e.op) == null ? "" : +(num(e.op) / 100).toFixed(4)}"></label><span class="small muted">億円</span></span></div></details>`; };
-    const qi = (k, unit, w = 90, step = "any") => `<span class="qin"><input type="number" step="${step}" data-f="${k}" value="${esc(e[k] ?? "")}" style="width:${w}px"${S.readOnly ? " disabled" : ""}>${unit}</span>`;
+      return `<details class="tnum" data-tnum="op"${open ? " open" : ""}><summary>${g.hasOp ? "営業利益を見る・直す" : "営業利益も入れると、ずれの原因が分かる"}</summary><div class="tnrow">${pad.map((v, i) => `<label class="tn"><span>${4 - i}年前</span><input type="number" step="any" data-past="op.${i}" value="${num(v) == null ? "" : +num(v)}"></label>`).join("")}<span class="tnlast"><label class="tn"><span>直近</span><input type="number" step="any" data-f="op" value="${num(e.op) == null ? "" : +num(e.op)}"></label><span class="small muted">百万円</span></span></div></details>`; };
+    const qi = (k, unit, w = 90, step = "any") => `<span class="qin"><input type="number" step="${step}" data-f="${k}" value="${esc((k === "mcapM" && e.mcapM == null && num(e.mcapIn) != null ? num(e.mcapIn) * 100 : e[k]) ?? "")}" style="width:${w}px"${S.readOnly ? " disabled" : ""}>${unit}</span>`;
     const st = S.settings, qc = quickChecks(e, c), n = qCount(qc), cuts = quickCuts(e, c), byL = Object.fromEntries(qc.map(x => [x[0], x]));
     const opmHasPL = num(e.sales) && num(e.op) != null;
     // [チェック項目の名前（quickChecksと同じ）, 入力欄, どこを見るか]
@@ -2634,7 +2634,7 @@ function renderDrawer(){
         [`配当利回り ${st.newYieldMin}%以上`, `<span class="qpair">予想配当 ${qi("nextDps", "円")}</span><span class="qpair">÷ 株価 ${qi("price", "円", 100)}</span>`, "予想配当は最新の決算短信サマリー情報「配当の状況」の（予想）の行の年間配当金、株価はYahoo!ファイナンスの銘柄ページの現在値"],
         ...(k3.g && k3.g.id === "fin" ? [] : [["配当方針がある", `<div class="stseg" role="group">${FACS.find(F => F.k === "divt").opts.map(([v, l, col, sh]) => `<button type="button" data-fac="divt" data-v="${v}" aria-pressed="${(m.fac || {}).divt === v}"${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div>`, "守る型＝累進配当・DOEの下限／連動型＝配当性向○%／方針なし＝数値の目標がない。決算短信の「利益配分に関する基本方針」や中期経営計画で確認"]])]],
       ["参考（点数には入らない）", [
-        ["時価総額（会社の大きさ）", `${qi("mcapIn", "億円", 110)}${(sz => sz ? `<span class="qres">→ <b>${esc(sz)}</b></span>` : "")((FAC_AUTO.find(F => F.k === "size").opts.find(o => o[0] === FAC_AUTO.find(F => F.k === "size").of(e, c)) || [])[1])}`, "Yahoo!ファイナンスの銘柄ページ「参考指標」の時価総額（百万円なので100で割って億円に）。規模の判定と「購入の試算」に使う"]]]];
+        ["時価総額（会社の大きさ）", `${qi("mcapM", "百万円", 120)}${(sz => sz ? `<span class="qres">→ <b>${esc(sz)}</b></span>` : "")((FAC_AUTO.find(F => F.k === "size").opts.find(o => o[0] === FAC_AUTO.find(F => F.k === "size").of(e, c)) || [])[1])}`, "Yahoo!ファイナンスの銘柄ページ「参考指標」の時価総額（百万円なので100で割って億円に）。規模の判定と「購入の試算」に使う"]]]];
     const mark = z => `<span class="chip ${z || "na"}">${z === "ok" ? "○" : z === "warn" ? "△" : z === "bad" ? "×" : "—"}</span>`;
     body = `${!e.archived && stageOf(e) === "hold" ? `<div class="banner small" style="margin-bottom:10px">${esc(e.holdAt || "")} から保留中です。本レビューに上げるのは、ポートフォリオの少ない側を埋められるときか、きれいな候補が足りないときだけにします。</div>` : ""}${e.archived ? `<div class="banner warn small" style="margin-bottom:10px">${esc(e.archivedAt || "")}：${stopLabel(e)}${e.stopReason ? `。理由：${esc(e.stopReason)}` : ""}
         ${S.readOnly ? "" : ` <button class="btn sm" type="button" id="qAgain">もう一度検討する</button>`}</div>` : ""}
@@ -2700,13 +2700,13 @@ function renderDrawer(){
     const isFirst = isW || hasN[0] === S.year;
     const P = e.past || {}, PN = 4;
     const pastRow = (f, l, money) => { const arr = Array.isArray(P[f]) ? P[f] : [], pad = Array(Math.max(0, PN - arr.length)).fill(null).concat(arr).slice(-PN);
-      return `<tr><td class="l">${l}</td>${pad.map((v, i) => `<td><input type="number" step="any" data-past="${f}.${i}"${money ? ' data-unit="oku"' : ""} value="${num(v) == null ? "" : money ? +(num(v) / 100).toFixed(4) : v}"></td>`).join("")}<td class="num">${money ? oku(num(e[f])) : num(e[f]) == null ? "—" : fmt(num(e[f]), 1)}</td></tr>`; };
+      return `<tr><td class="l">${l}</td>${pad.map((v, i) => `<td><input type="number" step="any" data-past="${f}.${i}"${money ? '' : ""} value="${num(v) == null ? "" : money ? +num(v) : v}"></td>`).join("")}<td class="num">${money ? oku(num(e[f])) : num(e[f]) == null ? "—" : fmt(num(e[f]), 1)}</td></tr>`; };
     const buys = Array.isArray(e.buys) ? e.buys : [];
     body = `${isW ? "" : `<div class="dsec"><div class="toolbar" style="margin:0;flex-wrap:wrap;align-items:center"><label class="field" style="flex-direction:row;align-items:center;gap:6px;margin:0">決算月<select id="fyMonth"${S.readOnly ? " disabled" : ""}>${[1,2,3,4,5,6,7,8,9,10,11,12].map(mo => `<option value="${mo}"${mo === fyMonthOf(e.code) ? " selected" : ""}>${mo}月</option>`).join("")}</select></label>
         <span class="small">${esc(S.year)}年のレビューの数字は <b>${esc(pkLabel(reviewPk(e.code, S.year)))}</b> のもの（${fyMonthOf(e.code) >= 11 ? `${fyMonthOf(e.code)}月決算は、決算期の次の年の初めに発表されるので、${esc(S.year)}年に発表される前の年の決算期` : `${esc(S.year)}年に発表される本決算`}）。決算を読む・決算短信の図も、この決算期とつながります</span></div>
         ${e.fy && !/月期/.test(e.fy) ? "" : ""}</div>`}
       ${finKind(e) ? "" : `<p class="small muted" style="margin:6px 0 0">決算短信の図（損益計算書・キャッシュ・フロー計算書・貸借対照表）は「決算を読む」タブで、決算期ごとに作れます。</p>`}
-      <p class="small" style="margin:0">ここに入れた数字が、レビュー・推移・銘柄の比較のすべてで使われます。金額は<b>億円</b>で入れます（決算短信の「百万円」の数字は100で割る：23,781百万円 → 237.81億円）。</p>
+      <p class="small" style="margin:0">ここに入れた数字が、レビュー・推移・銘柄の比較のすべてで使われます。金額は決算短信と同じ<b>百万円</b>で入れます。表示は億円・兆円に直して出します。</p>
       <p class="small muted" style="margin:4px 0 0">「決算短信サマリー情報」＝決算短信の最初にある、東証の参考様式に沿った表（経営成績・財政状態・キャッシュ・フローの状況・配当の状況・業績予想）。会社が違っても表の名前と項目は同じです。ただしIFRSの会社は、「自己資本」が「親会社の所有者に帰属する持分」、「自己資本比率」が「親会社所有者帰属持分比率」という名前になります。</p>
       <div class="numsec"><h4>会計基準と会社の種類</h4><p class="where">会計基準によって、決算短信の項目の名前が変わります（売上高／売上収益、自己資本／親会社の所有者に帰属する持分 など）。決算短信1ページ目のタイトルの〔　〕の中を見て選ぶと、下の欄の名前がそろいます</p><div class="fgrid">
         <label class="field">会計基準<select data-f="acct"${S.readOnly ? " disabled" : ""}><option value=""${!e.acct ? " selected" : ""}>日本基準</option><option value="i"${e.acct === "i" ? " selected" : ""}>国際会計基準（IFRS）</option><option value="u"${e.acct === "u" ? " selected" : ""}>米国基準</option></select><span class="hint2">「決算短信〔日本基準〕」「〔IFRS〕」「〔米国基準〕」</span></label>
@@ -2753,15 +2753,15 @@ function renderDrawer(){
         ${mf("equity", lblOf("equity", e, "自己資本"), "決算短信サマリー情報の「財政状態」の表" + (e.acct === "i" ? "の「親会社の所有者に帰属する持分」" : e.acct === "u" ? "の「株主資本」" : "の「（参考）自己資本」") + "。ROEの計算に使う")}${nf("eq", lblOf("eq", e, "自己資本比率") + "（%）")}${mf("cash", lblOf("cash", e, "現金及び預金"))}${mf("debt", "有利子負債", "「有利子負債」という行は決算書にはない。貸借対照表の負債の部から、短期借入金・長期借入金・社債（どれも「1年内返済／償還予定」の行を含む）・リース債務・コマーシャルペーパーを足す。有価証券報告書の「借入金等明細表」の合計と社債明細表の合計でもよい。どれもなければ0")}
         ${autoOut("netCash", c)}</div></div>`; })()}
       ${finKind(e) ? `<div class="numsec"><h4>配当金の総額</h4><p class="where">${{bank:"銀行の営業CFは預金や貸出の出入り", ins:"保険会社の営業CFは保険料や保険金、運用の出入り", sec:"証券会社の営業CFはお客さんの預かり金や取引の出入り", ofin:"リース・クレジットの営業CFは、貸し出しやリース資産の増減"}[finKind(e)]}で大きく動くので、事業会社と同じ意味では読みません（レビュー帳の金融の基準では、営業CFの代わりに規制上の自己資本比率を見ます）</p><div class="fgrid">
-        ${mf("divTotal", "配当金総額", "決算短信サマリー情報「配当の状況」の表の「配当金総額（合計）」（百万円→億円）")}</div></div>` : `<div class="numsec"><h4>お金の流れ（キャッシュフロー）</h4><p class="where">どこを見る：決算短信の「キャッシュ・フロー計算書」、または決算短信サマリー情報の「キャッシュ・フローの状況」の表</p><div class="fgrid">
+        ${mf("divTotal", "配当金総額", "決算短信サマリー情報「配当の状況」の表の「配当金総額（合計）」")}</div></div>` : `<div class="numsec"><h4>お金の流れ（キャッシュフロー）</h4><p class="where">どこを見る：決算短信の「キャッシュ・フロー計算書」、または決算短信サマリー情報の「キャッシュ・フローの状況」の表</p><div class="fgrid">
         ${mf("opcf", "営業CF", "営業活動によるキャッシュ・フロー")}${mf("invcf", "投資CF", "投資活動によるキャッシュ・フロー。ふつうはマイナス（−を付けて入れる）")}
-        ${mf("divTotal", "配当金総額", "決算短信サマリー情報「配当の状況」の表の「配当金総額（合計）」（百万円→億円）。空欄なら1株配当×株数で推定" + (c.divEst != null ? "（今の推定：" + oku(c.divEst) + "）" : ""))}
+        ${mf("divTotal", "配当金総額", "決算短信サマリー情報「配当の状況」の表の「配当金総額（合計）」。空欄なら1株配当×株数で推定" + (c.divEst != null ? "（今の推定：" + oku(c.divEst) + "）" : ""))}
         ${autoOut("fcf", c)}${autoOut("ocfRatio", c)}${autoOut("fcfPayout", c, c.divEst != null ? "配当金総額は推定値" : "")}</div></div>`}
       <div class="numsec"><h4>割安度・稼ぐ効率</h4><p class="where">PER・PBR・ROEは上の数字から自動で計算します。同業のPERだけ、同じ業種の会社を3社ほど選び、Yahoo!ファイナンスの各銘柄ページの「参考指標」にあるPER（会社予想）を平均して入れます</p><div class="fgrid">
         ${(() => { const pa = peerAuto(e); return `<label class="field">同業のPER（倍）<input type="number" step="any" data-f="peerPer" value="${esc(e.peerPer ?? "")}" placeholder="${pa ? esc(fmt(pa.per)) + "（自動）" : ""}"><span class="hint2">${pa ? `空欄なら${esc(peerNote(pa))}の${esc(fmt(pa.per))}倍を使います。ライバル会社と比べたいときだけ入力` : "業種が分からないので手で入れてください"}</span></label>`; })()}${autoOut("per", c)}${autoOut("pbr", c, c.pbrAuto || c.pbr == null ? "" : "BPSが未入力なので以前入れた値")}${autoOut("roe", c, c.roeAuto || c.roe == null ? "" : "自己資本が未入力なので以前入れた値")}</div></div>
       ${isFirst ? `<div class="numsec"><h4>過去の決算（推移の判定用）</h4><p class="where">${isW ? "買う前の過去4期分を入れると、EPS・売上・配当などの推移（○△×）が自動で判定されます。IRBANKの「決算まとめ」が見やすいです" : "この銘柄の最初の年より前の決算です。入れると推移（○△×）の判定に使われます"}</p>
         <div class="tablewrap pasttbl"><table><thead><tr><th class="l">項目</th><th>4期前</th><th>3期前</th><th>2期前</th><th>1期前</th><th>${isW ? "今" : esc(S.year) + "年"}</th></tr></thead><tbody>
-          ${pastRow("sales", lblOf("sales", e, "売上高") + "（億円）", true)}${finKind(e) || isShosha(e) ? "" : pastRow("op", lblOf("op", e, "営業利益") + "（億円）", true)}${pastRow("eps", "EPS（円）")}${finKind(e) ? "" : pastRow("opcf", "営業CF（億円）", true) + pastRow("cash", "現金等（億円）", true)}${pastRow("dps", "1株配当（円）")}
+          ${pastRow("sales", lblOf("sales", e, "売上高") + "（百万円）", true)}${finKind(e) || isShosha(e) ? "" : pastRow("op", lblOf("op", e, "営業利益") + "（百万円）", true)}${pastRow("eps", "EPS（円）")}${finKind(e) ? "" : pastRow("opcf", "営業CF（百万円）", true) + pastRow("cash", "現金等（百万円）", true)}${pastRow("dps", "1株配当（円）")}
         </tbody></table></div></div>` : ""}
       ${isW ? `<div class="numsec"><h4>保有に移す</h4><div class="toolbar"><input id="mvQty" type="number" min="1" step="1" placeholder="株数" style="width:90px"><input id="mvCost" type="number" step="any" placeholder="取得単価" style="width:120px"><button class="btn primary" type="button" id="mvBtn"${!curDoc() || S.readOnly ? " disabled" : ""}>${esc(S.year || "")}年の保有に移す</button></div><p class="small" style="margin:0">調査・投資メモはそのまま引き継がれます。</p></div>`
       : `<div class="numsec"><h4>株式分割を反映</h4><div class="toolbar" style="margin:0"><span class="small">1株 →</span><input id="splitN" type="number" min="2" step="1" value="3" style="width:70px"><span class="small">株</span><button class="btn" type="button" id="splitBtn"${S.readOnly ? " disabled" : ""}>反映する</button></div></div>`}`;
@@ -2819,13 +2819,13 @@ function renderDrawer(){
     body = `<p class="small" style="margin:0">決算短信を読んで、数字の理由から投資判断までつなげる練習用の型です。決算期ごとに1枚ずつ書けます（1の「稼ぎ方」は基本情報から引用）。</p>
       <div class="dsec" style="margin-top:10px"><h4>決算期</h4>
         <div class="toolbar" style="margin:0;flex-wrap:wrap;align-items:center"><span class="small" style="min-width:7.5em">開いている決算期</span>
-          ${list.length ? `<select id="stSel" aria-label="決算期を選ぶ">${list.map(r => `<option value="${esc(r.id)}"${cur && r.id === cur.id ? " selected" : ""}>${esc(pkOf(r, e.code) ? pkLabel(pkOf(r, e.code)) : (r.period || "") + "（決算期を選び直す）")}</option>`).join("")}</select>` : `<span class="small muted">まだありません</span>`}
-          ${cur ? `<button class="btn" type="button" id="stCopy">書いた内容をコピー</button><button class="btn danger" type="button" id="stDel"${ro}>この決算期を削除</button><span id="stDelOk" hidden><span class="small">削除しますか？</span> <button class="btn danger" type="button" id="stDelYes">削除する</button></span>` : ""}
+          ${list.length ? `<select id="stSel" aria-label="決算期を選ぶ">${list.map(r => `<option value="${esc(r.id)}"${cur && r.id === cur.id && !S.stAdd ? " selected" : ""}>${esc(pkOf(r, e.code) ? pkLabel(pkOf(r, e.code)) : (r.period || "") + "（決算期を選び直す）")}</option>`).join("")}${ro ? "" : `<option value="__new"${S.stAdd ? " selected" : ""}>＋ 決算期を追加…</option>`}</select>` : `<span class="small muted">まだありません</span>`}
+          ${cur && !S.stAdd ? `<button class="btn" type="button" id="stCopy">書いた内容をコピー</button><button class="btn danger" type="button" id="stDel"${ro}>この決算期を削除</button><span id="stDelOk" hidden><span class="small">削除しますか？</span> <button class="btn danger" type="button" id="stDelYes">削除する</button></span>` : ""}
         </div>
-        <div class="toolbar" style="margin:8px 0 0;flex-wrap:wrap;align-items:center"><span class="small" style="min-width:7.5em">決算期を追加</span>
+        <div class="toolbar"${list.length && !S.stAdd ? " hidden" : ""} style="margin:10px 0 0;flex-wrap:wrap;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk)"><span class="small"><b>追加する決算期</b></span>
           ${(() => { const fm = fyMonthOf(e.code), dy = +reviewPk(e.code, S.year || String(new Date().getFullYear())).slice(0, 4), ys = []; for (let y = dy + 1; y >= dy - 5; y--) ys.push(y);
             return `<select id="stY" aria-label="年度"${ro}>${ys.map(y => `<option value="${y}"${y === dy ? " selected" : ""}>${y}年${fm}月期</option>`).join("")}</select><select id="stQ" aria-label="本決算か四半期か"${ro}>${["FY","Q1","Q2","Q3"].map(q => `<option value="${q}">${Q_JA[q]}</option>`).join("")}</select>`; })()}
-          <button class="btn" type="button" id="stNew"${ro}>追加して開く</button>
+          <button class="btn primary" type="button" id="stNew"${ro}>追加して開く</button>${list.length ? `<button class="btn" type="button" id="stAddX">やめる</button>` : ""}
         </div>
         ${cur && !pkOf(cur, e.code) ? `<p class="small" style="margin:6px 0 0;color:var(--warn)">「${esc(cur.period || "")}」は決算期を読み取れませんでした。上で正しい決算期を選んで「この決算期にする」を押してください。<button class="btn sm" type="button" id="stRepk"${ro}>この決算期にする</button></p>` : ""}
       </div>
@@ -2886,7 +2886,7 @@ function bindDrawer(){
   bindTrendCharts(root);
   root.querySelectorAll("[data-f]").forEach(inp => {
     inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
-      const k = inp.dataset.f; let v = inp.value; if (inp.type === "number") v = num(v); if (inp.dataset.unit === "oku" && v != null) v = Math.round(v * 100 * 1000) / 1000;
+      const k = inp.dataset.f; let v = inp.value; if (inp.type === "number") v = num(v); 
       ctxRaw()[k] = v; ctxSave(); if (inp.closest(".calcbox")) refreshCalc(); if (inp.tagName === "SELECT"){ inp.blur(); render(); } });
     if (inp.tagName === "INPUT") inp.addEventListener("change", () => setTimeout(() => { if (!editing() || !$("#drawerRoot").contains(document.activeElement)) render(); }, 0));
   });
@@ -2896,7 +2896,7 @@ function bindDrawer(){
       en.bsPeer = pa.per; en.bsPeerAsof = T.asof + "・" + pa.sector; ctxSave(); if (document.activeElement === ev.target) ev.target.blur(); render(); renderDrawer(); toast("買ったときの同業のPERを入れました（" + T.asof + "）"); }
     catch(err) { if (note) note.textContent = err.message || "読み込めませんでした。手で入れてください"; } });
   root.querySelectorAll("[data-past]").forEach(inp => { inp.addEventListener("input", () => {
-    const [f, i] = inp.dataset.past.split("."); let v = num(inp.value); if (v != null && inp.dataset.unit === "oku") v = Math.round(v * 100 * 1000) / 1000;
+    const [f, i] = inp.dataset.past.split("."); let v = num(inp.value); 
     const raw = ctxRaw(); raw.past = {...(raw.past || {})}; const arr = Array.isArray(raw.past[f]) ? [...raw.past[f]] : [];
     const pad = Array(Math.max(0, 4 - arr.length)).fill(null).concat(arr).slice(-4); pad[+i] = v;
     while (pad.length && pad[0] == null) pad.shift(); raw.past[f] = pad; ctxSave(); });
@@ -2926,15 +2926,16 @@ function bindDrawer(){
   const stUpd = (k, v) => { const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = S.studyId; if (!id || !st[id]) return; st[id] = {...st[id], [k]: v, updatedAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); saveMemo(code); };
   root.querySelectorAll("[data-st]").forEach(inp => inp.addEventListener("input", () => stUpd(inp.dataset.st, inp.value)));
   root.querySelectorAll("[data-stv]").forEach(b => b.addEventListener("click", () => { const r = (S.memos[code] && S.memos[code].study || {})[S.studyId] || {}; stUpd(b.dataset.stv, r[b.dataset.stv] === b.dataset.v ? "" : b.dataset.v); renderDrawer(); }));
-  $("#stSel", root)?.addEventListener("change", ev => { S.studyId = ev.target.value; ev.target.blur(); renderDrawer(); });
+  $("#stSel", root)?.addEventListener("change", ev => { if (ev.target.value === "__new"){ S.stAdd = true; renderDrawer(); setTimeout(() => $("#stY", document)?.focus(), 0); return; } S.stAdd = false; S.studyId = ev.target.value; ev.target.blur(); renderDrawer(); });
+  $("#stAddX", root)?.addEventListener("click", () => { S.stAdd = false; renderDrawer(); });
   $("#fyMonth", root)?.addEventListener("change", ev => { const nm = +ev.target.value, old = fyMonthOf(code), mm = S.memos[code] = {...(S.memos[code] || {})}; mm.fyMonth = nm;
     const rs = Object.entries(mm.study || {}).filter(([, r]) => r.pk && +r.pk.split("-")[1] === old);
     if (rs.length && nm !== old && confirm(`「決算を読む」にある決算期（${rs.length}件）の決算月も、${old}月から${nm}月に直しますか？（レビューの年とのつながりは変わりません）`)){ const st = {...mm.study}; rs.forEach(([id, r]) => { const [y, , q] = r.pk.split("-"), Y = old >= 11 ? +y + 1 : +y, pk = pkMake(nm >= 11 ? Y - 1 : Y, nm, q); st[id] = {...r, pk, period:pkLabel(pk)}; }); mm.study = st; } mm.updatedAt = new Date().toISOString(); saveMemo(code); ev.target.blur(); renderDrawer(); });
   $("#stRepk", root)?.addEventListener("click", () => { const pk = pkMake($("#stY", root).value, fyMonthOf(code), $("#stQ", root).value), mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})};
     if (!st[S.studyId]) return; st[S.studyId] = {...st[S.studyId], pk, period:pkLabel(pk)}; mm.study = st; saveMemo(code); renderDrawer(); toast("「" + pkLabel(pk) + "」にしました"); });
   $("#stNew", root)?.addEventListener("click", () => { const pk = pkMake($("#stY", root).value, fyMonthOf(code), $("#stQ", root).value), p = pkLabel(pk);
-    const ex = studyList(code).find(r => pkOf(r, code) === pk); if (ex){ S.studyId = ex.id; renderDrawer(); toast("「" + p + "」はもうあります"); return; }
-    const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36); st[id] = {pk, period:p, createdAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); renderDrawer(); toast("「" + p + "」を追加しました"); });
+    const ex = studyList(code).find(r => pkOf(r, code) === pk); if (ex){ S.studyId = ex.id; S.stAdd = false; renderDrawer(); toast("「" + p + "」はもうあります"); return; }
+    const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36); st[id] = {pk, period:p, createdAt:new Date().toISOString()}; mm.study = st; S.stAdd = false; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); renderDrawer(); toast("「" + p + "」を追加しました"); });
   $("#stDel", root)?.addEventListener("click", () => { $("#stDelOk", root).hidden = false; });
   $("#stDelYes", root)?.addEventListener("click", () => { const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}; delete st[S.studyId]; mm.study = st; mm.updatedAt = new Date().toISOString(); S.studyId = null; saveMemo(code); renderDrawer(); toast("削除しました"); });
   $("#stCopy", root)?.addEventListener("click", async () => { const r = (S.memos[code] && S.memos[code].study || {})[S.studyId]; if (!r) return; const ent = ctxEntry(); const t = studyText(code, r, S.memos[code] || {}, (ent && ent.name) || code);
