@@ -62,6 +62,10 @@ svg .lkt{fill:var(--plus);font-size:11px;font-weight:600}
 .lk b{font-weight:600} .lok{color:var(--ok);font-weight:600;font-size:.8rem} .lng{color:var(--bad);font-weight:600;font-size:.8rem}
 details.inp summary{cursor:pointer;color:var(--plus);font-weight:600;font-size:.9rem}
 .rows{display:flex;flex-direction:column;margin-top:8px;font-size:.85rem}
+.cc{display:flex;align-items:center;gap:6px;min-width:0} .dbt{font:inherit;font-size:.72rem;border-radius:99px;padding:1px 8px;border:1px dashed var(--line);background:none;color:var(--muted);cursor:pointer;white-space:nowrap;display:none}
+.dbt.on{display:inline;border:1px solid #b3261e;color:#b3261e;background:#fbe5e3} .r:hover .dbt,.r:focus-within .dbt{display:inline}
+.r .cc:not(:has(.dbt.on)):has(.calc:empty){display:none} .r:hover .cc,.r:focus-within .cc{display:flex !important}
+@media (prefers-color-scheme: dark){.dbt.on{border-color:#f08a80;color:#f08a80;background:#3d1c1a}}
 .r{display:grid;grid-template-columns:minmax(150px,1fr) 118px 30px 130px 1fr 92px;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .r.hd{background:var(--hl)}
 .r input,.r select{font:inherit;font-size:.85rem;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;min-width:0;width:100%;box-sizing:border-box}
@@ -394,7 +398,9 @@ const KIND_FX = /為替|デリバティブ|投資事業組合|投資事業有限
 const MA_RE = /(?<!伴わない)子会社(株式)?(等)?の取得|事業(の)?譲受|事業の買収|企業結合|事業取得/;
 const AZU_RE = /預り|預かり|オークション借勘定/;
 // 有利子負債：負債の部で、利息がかかる借金の行（借入金・社債・コマーシャル・ペーパー・リース債務など）
-const DEBT_RE = /借入金|社債|コマーシャル・?ペーパー|リース債務|リース負債|^短期債務$|期限の到来する長期債務|^長期債務$|^借入金|社債及び借入金/;
+// 国際会計基準・米国基準の「リース負債」（オペレーティング・リースを含む）は、会社の有利子負債に入れないことが多いので、最初は入れない（行ごとに入れられる）
+const DEBT_RE = /借入金|社債|コマーシャル・?ペーパー|リース債務|^短期債務$|期限の到来する長期債務|^長期債務$/;
+const isDebtRow = (id, r) => id === "c6" && (r.t === "a" || r.t === "s") && (r.debtOn || !r.debtOff && (r.debt || DEBT_RE.test(r.n)));
 // お金の置き場所を変えただけの出入り（定期預金・有価証券の売り買いや償還）
 const RUNYO_RE = /定期預金|投資(有価証券)?の(取得|売却|償還)|有価証券の(取得|売却|償還)/;
 // 在庫（住宅・不動産会社の、売るための土地や建物も在庫）
@@ -446,7 +452,7 @@ function calcAll(RW = ROWS){
       if (r.t === "c"){ const v = K[r.from] ?? 0; run = v; nRun = 1; G = []; return {...r, val:v, a:0, b:v, has:K[r.from] != null}; }
       if (r.t === "a" || r.t === "s"){
         const v = r.v == null ? null : r.t === "s" ? (absS(r) ? -Math.abs(r.v) : -r.v) : r.v; const a = run;
-        if (v != null){ run += v; nRun++; G.forEach(x => { x.sum += v; x.n++; if (r.t === "s") x.nS++; }); if (r.k) setK(r.k, v, true); if (r.debt || id === "c6" && DEBT_RE.test(r.n)) K.debt = (K.debt || 0) + v; }
+        if (v != null){ run += v; nRun++; G.forEach(x => { x.sum += v; x.n++; if (r.t === "s") x.nS++; }); if (r.k) setK(r.k, v, true); if (isDebtRow(id, r)){ K.debt = (K.debt || 0) + v; (K.debtRows = K.debtRows || []).push([r.n, v]); } }
         return {...r, val:v, a, b:run, lv:G.length}; }
       const has = rs.some(x => (x.t === "a" || x.t === "s") && x.v != null) || rs.some(x => x.t === "c" && K[x.from] != null);
       const top = r.t === "g" ? G[G.length - 1] : null, gs = top ? top.sum : 0, gn = top ? top.n : 0, gS = top ? top.nS : 0;
@@ -654,7 +660,7 @@ function verdicts(id, K, C){
       V(r >= 1.5 ? "ok" : r >= 1 ? "warn" : "bad", `流動比率 = 流動資産 ÷ 流動負債 = <b>${Math.round(r * 100)}%</b>。` + (r >= 1.5 ? "1年以内に払うお金に余裕がある" : r >= 1 ? "余裕は少ない" : "1年以内に払うお金が足りない。資金繰りに注意")); }
     if (own > 0 && has("ni")){ const r = K.ni / own;
       V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"} = <b>${pct(r)}</b>（期末の数字で計算）。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "")); }
-    if (K.debt != null) V("na", `有利子負債（借入金・社債・コマーシャル・ペーパー・リース債務の行の合計） = <b>${u(K.debt)}</b>。利息がかかる借金。⑤の現金と比べると実質の借金が分かる`);
+    if (K.debt != null) V("na", `<b>有利子負債</b> = ${(K.debtRows || []).map(([n, v]) => `${esc(n)} ${fmtT(v)}`).join(" ＋ ")} = <b>${u(K.debt)}</b>。⑥の「有利子負債」の印が付いた行の合計（借入金・社債・コマーシャル・ペーパー・リース債務）。印を押すと、入れる・外すを変えられる`);
   }
   return o;
 }
@@ -670,7 +676,7 @@ function rowHtml(id, r, i){
     : isTot && !r.ref ? `<input class="amt" data-a="chk" inputmode="decimal" value="${amtShow(r.chk)}" placeholder="確認（任意）" aria-label="${esc(r.n)}（決算短信の数字）">` : "<span></span>";
   return `<div class="r${r.t === "h" || r.t === "h2" ? " hd" : ""}" data-id="${id}" data-i="${i}">
     ${r.t === "c" ? `<span><b>${esc(r.n)}</b></span>` : r.t === "h" || r.t === "h2" ? `<span class="nm"><button type="button" class="ib fold" data-a="fold" aria-expanded="true" title="この見出しの中を閉じる・開く">▾</button><input data-a="n" value="${esc(r.n)}" title="${esc(noteFor(r))}" aria-label="行の名前"></span>` : `<input data-a="n" value="${esc(r.n)}" title="${esc(noteFor(r))}" aria-label="行の名前">`}
-    ${tsel}${neg}${amt}<span class="calc" data-calc></span>
+    ${tsel}${neg}${amt}${id === "c6" && isI ? `<span class="cc"><button type="button" class="dbt${isDebtRow(id, r) ? " on" : ""}" data-a="debt" aria-pressed="${isDebtRow(id, r)}" title="押すと、有利子負債に入れる・外す">${isDebtRow(id, r) ? "有利子負債" : "有利子負債に入れる"}</button><span class="calc" data-calc></span></span>` : `<span class="calc" data-calc></span>`}
     <span class="ops">${r.t === "c" ? "" : `${r.t === "a" || r.t === "s" ? `<button type="button" class="ib drag" data-a="drag" title="ドラッグで並び替え（見出しや合計の行の間だけ）" aria-label="ドラッグで並び替え">⠿</button>` : `<span class="ib" style="border-color:transparent" title="合計や見出しの行は、計算の順番が変わらないように動かせません"></span>`}<button type="button" class="ib" data-a="add" title="この下に行を足す">＋</button><button type="button" class="ib" data-a="del" title="この行を消す">×</button>`}</span></div>`;
 }
 function build(){
@@ -865,6 +871,8 @@ function bindRow(div){
     if (a === "v" || a === "chk") x.addEventListener("change", () => { const n = toNum(x.value), row = r();
       if (n == null){ delete row[a]; x.value = ""; } else { let v = UNIT === "m" ? n / 100 : n; if (a === "v" && row.t === "s" && absS(row)) v = Math.abs(v); row[a] = v; x.value = amtShow(v); }
       save(); refresh(); });
+    if (a === "debt") x.addEventListener("click", () => { const row = r(), on = isDebtRow(id, row); delete row.debtOn; delete row.debtOff;
+      const auto = !!(row.debt || DEBT_RE.test(row.n)); if (on && auto) row.debtOff = true; else if (!on && !auto) row.debtOn = true; save(); build(); });
     if (a === "neg") x.addEventListener("click", () => { const inp = div.querySelector('[data-a="v"]') || div.querySelector('[data-a="chk"]'), v = inp.value.trim();
       if (!v){ inp.value = "△"; inp.focus(); inp.setSelectionRange(1, 1); return; }
       inp.value = /^[△▲−\-]/.test(v) ? v.replace(/^[△▲−\-]\s*/, "") : "△" + v; inp.dispatchEvent(new Event("change")); });
