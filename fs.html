@@ -62,9 +62,8 @@ svg .lkt{fill:var(--plus);font-size:11px;font-weight:600}
 .lk b{font-weight:600} .lok{color:var(--ok);font-weight:600;font-size:.8rem} .lng{color:var(--bad);font-weight:600;font-size:.8rem}
 details.inp summary{cursor:pointer;color:var(--plus);font-weight:600;font-size:.9rem}
 .rows{display:flex;flex-direction:column;margin-top:8px;font-size:.85rem}
-.cc{display:flex;align-items:center;gap:6px;min-width:0} .dbt{font:inherit;font-size:.72rem;border-radius:99px;padding:1px 8px;border:1px dashed var(--line);background:none;color:var(--muted);cursor:pointer;white-space:nowrap;display:none}
-.dbt.on{display:inline;border:1px solid #b3261e;color:#b3261e;background:#fbe5e3} .r:hover .dbt,.r:focus-within .dbt{display:inline}
-.r .cc:not(:has(.dbt.on)):has(.calc:empty){display:none} .r:hover .cc,.r:focus-within .cc{display:flex !important}
+.cc{display:flex;align-items:center;gap:6px;min-width:0} .dbt{font:inherit;font-size:.72rem;border-radius:99px;padding:1px 8px;border:1px dashed var(--line);background:none;color:var(--muted);cursor:pointer;white-space:nowrap;visibility:hidden}
+.dbt.on{visibility:visible;border:1px solid #b3261e;color:#b3261e;background:#fbe5e3} .r:hover .dbt,.r:focus-within .dbt{visibility:visible}
 @media (prefers-color-scheme: dark){.dbt.on{border-color:#f08a80;color:#f08a80;background:#3d1c1a}}
 .r{display:grid;grid-template-columns:minmax(150px,1fr) 118px 30px 130px 1fr 92px;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .r.hd{background:var(--hl)}
@@ -87,6 +86,7 @@ body.dragmode{user-select:none;cursor:grabbing}
 @media (max-width:700px){
   .r{grid-template-columns:1fr 30px 120px;grid-template-areas:"n n o" "t neg a" "c c c";row-gap:4px}
   .r .calc:empty{display:none}
+  .dbt{display:none} .dbt.on,.r:focus-within .dbt{display:inline} .r .cc:not(:has(.dbt.on)):has(.calc:empty){display:none} .r:focus-within .cc{display:flex !important}
   .r > :nth-child(1){grid-area:n} .r > :nth-child(2){grid-area:t} .r > :nth-child(3){grid-area:neg} .r > :nth-child(4){grid-area:a} .r > :nth-child(5){grid-area:c} .r > :nth-child(6){grid-area:o}
   .rh{display:none}
   svg .lbl{font-size:14px} svg .val, svg .gval{font-size:13px}
