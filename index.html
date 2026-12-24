@@ -2926,7 +2926,7 @@ function bindDrawer(){
   const stUpd = (k, v) => { const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = S.studyId; if (!id || !st[id]) return; st[id] = {...st[id], [k]: v, updatedAt:new Date().toISOString()}; mm.study = st; mm.updatedAt = new Date().toISOString(); saveMemo(code); };
   root.querySelectorAll("[data-st]").forEach(inp => inp.addEventListener("input", () => stUpd(inp.dataset.st, inp.value)));
   root.querySelectorAll("[data-stv]").forEach(b => b.addEventListener("click", () => { const r = (S.memos[code] && S.memos[code].study || {})[S.studyId] || {}; stUpd(b.dataset.stv, r[b.dataset.stv] === b.dataset.v ? "" : b.dataset.v); renderDrawer(); }));
-  $("#stSel", root)?.addEventListener("change", ev => { if (ev.target.value === "__new"){ S.stAdd = true; renderDrawer(); setTimeout(() => $("#stY", document)?.focus(), 0); return; } S.stAdd = false; S.studyId = ev.target.value; ev.target.blur(); renderDrawer(); });
+  $("#stSel", root)?.addEventListener("change", ev => { if (ev.target.value === "__new"){ S.stAdd = true; ev.target.blur(); renderDrawer(); setTimeout(() => $("#stY", document)?.focus(), 0); return; } S.stAdd = false; S.studyId = ev.target.value; ev.target.blur(); renderDrawer(); });
   $("#stAddX", root)?.addEventListener("click", () => { S.stAdd = false; renderDrawer(); });
   $("#fyMonth", root)?.addEventListener("change", ev => { const nm = +ev.target.value, old = fyMonthOf(code), mm = S.memos[code] = {...(S.memos[code] || {})}; mm.fyMonth = nm;
     const rs = Object.entries(mm.study || {}).filter(([, r]) => r.pk && +r.pk.split("-")[1] === old);
