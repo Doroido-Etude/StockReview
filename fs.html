@@ -463,11 +463,35 @@ function switchPeriod(id){ const P = O.periods || [], nx = P.find(p => p.id === 
 // 行ごとの前の年の数字（行の名前で合わせる）
 let PV = null, DRAW_NI = 0;
 const nkey = n => String(n || "").replace(/[\s　]/g, "").replace(/（純額）|\(純額\)|（△は減少）|（△は増加）|\(△は減少\)|\(△は増加\)|（合計）|（小計）/g, "");
-// 前の年からの変化：前年の数字・差・大きく変わったか（3割以上、かつ差が最終利益の5%以上）
-function yoyOf(id, r, ni){ if (!PV || !PV[id] || !(r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g")) return null; const pv = PV[id].get(nkey(r.n)), cur = r.t === "a" || r.t === "s" ? r.v : (r.calcv ?? r.val);
-  if (pv == null || cur == null) return null; const d = cur - pv; return {pv, d, big:Math.abs(d) >= Math.abs(ni || 0) * .05 && Math.abs(d) > 1e-9 && (pv === 0 || Math.abs(d / pv) >= .3)}; }
+// 前の年からの変化。行は名前で合わせる。名前が合わなければ「利益／損失」「差益／差損」などの違いをならして合わせる（その名前がどちらの年にも1つだけのとき）
+const lkey = n => nkey(n).replace(/差益|差損/g, "差損益").replace(/投資利益|投資損失/g, "投資損益").replace(/売却益|売却損/g, "売却損益").replace(/評価益|評価損/g, "評価損益").replace(/償還益|償還損/g, "償還損益").replace(/清算益|清算損/g, "清算損益");
+const rowNum = r => r.t === "a" || r.t === "s" ? r.val : r.t === "r" || r.t === "g" ? (r.calcv ?? r.val) : null;
+// 行に、上にある見出しの名前を付けた呼び名を付ける（「その他」のように同じ名前が何度も出る行を区別する）
+const withHd = rs => { let h1 = "", h2 = ""; return rs.map(r => { if (r.t === "h"){ h1 = nkey(r.n); h2 = ""; } else if (r.t === "h2") h2 = nkey(r.n); return {r, hd:h1 + "/" + h2, hk:h1 + "/" + h2 + "|" + nkey(r.n), lk:h1 + "/" + h2 + "|" + lkey(r.n), nk:nkey(r.n), lo:lkey(r.n)}; }); };
+const cnt = (xs, f) => { const m = new Map(); xs.forEach(x => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); }); return m; };
 function prevRowMap(){ if (!prevOk()) return null; try { const pc = calcAll(O.prev.d.rows), M = {};
-  Object.entries(pc.out).forEach(([id, rs]) => { const m = new Map(); rs.forEach(r => { const v = r.t === "a" || r.t === "s" ? r.v : r.t === "r" || r.t === "g" ? (r.calcv ?? r.val) : null; const k = nkey(r.n); if (v != null && k && !m.has(k)) m.set(k, v); }); M[id] = m; }); return M; } catch(e) { return null; } }
+  Object.entries(pc.out).forEach(([id, rs]) => { const xs = withHd(rs).filter(x => rowNum(x.r) != null), it = xs.filter(x => x.r.t === "a" || x.r.t === "s");
+    const cN = cnt(xs, x => x.nk), cL = cnt(it, x => x.lo), m = {hk:new Map(), nk:new Map(), lo:new Map(), byHd:new Map()};
+    it.forEach(x => { if (!m.byHd.has(x.hd)) m.byHd.set(x.hd, []); m.byHd.get(x.hd).push({n:x.r.n, nk:x.nk, lo:x.lo, v:rowNum(x.r)}); });
+    xs.forEach(x => { const v = rowNum(x.r); if (!m.hk.has(x.hk)) m.hk.set(x.hk, v); if (cN.get(x.nk) === 1) m.nk.set(x.nk, v); if ((x.r.t === "a" || x.r.t === "s") && cL.get(x.lo) === 1) m.lo.set(x.lo, v); });
+    M[id] = {...m, any:rs.some(r => (r.t === "a" || r.t === "s") && r.v != null)}; }); return M; } catch(e) { return null; } }
+// 1つの表の行ごとの変化。大きく変わった（3割以上、かつ差が最終利益の5%以上）行に加えて、
+// 大きく変わった小計の中で、その変化の3分の1以上を占める行にも印を付ける（小計の中の何が変わったかが分かるように）
+function yoyCard(id, rows, ni){ const M = new Map(), P = PV && PV[id]; if (!P || !P.any) return M; const th = Math.abs(ni || 0) * .05;
+  const xs = withHd(rows), cN = cnt(xs.filter(x => rowNum(x.r) != null), x => x.nk), cL = cnt(xs.filter(x => x.r.t === "a" || x.r.t === "s"), x => x.lo);
+  xs.forEach(x => { const r = x.r; if (!(r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g")) return; const cur = rowNum(r); if (cur == null) return;
+    // 同じ見出しの中の同じ名前 → 名前がこの年に1つだけなら名前だけで → 利益／損失などをならした名前で
+    let pv = P.hk.get(x.hk), isNew = false; if (pv == null && cN.get(x.nk) === 1) pv = P.nk.get(x.nk); if (pv == null && (r.t === "a" || r.t === "s") && cL.get(x.lo) === 1) pv = P.lo.get(x.lo);
+    if (pv == null){ if (!(r.t === "a" || r.t === "s")) return; pv = 0; isNew = true; }
+    const d = cur - pv, o = {pv, d, isNew, big:Math.abs(d) >= th && Math.abs(d) > 1e-9 && (pv === 0 || Math.abs(d / pv) >= .3)};
+    // 小計：前の年にはあって、今年はなくなった行
+    if (r.t === "g"){ const hasN = new Set(xs.map(y => y.nk)), hasL = new Set(xs.map(y => y.lo)); o.gone = (P.byHd.get(x.hd) || []).filter(y => !hasN.has(y.nk) && !hasL.has(y.lo) && Math.abs(y.v) >= th / 5); }
+    M.set(r, o); });
+  let open = []; rows.forEach(r => { if (r.t === "h"){ open = [[]]; return; } if (r.t === "h2"){ open = open.slice(0, 1); open.push([]); return; }
+    if (r.t === "a" || r.t === "s"){ open.forEach(g => g.push(r)); return; }
+    if (r.t === "g"){ const kids = open.pop() || [], gy = M.get(r); if (gy && gy.big) kids.forEach(k => { const ky = M.get(k); if (ky && !ky.big && Math.abs(ky.d) >= Math.abs(gy.d) / 3 && Math.abs(ky.d) >= th / 5) ky.big = true; }); } });
+  return M; }
+let YOY = {};
 // 前の決算期の図：売上の桁が今の図と大きく違う（単位の入れ間違い）ときは比べない
 const prevScale = () => { try { if (!(O.prev && O.prev.d && O.prev.d.rows)) return null; const a = calcAll(O.prev.d.rows).K.sales, b = calcAll().K.sales; return a > 0 && b > 0 ? b / a : null; } catch(e) { return null; } };
 const prevOk = () => { if (!(O.prev && O.prev.d && O.prev.d.rows)) return false; const x = prevScale(); return x == null || (x > .02 && x < 50); };
@@ -550,7 +574,7 @@ function draw(box, rows, marks = []){
     // スマホは名前と数字が同じ行に並ぶので、数字にかからない長さで切る（全文はカーソル・押したときに出る）
     const mxN = narrow ? Math.max(6, Math.floor((W - pad * 2 - AW - 96) / 12.5) - (r.lk ? 3 : 0)) : (r.lk ? 18 : 22);
     lb.textContent = r.n.length > mxN ? r.n.slice(0, mxN - 1) + "…" : r.n;
-    const yy = yoyOf(box.id.replace(/^ch-/, ""), r, DRAW_NI);
+    const yy = (YOY[box.id.replace(/^ch-/, "")] || new Map()).get(r);
 
     if (r.lk){ const ts = el("tspan", {class:"lkt", dx:narrow ? 6 : 0}, lb); ts.textContent = (narrow ? "" : " ") + "⇄" + r.lk.map(x => x.n).join(","); if (!narrow){ lb.insertBefore(ts, lb.firstChild); ts.textContent = "⇄" + r.lk.map(x => x.n).join(",") + " "; } }
     const a = Math.min(X(r.a), X(r.b)), b = Math.max(X(r.a), X(r.b));
@@ -566,13 +590,13 @@ function draw(box, rows, marks = []){
     const sh = ev => {
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
-      if (yy) add(`前年 ${fmtT(yy.pv)}（${fmtS(yy.d)}）${yy.big ? "。前の年から大きく変わった" : ""}`);
+      if (yy) add(yy.isNew ? `前年はこの行なし${yy.big ? "。前の年から大きく変わった" : ""}` : `前年 ${fmtT(yy.pv)}（${fmtS(yy.d)}）${yy.big ? "。前の年から大きく変わった" : ""}`);
+      if (yy && yy.gone && yy.gone.length) add("前年だけあった行：" + yy.gone.map(y => `${y.n} ${fmtT(y.v)}`).join("、"));
       if (noteFor(r)) add(noteFor(r));
       if (box.id === "ch-c2" && (r.t === "a" || r.t === "s") && !/法人税|法人所得税|非支配/.test(r.n)){ let hd = ""; for (const x of rows){ if (x === r) break; if (x.t === "h" || x.t === "h2") hd = x.n; } add("→ " + KIND_JA[recKind(r, hd)], 1); }
       (r.lk || []).forEach(x => add(`⇄${x.n} ${x.kind === "same" ? "同じ数字" : "つながり"}：${x.other}。${x.text}`, 1));
       if (r.t === "r") add("表の最初からここまでの合計（自動で計算）", 1); if (r.t === "g") add("見出しからここまでの合計（自動で計算）", 1);
       if (r.t === "c") add("上の表から引き継いだ数字", 1); if (r.ref) add("決算短信には載っていない参考の行", 1);
-      if (r.chk != null){ const st = chkState(r); add(st === "eq" ? "決算短信の数字と一致" : st === "round" ? `足し合わせた数字と${fmtU((r.calcv ?? r.val) - ce(r))}違うが、端数の切り捨てによる差。決算短信の数字のほうが正確なので、こちらを使って次の行へ引き継いでいる` : `決算短信の数字（${fmtU(ce(r))}）と ${fmtU((r.calcv ?? r.val) - ce(r))} ずれ。入れ忘れた行がないか確かめる`, 1); }
       tip.hidden = false;
       const rr = g.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = document.documentElement.clientWidth, vh = innerHeight;
       const cx = ev && ev.clientX != null ? ev.clientX : rr.left + rr.width / 2;
@@ -978,7 +1002,7 @@ function applyFold(id){
       const c = div.querySelector("[data-calc]"); if (c) c.textContent = shut ? `${cnt[i]}行を閉じています` : ""; } });
 }
 function refresh(C = calcAll()){
-  DRAW_NI = C.K.ni || 0;
+  DRAW_NI = C.K.ni || 0; YOY = {}; Object.keys(C.out).forEach(id => { YOY[id] = yoyCard(id, C.out[id], C.K.ni); });
   compareHtml();
   const LL = linkAll(C); renderLinks(LL);
   for (const [id] of CARDS){
@@ -996,9 +1020,8 @@ function refresh(C = calcAll()){
       if (r.t === "r" || r.t === "g"){ c.textContent = "= " + fmtU(r.calcv ?? r.val); if (r.chk != null){ const st = chkState(r), ok = st !== "ng"; c.classList.add(ok ? "okk" : "ng"); c.textContent += st === "eq" ? " ✓" : st === "round" ? `  ✓ 端数の差 ${fmtU((r.calcv ?? r.val) - ce(r))}（決算短信の数字で次へ）` : `（${fmtU((r.calcv ?? r.val) - ce(r))} ずれ）`; } }
       if (r.t === "c") c.textContent = r.has ? "= " + fmtU(r.val) : "上の表に入れると入ります";
       // 前の年から大きく変わった行だけ、↑↓の印。カーソル（スマホは押す）で前年の数字と差を出す
-      const yy = yoyOf(id, r, C.K.ni);
-      if (yy){ const {pv, d} = yy; if (yy.big){
-        const sp = document.createElement("span"); sp.className = "term yoy"; sp.tabIndex = 0; sp.textContent = d > 0 ? "↑" : "↓"; sp.dataset.tipt = "前の年から大きく変わった"; sp.dataset.tipd = `前年 ${fmtU(pv)}（${fmtS(d)}）`; c.append(sp); } } });
+      const yy = (YOY[id] || new Map()).get(r);
+      if (yy && yy.big){ const sp = document.createElement("span"); sp.className = "term yoy"; sp.tabIndex = 0; sp.textContent = yy.d > 0 ? "↑" : "↓"; sp.dataset.tipt = "前の年から大きく変わった"; sp.dataset.tipd = (yy.isNew ? "前年はこの行なし" : `前年 ${fmtT(yy.pv)}（${fmtS(yy.d)}）`) + (yy.gone && yy.gone.length ? "。前年だけあった行：" + yy.gone.map(y => `${y.n} ${fmtT(y.v)}`).join("、") : ""); c.append(sp); } });
     applyFold(id);
   }
 }
