@@ -418,7 +418,7 @@ const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf
   l_cl:"cl", li_cl:"cl", e_na:"na", ei_na:"na", e_nci:"ncib", ei_nci:"ncib", e_own:"own", ei_own:"own", ni_all:"niall", nialli:"niall"};
 
 let STD = (O.d && O.d.std) || O.std || "j"; if (!TPL[STD]) STD = "j";
-let UNIT = O.unit || "m";
+let UNIT = O.unit === "k" ? "k" : "m";
 const clone = x => JSON.parse(JSON.stringify(x));
 let ROWS = O.d && O.d.rows && O.d.rows.c1 ? O.d.rows : clone(TPL[STD]);
 // 販売金融：on（ありかなし。未設定なら行の名前から自動）、debt（金融の部門の有利子負債、億円）。ありかなしは前の決算期の図から引き継ぐ
@@ -784,9 +784,9 @@ function build(){
   seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"],["u","米国基準"]], STD, k => { if (k === STD) return;
     if (hasVal() && !confirm("会計基準を切り替えると、行の並びがその会計基準の形に変わり、入れた数字は消えます。切り替えますか？")) return;
     STD = k; ROWS = clone(TPL[STD]); save(); build(); });
-  seg("unitseg", [["k","千円"],["m","百万円"],["o","億円"]], UNIT, k => {
+  seg("unitseg", [["k","千円"],["m","百万円"]], UNIT, k => {
     // 入れた数字があるときは、数字そのもの（決算短信の数字）を残して単位だけ読み替えるか選ぶ
-    if (hasVal() && confirm(`入れてある数字を${{k:"千円",m:"百万円",o:"億円"}[k]}の数字として読み直しますか？\n（「キャンセル」なら、金額は変えずに表示の単位だけ変えます）`)) rescale((UMUL[k] || 1) / (UMUL[UNIT] || 1));
+    if (hasVal() && confirm(`入れてある数字を${{k:"千円",m:"百万円"}[k]}の数字として読み直しますか？\n（「キャンセル」なら、金額は変えずに表示の単位だけ変えます）`)) rescale((UMUL[k] || 1) / (UMUL[UNIT] || 1));
     UNIT = k; save(); build(); });
   const C = calcAll();
   // 作り直しても、開いていた入力欄は開いたまま・スクロール位置もそのまま
@@ -1052,7 +1052,7 @@ document.getElementById("pasteGo").addEventListener("click", () => {
   const r = fromText(document.getElementById("pasteText").value), msg = document.getElementById("pasteMsg");
   if (!r){ msg.textContent = "読み取れませんでした。「■ ① 〜」の見出しが入っているか確かめてください"; return; }
   if (hasVal() && !confirm("今この図に入っている行と数字を、貼り付けた内容に置き換えます。よいですか？")) return;
-  STD = r.std; UNIT = r.unit; ROWS = r.rows; save(); build();
+  STD = r.std; UNIT = r.unit === "k" ? "k" : "m"; ROWS = r.rows; save(); build();
   const n = Object.values(ROWS).reduce((a, rs) => a + rs.filter(x => x.v != null).length, 0);
   document.getElementById("pasteText").value = ""; document.getElementById("pasteBox").hidden = true; alertBox(`${n}行の数字を戻しました。レビュー帳に戻ると保存されます。`);
 });
