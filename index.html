@@ -1275,7 +1275,7 @@ document.addEventListener("click", ev => {
   const raw = ctxRaw(); if (!raw) return;
   // 前に開いた図の直しがまだ保存されていなければ、上書きする前に保存する
   applyFs(true);
-  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", crit:fsCrit(raw), d:raw.fs || {}, unit:raw.fsUnit || "m", divTotal:num(raw.divTotal) != null ? num(raw.divTotal) / 100 : null};
+  let o = {kind:S.sel.kind, year:S.year, code:S.sel.code, name:raw.name || S.sel.code, fy:raw.fy || "", std:raw.acct === "i" ? "i" : raw.acct === "u" ? "u" : "j", sector:raw.sector || ((jpx(S.sel.code) || {}).sector) || "", crit:fsCrit(raw), d:raw.fs || {}, unit:raw.fsUnit || "m", divTotal:num(raw.divTotal) != null ? num(raw.divTotal) / 100 : null, salesRef:num(raw.sales)};
   const bt = ev.target.closest("[data-fsfig]"), code = S.sel.code;
   // 年次レビューから：その年の決算期がなければ作ってから開く
   if (bt.dataset.fsnew){ const Y = bt.dataset.fsnew, mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36);
@@ -1290,8 +1290,8 @@ document.addEventListener("click", ev => {
     const strip = rows => Object.fromEntries(Object.entries(rows).map(([c, rs]) => [c, (rs || []).map(x => { const y = {...x}; delete y.v; delete y.chk; return y; })]));
     const others = [prev, ...withFs.filter(x => x !== prev).sort((a, b) => pkSort(pkOf(b, code)) < pkSort(pkOf(a, code)) ? -1 : 1)].filter(Boolean).slice(0, 8).map(x => ({fy:x.period || pkLabel(pkOf(x, code)) || "", std:x.fs.std || "", rows:strip(x.fs.rows)}));
     // 配当性向用：この決算期にあたる年の数値タブの配当金総額（百万円→図の億円）
-    const Yd = cpk && /FY$/.test(cpk) ? yearKeys().find(Y => reviewPk(code, Y) === cpk) : null, dtv = Yd ? num(((S.years[Yd] || {}).entries || {})[code]?.divTotal) : null;
-    o = {...o, divTotal:dtv != null ? dtv / 100 : null, study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
+    const Yd = cpk && /FY$/.test(cpk) ? yearKeys().find(Y => reviewPk(code, Y) === cpk) : null, ye = Yd ? ((S.years[Yd] || {}).entries || {})[code] || {} : {}, dtv = num(ye.divTotal);
+    o = {...o, divTotal:dtv != null ? dtv / 100 : null, salesRef:num(ye.sales), study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
