@@ -46,6 +46,7 @@ svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke
 .tip .w{color:var(--muted);margin-top:2px}
 .finb{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;background:none;color:inherit;cursor:pointer;margin-left:6px}
 .finl{display:inline-flex;align-items:center;gap:4px;margin:4px 8px 0 0}.finl input{width:9em}
+.calc .yoy{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--fg);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:0 6px;line-height:1.4}
 .term{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 .empty{font-size:.88rem;color:var(--muted);padding:6px 0}
 .verdicts{display:flex;flex-direction:column;gap:6px}
@@ -435,6 +436,19 @@ function finInfo(C){ const rows = ((C && C.out.c5) || []).filter(r => (r.t === "
   const auto = sum > 0 && ta > 0 && sum / ta >= .1, on = FIN.on != null ? FIN.on : auto; return {rows, sum, ta, auto, on, debt:on && FIN.debt > 0 ? FIN.debt : null}; }
 // 入れた数字を、読み替える単位に合わせて割る（決算短信の数字はそのままにして、単位を直す）
 const rescale = f => { if (!(f > 0) || f === 1) return; Object.values(ROWS).forEach(rs => rs.forEach(r => { if (r.v != null) r.v = r.v / f; if (r.chk != null) r.chk = r.chk / f; })); if (FIN.debt) FIN = {...FIN, debt:FIN.debt / f}; };
+// 営業CFが利益より大きく多い・少ないとき：払うのが来年にずれたお金（未払い・前受けなど）や、税金の払うずれを書き足す
+const sbC = (C, id, re) => { const rs = ((C && C.out[id]) || []).filter(r => (r.t === "a" || r.t === "s") && r.val != null && re.test(r.n)); return rs.length ? rs.reduce((t, r) => t + r.val, 0) : null; };
+function timingNote(r, K, C){ if (!(r > 1.3 || r < .8) || !(K.ni > 0)) return "";
+  const up = r > 1.3, L = ((C && C.out.c3) || []).filter(x => (x.t === "a" || x.t === "s") && x.val != null && /未払|仕入債務|買掛|預り|前受|契約負債|賞与引当金/.test(x.n) && (up ? x.val > 0 : x.val < 0) && Math.abs(x.val) >= K.ni * .05).sort((a, b) => Math.abs(b.val) - Math.abs(a.val)).slice(0, 2);
+  const tc = sbC(C, "c2", /^法人税、?住民税及び事業税|^法人所得税（当期）|^当期税金/), tp = sbC(C, "c3", /法人税等の支払|法人所得税の支払/), tg = tc != null && tp != null ? -tc - -tp : null;
+  const parts = L.map(x => `「${esc(x.n)}」${fmtS(x.val)}`); if (tg != null && (up ? tg > K.ni * .05 : tg < -K.ni * .05)) parts.push(`税金の${up ? "払い残し" : "前の年の分の支払い"} ${fmtT(Math.abs(tg))}（税金の費用 ${fmtT(-tc)}、払った額 ${fmtT(-tp)}）`);
+  if (!parts.length) return "";
+  return `<br><span class="muted small">${up ? `営業CFが利益より多いのは、${parts.join("・")}など、払うのが来年にずれたお金があるため。来年の営業CFは少なく出やすい` : `営業CFが利益より少ないのは、${parts.join("・")}など、前の年にずれていたお金を今年払ったため`}</span>`; }
+// 行ごとの前の年の数字（行の名前で合わせる）
+let PV = null;
+const nkey = n => String(n || "").replace(/[\s　]/g, "").replace(/（純額）|\(純額\)|（△は減少）|（△は増加）|\(△は減少\)|\(△は増加\)|（合計）|（小計）/g, "");
+function prevRowMap(){ if (!prevOk()) return null; try { const pc = calcAll(O.prev.d.rows), M = {};
+  Object.entries(pc.out).forEach(([id, rs]) => { const m = new Map(); rs.forEach(r => { const v = r.t === "a" || r.t === "s" ? r.v : r.t === "r" || r.t === "g" ? (r.calcv ?? r.val) : null; const k = nkey(r.n); if (v != null && k && !m.has(k)) m.set(k, v); }); M[id] = m; }); return M; } catch(e) { return null; } }
 // 前の決算期の図：売上の桁が今の図と大きく違う（単位の入れ間違い）ときは比べない
 const prevScale = () => { try { if (!(O.prev && O.prev.d && O.prev.d.rows)) return null; const a = calcAll(O.prev.d.rows).K.sales, b = calcAll().K.sales; return a > 0 && b > 0 ? b / a : null; } catch(e) { return null; } };
 const prevOk = () => { if (!(O.prev && O.prev.d && O.prev.d.rows)) return false; const x = prevScale(); return x == null || (x > .02 && x < 50); };
@@ -567,7 +581,7 @@ const TERM = {
 };
 const tm = (k, label) => `<span class="term" tabindex="0" data-term="${k}">${label || TERM[k][0]}</span>`;
 let termOn = null;
-const termShow = el => { const t = TERM[el.dataset.term]; if (!t) return; termOn = el; tip.replaceChildren(); const h = document.createElement("b"); h.textContent = t[0].replace(/^（|）$/g, ""); const d = document.createElement("div"); d.className = "w"; d.textContent = t[1]; tip.append(h, d); tip.hidden = false;
+const termShow = el => { const t = el.dataset.tipd ? [el.dataset.tipt || "", el.dataset.tipd] : TERM[el.dataset.term]; if (!t) return; termOn = el; tip.replaceChildren(); const h = document.createElement("b"); h.textContent = t[0].replace(/^（|）$/g, ""); const d = document.createElement("div"); d.className = "w"; d.textContent = t[1]; tip.append(h, d); tip.hidden = false;
   const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = document.documentElement.clientWidth;
   tip.style.left = Math.max(8, Math.min(r.left, vw - tw - 8)) + "px"; tip.style.top = (r.bottom + th + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - th - 6)) + "px"; };
 const termHide = () => { if (termOn){ termOn = null; tip.hidden = true; } };
@@ -639,7 +653,7 @@ function verdicts(id, K, C){
     if (has("ocf")) V(K.ocf > 0 ? (propped && adj <= 0 ? "warn" : "ok") : "bad", `営業CF <b>${u(K.ocf)}</b>。` + (K.ocf > 0 ? (propped ? "プラスだが、下のとおり引当金・契約負債の増加で押し上げられている" : "本業でお金が入っている。配当や投資の元手がある") : "本業でお金が出ていっている。配当は借金か手元の現金から払うことになり、続けば減配につながる。一番警戒すべき状態"));
     if (propped) V(adj <= 0 ? "bad" : "warn", `営業CFのうち、${prop.pv > 0 ? `引当金の増加 ${fmtT(prop.pv)}` : ""}${prop.pv > 0 && prop.cl > 0 ? "と" : ""}${prop.cl > 0 ? `契約負債の増加 ${fmtT(prop.cl)}` : ""}で <b>${u(prop.add)}</b>。これを除くと営業CFは <b>${u(adj)}</b>。引当金は将来払うお金、契約負債は先にもらって売上に変わってもお金は入らない分なので、${adj <= 0 ? "実質の本業のお金はマイナス。見た目ほど稼げていない" : "実質の稼ぎは見た目より弱い"}`);
     if (has("ocf", "ni") && K.ni > 0){ const r = K.ocf / K.ni;
-      V(r >= 1 ? "ok" : r >= .7 ? "warn" : "bad", `${tm("ocfni")} = <b>${r.toFixed(2)}倍</b>。` + (r >= 1 ? "利益どおりにお金が入っている。利益の数字を信じてよい" : r >= .7 ? "やや少ない。在庫や売掛金の増加が一時的かどうか、③の長い棒で見る" : "利益のわりにお金が入っていない。利益の数字だけで配当が安全と判断するのは危ない。③の長い棒で理由を見て、⇄で⑤⑥の残高もたどる"));
+      V(r >= 1 ? "ok" : r >= .7 ? "warn" : "bad", `${tm("ocfni")} = <b>${r.toFixed(2)}倍</b>。` + (r >= 1 ? "利益どおりにお金が入っている。利益の数字を信じてよい" : r >= .7 ? "やや少ない。在庫や売掛金の増加が一時的かどうか、③の長い棒で見る" : "利益のわりにお金が入っていない。利益の数字だけで配当が安全と判断するのは危ない。③の長い棒で理由を見て、⇄で⑤⑥の残高もたどる") + timingNote(r, K, C));
       if (taxOdd){ const nn = K.pre * .7, r2 = K.ocf / nn; V(r2 >= 1 ? "ok" : r2 >= .7 ? "warn" : "bad", `税率が普通でない年なので、税率を30%として直した最終利益（約${u(nn)}）と比べると <b>${r2.toFixed(2)}倍</b>。` + (r2 >= 1 ? "直した利益で見れば、お金は入っている" : r2 >= .7 ? "直した利益で見ても、やや少ない" : "直した利益で見ても、お金が入っていない")); } }
     else if (has("ocf")) V("na", "②の最終利益も入れると、利益どおりにお金が入っているかが分かります");
   }
@@ -789,6 +803,7 @@ function build(){
     if (hasVal() && confirm(`入れてある数字を${{k:"千円",m:"百万円"}[k]}の数字として読み直しますか？\n（「キャンセル」なら、金額は変えずに表示の単位だけ変えます）`)) rescale((UMUL[k] || 1) / (UMUL[UNIT] || 1));
     UNIT = k; save(); build(); });
   const C = calcAll();
+  PV = prevRowMap();
   // 作り直しても、開いていた入力欄は開いたまま・スクロール位置もそのまま
   const first = !document.querySelector("details.inp"), openNow = new Set([...document.querySelectorAll("details.inp")].filter(d => d.open).map(d => d.closest("section").id)), sy = scrollY;
   document.getElementById("cards").innerHTML = CARDS.map(([id, t, d, src]) => `<section class="card" id="card-${id}">
@@ -947,7 +962,11 @@ function refresh(C = calcAll()){
       if (nt){ nt.style.marginLeft = ind + "px"; nt.style.width = `calc(100% - ${ind}px)`; }
       c.className = "calc"; c.textContent = "";
       if (r.t === "r" || r.t === "g"){ c.textContent = "= " + fmtU(r.calcv ?? r.val); if (r.chk != null){ const st = chkState(r), ok = st !== "ng"; c.classList.add(ok ? "okk" : "ng"); c.textContent += st === "eq" ? " ✓" : st === "round" ? `  ✓ 端数の差 ${fmtU((r.calcv ?? r.val) - ce(r))}（決算短信の数字で次へ）` : `（${fmtU((r.calcv ?? r.val) - ce(r))} ずれ）`; } }
-      if (r.t === "c") c.textContent = r.has ? "= " + fmtU(r.val) : "上の表に入れると入ります"; });
+      if (r.t === "c") c.textContent = r.has ? "= " + fmtU(r.val) : "上の表に入れると入ります";
+      const pv = PV && PV[id] && (r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g") ? PV[id].get(nkey(r.n)) : undefined, cur = r.t === "a" || r.t === "s" ? r.v : (r.calcv ?? r.val);
+      // 前の年から大きく変わった行だけ、↑↓の印。カーソル（スマホは押す）で前年の数字と差を出す
+      if (pv != null && cur != null){ const d = cur - pv; if (Math.abs(d) >= Math.abs(C.K.ni || 0) * .05 && (pv === 0 || Math.abs(d / pv) >= .3)){
+        const sp = document.createElement("span"); sp.className = "term yoy"; sp.tabIndex = 0; sp.textContent = d > 0 ? "↑" : "↓"; sp.dataset.tipt = "前の年から大きく変わった"; sp.dataset.tipd = `前年 ${fmtU(pv)}（${fmtS(d)}）`; c.append(sp); } } });
     applyFold(id);
   }
 }
