@@ -465,7 +465,7 @@ let PV = null, DRAW_NI = 0;
 const nkey = n => String(n || "").replace(/[\s　]/g, "").replace(/（純額）|\(純額\)|（△は減少）|（△は増加）|\(△は減少\)|\(△は増加\)|（合計）|（小計）/g, "");
 // 前の年からの変化。行は名前で合わせる。名前が合わなければ「利益／損失」「差益／差損」などの違いをならして合わせる（その名前がどちらの年にも1つだけのとき）
 const lkey = n => nkey(n).replace(/差益|差損/g, "差損益").replace(/投資利益|投資損失/g, "投資損益").replace(/売却益|売却損/g, "売却損益").replace(/評価益|評価損/g, "評価損益").replace(/償還益|償還損/g, "償還損益").replace(/清算益|清算損/g, "清算損益");
-const rowNum = r => r.t === "a" || r.t === "s" ? r.val : r.t === "r" || r.t === "g" ? (r.calcv ?? r.val) : null;
+const rowNum = r => r.t === "a" || r.t === "s" ? r.val : r.t === "r" || r.t === "g" ? (r.calcv ?? r.val) : r.t === "c" ? (r.has ? r.val : null) : null;
 // 行に、上にある見出しの名前を付けた呼び名を付ける（「その他」のように同じ名前が何度も出る行を区別する）
 const withHd = rs => { let h1 = "", h2 = ""; return rs.map(r => { if (r.t === "h"){ h1 = nkey(r.n); h2 = ""; } else if (r.t === "h2") h2 = nkey(r.n); return {r, hd:h1 + "/" + h2, hk:h1 + "/" + h2 + "|" + nkey(r.n), lk:h1 + "/" + h2 + "|" + lkey(r.n), nk:nkey(r.n), lo:lkey(r.n)}; }); };
 const cnt = (xs, f) => { const m = new Map(); xs.forEach(x => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); }); return m; };
@@ -479,14 +479,19 @@ function prevRowMap(){ if (!prevOk()) return null; try { const pc = calcAll(O.pr
 // 大きく変わった小計の中で、その変化の3分の1以上を占める行にも印を付ける（小計の中の何が変わったかが分かるように）
 function yoyCard(id, rows, ni){ const M = new Map(), P = PV && PV[id]; if (!P || !P.any) return M; const th = Math.abs(ni || 0) * .05;
   const xs = withHd(rows), cN = cnt(xs.filter(x => rowNum(x.r) != null), x => x.nk), cL = cnt(xs.filter(x => x.r.t === "a" || x.r.t === "s"), x => x.lo);
-  xs.forEach(x => { const r = x.r; if (!(r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g")) return; const cur = rowNum(r); if (cur == null) return;
+  xs.forEach(x => { const r = x.r; if (!(r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g" || r.t === "c")) return; const cur = rowNum(r); if (cur == null) return;
     // 同じ見出しの中の同じ名前 → 名前がこの年に1つだけなら名前だけで → 利益／損失などをならした名前で
     let pv = P.hk.get(x.hk), isNew = false; if (pv == null && cN.get(x.nk) === 1) pv = P.nk.get(x.nk); if (pv == null && (r.t === "a" || r.t === "s") && cL.get(x.lo) === 1) pv = P.lo.get(x.lo);
     if (pv == null){ if (!(r.t === "a" || r.t === "s")) return; pv = 0; isNew = true; }
-    const d = cur - pv, o = {pv, d, isNew, big:Math.abs(d) >= th && Math.abs(d) > 1e-9 && (pv === 0 || Math.abs(d / pv) >= .3)};
+    const d = cur - pv, o = {pv, d, isNew, big:r.t !== "c" && Math.abs(d) >= th && Math.abs(d) > 1e-9 && (pv === 0 || Math.abs(d / pv) >= .3)};
     // 小計：前の年にはあって、今年はなくなった行
     if (r.t === "g"){ const hasN = new Set(xs.map(y => y.nk)), hasL = new Set(xs.map(y => y.lo)); o.gone = (P.byHd.get(x.hd) || []).filter(y => !hasN.has(y.nk) && !hasL.has(y.lo) && Math.abs(y.v) >= th / 5); }
     M.set(r, o); });
+  // 段階の合計（営業利益・経常利益など）：上の段階の合計の変化をそのまま持ち越しているだけなら印を付けない。
+  // この段階で足し引きした分の変化が大きいときだけ付ける。表の最初の段階の合計と、前の表から引き継いだ数字からの合計も同じ
+  let prevR = null; rows.forEach(r => { if (r.t !== "r" && r.t !== "c") return; const y = M.get(r);
+    if (r.t === "r" && y && y.big && prevR){ const py = M.get(prevR), own = y.d - (py ? py.d : 0); if (Math.abs(own) < th || Math.abs(own) < Math.abs(y.d) / 3 || Math.sign(own) !== Math.sign(y.d)){ y.big = false; y.carry = true; } }
+    prevR = r; });
   let open = []; rows.forEach(r => { if (r.t === "h"){ open = [[]]; return; } if (r.t === "h2"){ open = open.slice(0, 1); open.push([]); return; }
     if (r.t === "a" || r.t === "s"){ open.forEach(g => g.push(r)); return; }
     if (r.t === "g"){ const kids = open.pop() || [], gy = M.get(r); if (gy && gy.big) kids.forEach(k => { const ky = M.get(k); if (ky && !ky.big && Math.abs(ky.d) >= Math.abs(gy.d) / 3 && Math.abs(ky.d) >= th / 5) ky.big = true; }); } });
@@ -590,7 +595,7 @@ function draw(box, rows, marks = []){
     const sh = ev => {
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
-      if (yy) add(yy.isNew ? `前年はこの行なし${yy.big ? "。前の年から大きく変わった" : ""}` : `前年 ${fmtT(yy.pv)}（${fmtS(yy.d)}）${yy.big ? "。前の年から大きく変わった" : ""}`);
+      if (yy && r.t !== "c") add(yy.isNew ? `前年はこの行なし${yy.big ? "。前の年から大きく変わった" : ""}` : `前年 ${fmtT(yy.pv)}（${fmtS(yy.d)}）${yy.big ? "。前の年から大きく変わった" : yy.carry ? "。変化のほとんどは上の段階から持ち越した分" : ""}`);
       if (yy && yy.gone && yy.gone.length) add("前年だけあった行：" + yy.gone.map(y => `${y.n} ${fmtT(y.v)}`).join("、"));
       if (noteFor(r)) add(noteFor(r));
       if (box.id === "ch-c2" && (r.t === "a" || r.t === "s") && !/法人税|法人所得税|非支配/.test(r.n)){ let hd = ""; for (const x of rows){ if (x === r) break; if (x.t === "h" || x.t === "h2") hd = x.n; } add("→ " + KIND_JA[recKind(r, hd)], 1); }
