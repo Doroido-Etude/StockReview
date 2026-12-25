@@ -47,6 +47,7 @@ svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke
 .finb{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;background:none;color:inherit;cursor:pointer;margin-left:6px}
 .finl{display:inline-flex;align-items:center;gap:4px;margin:4px 8px 0 0}.finl input{width:9em}
 .calc .yoy{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--fg);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:0 6px;line-height:1.4}
+.persel{display:inline-flex;align-items:center;gap:6px}.persel select{font:inherit;font-size:13px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit}
 .term{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 .empty{font-size:.88rem;color:var(--muted);padding:6px 0}
 .verdicts{display:flex;flex-direction:column;gap:6px}
@@ -793,7 +794,11 @@ function rowHtml(id, r, i){
 }
 function build(){
   document.getElementById("ttl").textContent = `${O.name || O.code} の決算短信の図`;
-  document.getElementById("sub").textContent = O.fy ? `決算期：${O.fy}` : "どの決算期の数字かは、レビュー帳で入れておくと分かりやすくなります";
+  const sub = document.getElementById("sub");
+  if (O.study && (O.periods || []).length > 1){
+    sub.innerHTML = `<label class="persel">決算期 <select id="perSel">${O.periods.map(p => `<option value="${esc(p.id)}"${p.id === O.study ? " selected" : ""}>${esc(p.fy || "（決算期なし）")}</option>`).join("")}</select></label>`;
+    document.getElementById("perSel").addEventListener("change", ev => { flushNow(); location.href = "./?fsback=1&fsgo=" + encodeURIComponent(ev.target.value); });
+  } else sub.textContent = O.fy ? `決算期：${O.fy}` : "どの決算期の数字かは、レビュー帳で入れておくと分かりやすくなります";
   const seg = (box, items, curv, fn) => { const b = document.getElementById(box); b.replaceChildren(...items.map(([k, l]) => { const x = document.createElement("button"); x.type = "button"; x.textContent = l; x.setAttribute("aria-pressed", String(k === curv)); x.addEventListener("click", () => fn(k)); return x; })); };
   seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"],["u","米国基準"]], STD, k => { if (k === STD) return;
     if (hasVal() && !confirm("会計基準を切り替えると、行の並びがその会計基準の形に変わり、入れた数字は消えます。切り替えますか？")) return;

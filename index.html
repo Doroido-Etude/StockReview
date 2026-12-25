@@ -1291,7 +1291,9 @@ document.addEventListener("click", ev => {
     const others = [prev, ...withFs.filter(x => x !== prev).sort((a, b) => pkSort(pkOf(b, code)) < pkSort(pkOf(a, code)) ? -1 : 1)].filter(Boolean).slice(0, 8).map(x => ({fy:x.period || pkLabel(pkOf(x, code)) || "", std:x.fs.std || "", rows:strip(x.fs.rows)}));
     // 配当性向用：この決算期にあたる年の数値タブの配当金総額（百万円→図の億円）
     const Yd = cpk && /FY$/.test(cpk) ? yearKeys().find(Y => reviewPk(code, Y) === cpk) : null, ye = Yd ? ((S.years[Yd] || {}).entries || {})[code] || {} : {}, dtv = num(ye.divTotal);
-    o = {...o, divTotal:dtv != null ? dtv / 100 : null, salesRef:num(ye.sales), study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
+    // 図の画面から決算期を切り替えるための一覧（新しい順）
+    const periods = studyList(code).map(x => ({id:x.id, fy:x.period || pkLabel(pkOf(x, code)) || "", k:pkSort(pkOf(x, code) || "")})).sort((a, b) => a.k < b.k ? 1 : -1).map(({id, fy}) => ({id, fy}));
+    o = {...o, periods, divTotal:dtv != null ? dtv / 100 : null, salesRef:num(ye.sales), study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
   Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
@@ -1328,7 +1330,11 @@ function applyFs(noNav){
     if (o.kind === "watch") saveWatch(o.code); else { const y0 = S.year; S.year = o.year; saveEntry(o.code); S.year = y0; } }
     o.dirty = false; try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) {}
     if (S._fsRecovered){ toast(`保存できていなかった「${S._fsRecovered}」の決算短信の図を、この端末に残っていた分から戻しました`); S._fsRecovered = null; } }
-  if (back){ window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; if (o.study) S.studyId = o.study; openDrawer(o.kind, o.code, o.back || (o.study ? "study" : o.kind === "watch" ? "quick" : "num")); }
+  if (back){ const go = (location.search.match(/[?&]fsgo=([^&]+)/) || [])[1];
+    window.history.replaceState(window.history.state, "", location.pathname); if (o.kind !== "watch") S.year = o.year; if (o.study) S.studyId = o.study; openDrawer(o.kind, o.code, o.back || (o.study ? "study" : o.kind === "watch" ? "quick" : "num"));
+    // 図の画面で別の決算期を選んだとき：その決算期の図をそのまま開き直す
+    if (go && ((S.memos[o.code] || {}).study || {})[decodeURIComponent(go)]){ const sid = decodeURIComponent(go); S.studyId = sid;
+      setTimeout(() => { const b = document.createElement("button"); b.hidden = true; b.dataset.fsfig = "study"; b.dataset.fsid = sid; document.body.append(b); b.click(); b.remove(); }, 0); } }
 }
 addEventListener("storage", ev => { if (ev.key === "kf_fs" && S.loaded) applyFs(); });
 // スマホの戻るで、前の画面がそのまま戻ってきたとき（読み込み直しがない）も、図の直しを保存する
