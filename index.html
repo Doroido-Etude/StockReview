@@ -533,6 +533,8 @@ a.btn, a.btn:link, a.btn:visited{text-decoration:none;color:inherit} .sgl{displa
 .tplot circle{stroke:var(--panel);stroke-width:2} .tplot circle.s1{fill:var(--s1)} .tplot circle.s2{fill:var(--s2)} .tplot circle.s3{fill:var(--s3)}
 .toolbar[hidden]{display:none} .tplot .hit{fill:transparent;cursor:crosshair} .tplot .xh{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;visibility:hidden} .tplot .xh.on{visibility:visible} .ttip[hidden]{display:none}
 .ttip{position:absolute;top:0;z-index:3;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:2px;white-space:nowrap}
+#fsView iframe{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9999;background:var(--bg,#f6f8fb)}
+body.fsopen{overflow:hidden}
 </style>
 
 <header class="top">
@@ -1300,9 +1302,18 @@ document.addEventListener("click", ev => {
       .sort((a, b) => a.ps < b.ps ? 1 : -1);
     o = {...o, periods, divTotal:dtv != null ? dtv / 100 : null, salesRef:num(ye.sales), study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
-  const go = () => { location.href = "fs.html"; };
-  Promise.race([flushSaves().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(go);
+  openFsView();
 });
+// 図はレビュー帳の上に重ねて開く（ページを移らないので、行き来でデータを読み込み直さない）
+function openFsView(){ let ov = document.getElementById("fsView"); if (!ov){ ov = document.createElement("div"); ov.id = "fsView"; document.body.append(ov); }
+  ov.innerHTML = '<iframe src="fs.html" title="決算短信の図"></iframe>'; document.body.classList.add("fsopen"); window.history.pushState({fsv:1}, ""); }
+function closeFsView(fromPop){ const ov = document.getElementById("fsView"); if (!ov || !ov.firstChild) return;
+  ov.innerHTML = ""; document.body.classList.remove("fsopen"); applyFs(true);
+  let o = null; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) {}
+  if (o && o.study) S.studyId = o.study; render(); if (S.sel) renderDrawer();
+  if (!fromPop && window.history.state && window.history.state.fsv) window.history.back(); }
+addEventListener("message", ev => { if (ev.origin === location.origin && ev.data && ev.data.type === "fsclose") closeFsView(false); });
+addEventListener("popstate", () => { const ov = document.getElementById("fsView"); if (ov && ov.firstChild) closeFsView(true); });
 // 決算短信の図の判定のまとめ（概要・レビューに出す）
 function fsSumHtml(r, label){
   const sm = r && r.fs && r.fs.sum, n = r ? fsCount(r.fs) : 0;

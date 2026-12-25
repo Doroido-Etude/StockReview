@@ -46,6 +46,7 @@ svg .lbl, svg .glbl, svg .hlbl, svg .val, svg .gval, svg .sub{paint-order:stroke
 .tip .w{color:var(--muted);margin-top:2px}
 .finb{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;background:none;color:inherit;cursor:pointer;margin-left:6px}
 .finl{display:inline-flex;align-items:center;gap:4px;margin:4px 8px 0 0}.finl input{width:9em}
+.yoyc{font-weight:800;font-size:12px;fill:var(--panel)}.yoyb{fill:var(--fg)}
 .calc .yoy{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--fg);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:0 6px;line-height:1.4}
 .persel{display:inline-flex;align-items:center;gap:6px}.persel select{font:inherit;font-size:13px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit}
 .term{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
@@ -445,6 +446,8 @@ function timingNote(r, K, C){ if (!(r > 1.3 || r < .8) || !(K.ni > 0)) return ""
   const parts = L.map(x => `「${esc(x.n)}」${fmtS(x.val)}`); if (tg != null && (up ? tg > K.ni * .05 : tg < -K.ni * .05)) parts.push(`税金の${up ? "払い残し" : "前の年の分の支払い"} ${fmtT(Math.abs(tg))}（税金の費用 ${fmtT(-tc)}、払った額 ${fmtT(-tp)}）`);
   if (!parts.length) return "";
   return `<br><span class="muted small">${up ? `営業CFが利益より多いのは、${parts.join("・")}など、払うのが来年にずれたお金があるため。来年の営業CFは少なく出やすい` : `営業CFが利益より少ないのは、${parts.join("・")}など、前の年にずれていたお金を今年払ったため`}</span>`; }
+// レビュー帳の上に重ねて開いているときは、「レビュー帳へ」でページを移らずに閉じる
+if (window.parent !== window){ const bk = document.getElementById("back"); if (bk) bk.addEventListener("click", ev => { ev.preventDefault(); flushNow(); try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {} window.parent.postMessage({type:"fsclose"}, location.origin); }); }
 // 決算期の切り替え：レビュー帳に戻らず、この画面の中で別の決算期の図を開く。直した図は pend に残し、レビュー帳に戻ったときに保存する
 function switchPeriod(id){ const P = O.periods || [], nx = P.find(p => p.id === id); if (!nx || id === O.study) return;
   flushNow(); O.pend = O.pend || {}; if (O.dirty) O.pend[O.study] = {d:O.d, unit:O.unit};
@@ -458,8 +461,11 @@ function switchPeriod(id){ const P = O.periods || [], nx = P.find(p => p.id === 
   try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {}
   location.reload(); }
 // 行ごとの前の年の数字（行の名前で合わせる）
-let PV = null;
+let PV = null, DRAW_NI = 0;
 const nkey = n => String(n || "").replace(/[\s　]/g, "").replace(/（純額）|\(純額\)|（△は減少）|（△は増加）|\(△は減少\)|\(△は増加\)|（合計）|（小計）/g, "");
+// 前の年からの変化：前年の数字・差・大きく変わったか（3割以上、かつ差が最終利益の5%以上）
+function yoyOf(id, r, ni){ if (!PV || !PV[id] || !(r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g")) return null; const pv = PV[id].get(nkey(r.n)), cur = r.t === "a" || r.t === "s" ? r.v : (r.calcv ?? r.val);
+  if (pv == null || cur == null) return null; const d = cur - pv; return {pv, d, big:Math.abs(d) >= Math.abs(ni || 0) * .05 && Math.abs(d) > 1e-9 && (pv === 0 || Math.abs(d / pv) >= .3)}; }
 function prevRowMap(){ if (!prevOk()) return null; try { const pc = calcAll(O.prev.d.rows), M = {};
   Object.entries(pc.out).forEach(([id, rs]) => { const m = new Map(); rs.forEach(r => { const v = r.t === "a" || r.t === "s" ? r.v : r.t === "r" || r.t === "g" ? (r.calcv ?? r.val) : null; const k = nkey(r.n); if (v != null && k && !m.has(k)) m.set(k, v); }); M[id] = m; }); return M; } catch(e) { return null; } }
 // 前の決算期の図：売上の桁が今の図と大きく違う（単位の入れ間違い）ときは比べない
@@ -522,7 +528,7 @@ function draw(box, rows, marks = []){
   if (!rows.some(r => (r.t === "a" || r.t === "s") && r.val != null)){ box.innerHTML = '<p class="empty">まだ数字が入っていません。下の「数字を入れる・直す」から入れると図になります。</p>'; return; }
   const show = rows.filter(r => r.t === "h" || r.t === "h2" ? false : r.t === "g" ? r.val !== 0 : (r.t === "a" || r.t === "s") ? r.val != null && r.val !== 0 : r.t === "c" ? r.has : true);
   const W = Math.max(box.clientWidth, 260), narrow = W < 560;
-  const labelW = narrow ? 0 : 250, valW = narrow ? 0 : 70, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
+  const labelW = narrow ? 0 : 250, valW = narrow ? 0 : 92, AW = 20, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
   marks = marks.filter(m => m.v != null && isFinite(m.v));
   const H = top + show.length * rowH + 8 + marks.length * 18;
   const vals = show.flatMap(r => [r.a, r.b]).concat(marks.map(m => m.v)); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
@@ -541,7 +547,11 @@ function draw(box, rows, marks = []){
     if (isT && i > 0) el("line", {x1:0, x2:W, y1:y, y2:y, class:"sep"}, g);
     const lb = el("text", narrow ? {x:pad + (isG ? 10 : 0), y:y + 15, class:isG ? "glbl" : "lbl", "font-weight":isT ? 700 : 400}
       : {x:labelW, y:y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "glbl" : "lbl", "font-weight":isT ? 700 : 400}, g);
-    lb.textContent = r.n.length > (r.lk ? 18 : 22) && !narrow ? r.n.slice(0, r.lk ? 17 : 21) + "…" : r.n;
+    // スマホは名前と数字が同じ行に並ぶので、数字にかからない長さで切る（全文はカーソル・押したときに出る）
+    const mxN = narrow ? Math.max(6, Math.floor((W - pad * 2 - AW - 96) / 12.5) - (r.lk ? 3 : 0)) : (r.lk ? 18 : 22);
+    lb.textContent = r.n.length > mxN ? r.n.slice(0, mxN - 1) + "…" : r.n;
+    const yy = yoyOf(box.id.replace(/^ch-/, ""), r, DRAW_NI);
+
     if (r.lk){ const ts = el("tspan", {class:"lkt", dx:narrow ? 6 : 0}, lb); ts.textContent = (narrow ? "" : " ") + "⇄" + r.lk.map(x => x.n).join(","); if (!narrow){ lb.insertBefore(ts, lb.firstChild); ts.textContent = "⇄" + r.lk.map(x => x.n).join(",") + " "; } }
     const a = Math.min(X(r.a), X(r.b)), b = Math.max(X(r.a), X(r.b));
     if (isG) el("rect", {x:a, y:y + barY + 2, width:Math.max(2, b - a), height:bh - 4, rx:2, fill:"var(--grp)", stroke:"var(--total)", "stroke-dasharray":"3 2", "stroke-width":1}, g);
@@ -549,10 +559,14 @@ function draw(box, rows, marks = []){
     if ((r.k === "ni" || r.k === "nii") && Math.abs(X(r.b) - X(r.a)) > 70) el("text", {x:Math.min(X(r.a), X(r.b)) + 8, y:y + barY + bh / 2 + 4, fill:"var(--panel)", "font-size":12, "font-weight":700}, g).textContent = "＝最終利益";
     const next = show[i + 1];
     if (next && !isG && !(isT && next.t === "r")) el("line", {x1:X(r.b), x2:X(r.b), y1:y + barY + bh, y2:y + rowH + barY, class:"link"}, g);
-    el("text", {x:W - pad, y:narrow ? y + 15 : y + rowH / 2 + 4, "text-anchor":"end", class:isG ? "gval" : "val", "font-weight":isT ? 600 : 400}, g).textContent = isT || isG || /c[56]$/.test(box.id) ? fmtT(r.val) : fmtS(r.val);
+    // 数字は右端から矢印の分だけ空けた位置にそろえる（矢印のあるなしで動かない）。前の年から大きく変わった行は、数字の右に↑↓
+    const vy = narrow ? y + 15 : y + rowH / 2 + 4;
+    el("text", {x:W - pad - AW, y:vy, "text-anchor":"end", class:isG ? "gval" : "val", "font-weight":isT ? 600 : 400}, g).textContent = isT || isG || /c[56]$/.test(box.id) ? fmtT(r.val) : fmtS(r.val);
+    if (yy && yy.big){ const cx = W - pad - AW / 2 + 2; el("circle", {cx, cy:vy - 4, r:8, class:"yoyb"}, g); el("text", {x:cx, y:vy, "text-anchor":"middle", class:"yoyc"}, g).textContent = yy.d > 0 ? "↑" : "↓"; }
     const sh = ev => {
       tip.replaceChildren(); const h = document.createElement("div"), bb = document.createElement("b"); bb.textContent = fmtT(r.val) + uName(); h.append(r.n + "：", bb); tip.append(h);
       const add = (t, w) => { const d = document.createElement("div"); if (w) d.className = "w"; d.textContent = t; tip.append(d); };
+      if (yy) add(`前年 ${fmtT(yy.pv)}（${fmtS(yy.d)}）${yy.big ? "。前の年から大きく変わった" : ""}`);
       if (noteFor(r)) add(noteFor(r));
       if (box.id === "ch-c2" && (r.t === "a" || r.t === "s") && !/法人税|法人所得税|非支配/.test(r.n)){ let hd = ""; for (const x of rows){ if (x === r) break; if (x.t === "h" || x.t === "h2") hd = x.n; } add("→ " + KIND_JA[recKind(r, hd)], 1); }
       (r.lk || []).forEach(x => add(`⇄${x.n} ${x.kind === "same" ? "同じ数字" : "つながり"}：${x.other}。${x.text}`, 1));
@@ -964,6 +978,7 @@ function applyFold(id){
       const c = div.querySelector("[data-calc]"); if (c) c.textContent = shut ? `${cnt[i]}行を閉じています` : ""; } });
 }
 function refresh(C = calcAll()){
+  DRAW_NI = C.K.ni || 0;
   compareHtml();
   const LL = linkAll(C); renderLinks(LL);
   for (const [id] of CARDS){
@@ -980,9 +995,9 @@ function refresh(C = calcAll()){
       c.className = "calc"; c.textContent = "";
       if (r.t === "r" || r.t === "g"){ c.textContent = "= " + fmtU(r.calcv ?? r.val); if (r.chk != null){ const st = chkState(r), ok = st !== "ng"; c.classList.add(ok ? "okk" : "ng"); c.textContent += st === "eq" ? " ✓" : st === "round" ? `  ✓ 端数の差 ${fmtU((r.calcv ?? r.val) - ce(r))}（決算短信の数字で次へ）` : `（${fmtU((r.calcv ?? r.val) - ce(r))} ずれ）`; } }
       if (r.t === "c") c.textContent = r.has ? "= " + fmtU(r.val) : "上の表に入れると入ります";
-      const pv = PV && PV[id] && (r.t === "a" || r.t === "s" || r.t === "r" || r.t === "g") ? PV[id].get(nkey(r.n)) : undefined, cur = r.t === "a" || r.t === "s" ? r.v : (r.calcv ?? r.val);
       // 前の年から大きく変わった行だけ、↑↓の印。カーソル（スマホは押す）で前年の数字と差を出す
-      if (pv != null && cur != null){ const d = cur - pv; if (Math.abs(d) >= Math.abs(C.K.ni || 0) * .05 && (pv === 0 || Math.abs(d / pv) >= .3)){
+      const yy = yoyOf(id, r, C.K.ni);
+      if (yy){ const {pv, d} = yy; if (yy.big){
         const sp = document.createElement("span"); sp.className = "term yoy"; sp.tabIndex = 0; sp.textContent = d > 0 ? "↑" : "↓"; sp.dataset.tipt = "前の年から大きく変わった"; sp.dataset.tipd = `前年 ${fmtU(pv)}（${fmtS(d)}）`; c.append(sp); } } });
     applyFold(id);
   }
