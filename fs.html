@@ -445,6 +445,18 @@ function timingNote(r, K, C){ if (!(r > 1.3 || r < .8) || !(K.ni > 0)) return ""
   const parts = L.map(x => `「${esc(x.n)}」${fmtS(x.val)}`); if (tg != null && (up ? tg > K.ni * .05 : tg < -K.ni * .05)) parts.push(`税金の${up ? "払い残し" : "前の年の分の支払い"} ${fmtT(Math.abs(tg))}（税金の費用 ${fmtT(-tc)}、払った額 ${fmtT(-tp)}）`);
   if (!parts.length) return "";
   return `<br><span class="muted small">${up ? `営業CFが利益より多いのは、${parts.join("・")}など、払うのが来年にずれたお金があるため。来年の営業CFは少なく出やすい` : `営業CFが利益より少ないのは、${parts.join("・")}など、前の年にずれていたお金を今年払ったため`}</span>`; }
+// 決算期の切り替え：レビュー帳に戻らず、この画面の中で別の決算期の図を開く。直した図は pend に残し、レビュー帳に戻ったときに保存する
+function switchPeriod(id){ const P = O.periods || [], nx = P.find(p => p.id === id); if (!nx || id === O.study) return;
+  flushNow(); O.pend = O.pend || {}; if (O.dirty) O.pend[O.study] = {d:O.d, unit:O.unit};
+  const cur = P.find(p => p.id === O.study); if (cur){ cur.d = O.d; cur.unit = O.unit; }
+  const get = p => p ? (O.pend[p.id] ? O.pend[p.id].d : p.d) : null, unitOf = p => (O.pend[p.id] ? O.pend[p.id].unit : p.unit) || "m";
+  const strip = rows => Object.fromEntries(Object.entries(rows).map(([c, rs]) => [c, (rs || []).map(x => { const y = {...x}; delete y.v; delete y.chk; return y; })]));
+  const pv = P.find(p => p.id === nx.prevId), pd = get(pv);
+  O.study = id; O.fy = nx.fy; O.d = get(nx) || {}; O.unit = unitOf(nx); O.divTotal = nx.divTotal; O.salesRef = nx.salesRef; O.dirty = false;
+  O.prev = pd && pd.rows ? {fy:pv.fy, d:pd} : null;
+  O.others = [pv, ...P.filter(p => p !== pv && p.id !== id).sort((a, b) => a.ps < b.ps ? 1 : -1)].filter(p => p && get(p) && get(p).rows).slice(0, 8).map(p => ({fy:p.fy, std:get(p).std || "", rows:strip(get(p).rows)}));
+  try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {}
+  location.reload(); }
 // 行ごとの前の年の数字（行の名前で合わせる）
 let PV = null;
 const nkey = n => String(n || "").replace(/[\s　]/g, "").replace(/（純額）|\(純額\)|（△は減少）|（△は増加）|\(△は減少\)|\(△は増加\)|（合計）|（小計）/g, "");
@@ -797,7 +809,7 @@ function build(){
   const sub = document.getElementById("sub");
   if (O.study && (O.periods || []).length > 1){
     sub.innerHTML = `<label class="persel">決算期 <select id="perSel">${O.periods.map(p => `<option value="${esc(p.id)}"${p.id === O.study ? " selected" : ""}>${esc(p.fy || "（決算期なし）")}</option>`).join("")}</select></label>`;
-    document.getElementById("perSel").addEventListener("change", ev => { flushNow(); location.href = "./?fsback=1&fsgo=" + encodeURIComponent(ev.target.value); });
+    document.getElementById("perSel").addEventListener("change", ev => switchPeriod(ev.target.value));
   } else sub.textContent = O.fy ? `決算期：${O.fy}` : "どの決算期の数字かは、レビュー帳で入れておくと分かりやすくなります";
   const seg = (box, items, curv, fn) => { const b = document.getElementById(box); b.replaceChildren(...items.map(([k, l]) => { const x = document.createElement("button"); x.type = "button"; x.textContent = l; x.setAttribute("aria-pressed", String(k === curv)); x.addEventListener("click", () => fn(k)); return x; })); };
   seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"],["u","米国基準"]], STD, k => { if (k === STD) return;

@@ -1292,7 +1292,12 @@ document.addEventListener("click", ev => {
     // 配当性向用：この決算期にあたる年の数値タブの配当金総額（百万円→図の億円）
     const Yd = cpk && /FY$/.test(cpk) ? yearKeys().find(Y => reviewPk(code, Y) === cpk) : null, ye = Yd ? ((S.years[Yd] || {}).entries || {})[code] || {} : {}, dtv = num(ye.divTotal);
     // 図の画面から決算期を切り替えるための一覧（新しい順）
-    const periods = studyList(code).map(x => ({id:x.id, fy:x.period || pkLabel(pkOf(x, code)) || "", k:pkSort(pkOf(x, code) || "")})).sort((a, b) => a.k < b.k ? 1 : -1).map(({id, fy}) => ({id, fy}));
+    // 図の画面で切り替えられるよう、ほかの決算期の図の数字・前の決算期・配当金総額などもまとめて渡す
+    const SL = studyList(code), prevOf = x0 => { const c0 = pkOf(x0, code), wf = SL.filter(x => x.id !== x0.id && x.fs && x.fs.rows);
+      return (c0 && wf.find(x => pkOf(x, code) === prevPk(c0))) || wf.filter(x => c0 && pkOf(x, code) && pkSort(pkOf(x, code)) < pkSort(c0) && pkOf(x, code).slice(-2) === c0.slice(-2))[0] || null; };
+    const periods = SL.map(x => { const p0 = pkOf(x, code), Y0 = p0 && /FY$/.test(p0) ? yearKeys().find(Y => reviewPk(code, Y) === p0) : null, e0 = Y0 ? ((S.years[Y0] || {}).entries || {})[code] || {} : {}, pv = prevOf(x);
+      return {id:x.id, fy:x.period || pkLabel(p0) || "", ps:pkSort(p0 || ""), prevId:pv ? pv.id : null, d:x.id === sid ? null : (x.fs || {}), unit:x.fsUnit || "m", divTotal:num(e0.divTotal) != null ? num(e0.divTotal) / 100 : null, salesRef:num(e0.sales)}; })
+      .sort((a, b) => a.ps < b.ps ? 1 : -1);
     o = {...o, periods, divTotal:dtv != null ? dtv / 100 : null, salesRef:num(ye.sales), study:sid, fy:r.period || "", d:dd, unit:r.fsUnit || "m", back:S.dtab, prev:prev ? {fy:prev.period || "", d:prev.fs} : null, others}; }
   try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) { return; }
   const go = () => { location.href = "fs.html"; };
@@ -1321,7 +1326,12 @@ function applyFs(noNav){
   let o; try { o = JSON.parse(localStorage.getItem("kf_fs")); } catch(e) { return; } if (!o || !o.code) return;
   // 保存に失敗して消えた図を、この端末に残っている分から戻す
   if (o.study && !o.dirty && !S.readOnly && fsCount(o.d) > 0){ const r0 = ((S.memos[o.code] || {}).study || {})[o.study]; if (r0 && fsCount(r0.fs) < fsCount(o.d)){ o.dirty = true; S._fsRecovered = o.name || o.code; } }
-  const back = !noNav && /[?&]fsback=1/.test(location.search); if (!o.dirty && !back) return;
+  const back = !noNav && /[?&]fsback=1/.test(location.search), pend = o.pend && Object.keys(o.pend).length ? o.pend : null; if (!o.dirty && !back && !pend) return;
+  // 図の画面で決算期を切り替えたときに、前に開いていた決算期の直し（pend）を保存する
+  if (pend && !S.readOnly){ const mm = S.memos[o.code] = {...(S.memos[o.code] || {})}, st = {...(mm.study || {})}; let n = 0;
+    // まだ読み込んでいない決算期（データの読み込み前など）は、残しておいて次の機会に保存する
+    Object.entries(pend).forEach(([id, v]) => { if (st[id] && v && v.d){ st[id] = {...st[id], fs:fsSafe(v.d), fsUnit:v.unit || "m", updatedAt:new Date().toISOString()}; delete pend[id]; n++; } });
+    if (n){ mm.study = st; mm.updatedAt = new Date().toISOString(); saveMemo(o.code); if (!Object.keys(pend).length) delete o.pend; try { localStorage.setItem("kf_fs", JSON.stringify(o)); } catch(e) {} } }
   const t = o.study ? ((S.memos[o.code] || {}).study || {})[o.study] : o.kind === "watch" ? S.watch && S.watch[o.code] : S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code];
   if (!t || (o.kind !== "watch" && !(S.years[o.year] && S.years[o.year].entries && S.years[o.year].entries[o.code]))) return;
   if (o.dirty && !S.readOnly){
