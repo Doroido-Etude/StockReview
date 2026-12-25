@@ -469,7 +469,7 @@ const rowNum = r => r.t === "a" || r.t === "s" ? r.val : r.t === "r" || r.t === 
 // 行に、上にある見出しの名前を付けた呼び名を付ける（「その他」のように同じ名前が何度も出る行を区別する）
 const withHd = rs => { let h1 = "", h2 = ""; return rs.map(r => { if (r.t === "h"){ h1 = nkey(r.n); h2 = ""; } else if (r.t === "h2") h2 = nkey(r.n); return {r, hd:h1 + "/" + h2, hk:h1 + "/" + h2 + "|" + nkey(r.n), lk:h1 + "/" + h2 + "|" + lkey(r.n), nk:nkey(r.n), lo:lkey(r.n)}; }); };
 const cnt = (xs, f) => { const m = new Map(); xs.forEach(x => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); }); return m; };
-function prevRowMap(){ if (!prevOk()) return null; try { const pc = calcAll(O.prev.d.rows), M = {};
+function prevRowMap(){ if (!prevOk()) return null; try { const pc = prevCalc(), M = {};
   Object.entries(pc.out).forEach(([id, rs]) => { const xs = withHd(rs).filter(x => rowNum(x.r) != null), it = xs.filter(x => x.r.t === "a" || x.r.t === "s");
     const cN = cnt(xs, x => x.nk), cL = cnt(it, x => x.lo), m = {hk:new Map(), nk:new Map(), lo:new Map(), byHd:new Map()};
     it.forEach(x => { if (!m.byHd.has(x.hd)) m.byHd.set(x.hd, []); m.byHd.get(x.hd).push({n:x.r.n, nk:x.nk, lo:x.lo, v:rowNum(x.r)}); });
@@ -498,7 +498,10 @@ function yoyCard(id, rows, ni){ const M = new Map(), P = PV && PV[id]; if (!P ||
   return M; }
 let YOY = {};
 // 前の決算期の図：売上の桁が今の図と大きく違う（単位の入れ間違い）ときは比べない
-const prevScale = () => { try { if (!(O.prev && O.prev.d && O.prev.d.rows)) return null; const a = calcAll(O.prev.d.rows).K.sales, b = calcAll().K.sales; return a > 0 && b > 0 ? b / a : null; } catch(e) { return null; } };
+// 前の決算期の図の計算は1回だけ（前の図はこの画面では変わらない）。今の図の数字は、作り直しのたびに CUR_K に入れておく
+let PREV_C, CUR_K = null;
+const prevCalc = () => { if (PREV_C === undefined){ try { PREV_C = O.prev && O.prev.d && O.prev.d.rows ? calcAll(O.prev.d.rows) : null; } catch(e) { PREV_C = null; } } if (!PREV_C) throw new Error("前の決算期の図がない"); return PREV_C; };
+const prevScale = () => { try { if (!(O.prev && O.prev.d && O.prev.d.rows)) return null; const a = prevCalc().K.sales, b = (CUR_K || calcAll().K).sales; return a > 0 && b > 0 ? b / a : null; } catch(e) { return null; } };
 const prevOk = () => { if (!(O.prev && O.prev.d && O.prev.d.rows)) return false; const x = prevScale(); return x == null || (x > .02 && x < 50); };
 const hasVal = () => Object.values(ROWS).some(rs => rs.some(r => r.v != null));
 
@@ -509,9 +512,11 @@ const UMUL = {k:100000, m:100, o:1}, inU = v => v * (UMUL[UNIT] || 1), fromU = n
 // 「引く」の行だけの小計（営業外費用合計など）は、決算短信では正の数で書かれているので、マイナスとして比べる
 const ce = r => r.neg ? -Math.abs(r.chk) : r.chk;
 const chkState = r => { const d = Math.abs((r.calcv ?? r.val) - ce(r)); return d < 0.005 ? "eq" : d <= (r.cnt || 1) * 0.01 + 1e-9 ? "round" : "ng"; };
-const fmtU = v => { const x = inU(v); return (x < 0 ? "△" : "") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "o" ? 1 : 0}); };
-const fmtS = v => { const x = inU(v); return (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "o" ? 1 : 0}); };
-const fmtT = v => { const x = inU(v); return (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("ja-JP", {maximumFractionDigits:UNIT === "o" ? 1 : 0}); };
+// 数字の書式は作り置きを使う（toLocaleString を毎回呼ぶと遅い）
+const NF0 = new Intl.NumberFormat("ja-JP", {maximumFractionDigits:0}), NF1 = new Intl.NumberFormat("ja-JP", {maximumFractionDigits:1}), nf = x => (UNIT === "o" ? NF1 : NF0).format(x);
+const fmtU = v => { const x = inU(v); return (x < 0 ? "△" : "") + nf(Math.abs(x)); };
+const fmtS = v => { const x = inU(v); return (x > 0 ? "+" : x < 0 ? "−" : "±") + nf(Math.abs(x)); };
+const fmtT = v => { const x = inU(v); return (x < 0 ? "−" : "") + nf(Math.abs(x)); };
 const uName = () => UNIT === "k" ? "千円" : UNIT === "m" ? "百万円" : "億円";
 const pct = v => (v * 100).toFixed(1) + "%";
 
@@ -552,11 +557,11 @@ const NS = "http://www.w3.org/2000/svg";
 const el = (tag, at, p) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; };
 const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
 const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; document.body.appendChild(tip);
-function draw(box, rows, marks = []){
+function draw(box, rows, marks = [], w){
   box.innerHTML = "";
   if (!rows.some(r => (r.t === "a" || r.t === "s") && r.val != null)){ box.innerHTML = '<p class="empty">まだ数字が入っていません。下の「数字を入れる・直す」から入れると図になります。</p>'; return; }
   const show = rows.filter(r => r.t === "h" || r.t === "h2" ? false : r.t === "g" ? r.val !== 0 : (r.t === "a" || r.t === "s") ? r.val != null && r.val !== 0 : r.t === "c" ? r.has : true);
-  const W = Math.max(box.clientWidth, 260), narrow = W < 560;
+  const W = Math.max(w != null ? w : box.clientWidth, 260), narrow = W < 560;
   const labelW = narrow ? 0 : 250, valW = narrow ? 0 : 92, AW = 20, rowH = narrow ? 44 : 30, top = 24, pad = narrow ? 4 : 10, barY = narrow ? 21 : 6, bh = narrow ? 15 : 18;
   marks = marks.filter(m => m.v != null && isFinite(m.v));
   const H = top + show.length * rowH + 8 + marks.length * 18;
@@ -722,7 +727,7 @@ function verdicts(id, K, C){
       const azu = sumBy("c6", AZU_RE) || 0, usable = K.cash != null ? K.cash - (K.debt || 0) - azu : null;
       // 会社の買収：営業CFの1割以上なら大きい買収。前の年の図でも大きい買収があれば「毎年の投資」、なければ「1回きり」とみなす
       const ma = sumBy("c4", MA_RE), big = ma != null && ma < 0 && -ma >= Math.abs(K.ocf) * .1;
-      let maPrev = null, pmv = 0, pocf = null; if (prevOk()){ try { const pc = calcAll(O.prev.d.rows); pocf = pc.K.ocf ?? null; pmv = (pc.out.c4 || []).reduce((t, r) => (r.t === "a" || r.t === "s") && r.val != null && MA_RE.test(r.n) ? t + r.val : t, 0); if (pocf != null) maPrev = pmv < 0 && -pmv >= Math.abs(pocf) * .1; } catch(e) {} }
+      let maPrev = null, pmv = 0, pocf = null; if (prevOk()){ try { const pc = prevCalc(); pocf = pc.K.ocf ?? null; pmv = (pc.out.c4 || []).reduce((t, r) => (r.t === "a" || r.t === "s") && r.val != null && MA_RE.test(r.n) ? t + r.val : t, 0); if (pocf != null) maPrev = pmv < 0 && -pmv >= Math.abs(pocf) * .1; } catch(e) {} }
       const one = big && maPrev !== true;
       const judge = b => { const short = ret - b, yrs = short > 0 && usable != null ? usable / short : null; let st, msg;
         if (!ret){ st = b > 0 ? "ok" : "warn"; msg = b > 0 ? "稼いだお金はプラス" : "稼いだお金がマイナス"; }
@@ -744,7 +749,7 @@ function verdicts(id, K, C){
       const msg = split ? `本業で稼いだお金で配当${buy ? "と自社株買い" : ""}は払えているが、会社の買収と合わせると稼いだ以上に使っていて、手元の現金が減った。来年以降、買った会社で稼げているか（営業CFが増えたか、のれんの減損がないか）を見る`
         : one ? `${J.msg}（会社の買収を除いても足りない）` : big && !one ? `${J.msg}（毎年のように会社を買っているので、買収も含めて判定）` : J.msg;
       if (pocf != null && pmv < 0 && -pmv >= Math.abs(pocf) * .1){ const g = pocf ? (K.ocf - pocf) / Math.abs(pocf) : null, imp = sumBy("c3", /減損/);
-        let pop = null, pni = null; try { const pk2 = calcAll(O.prev.d.rows).K; pop = pk2.op ?? null; pni = pk2.ni ?? null; } catch(e) {}
+        let pop = null, pni = null; try { const pk2 = prevCalc().K; pop = pk2.op ?? null; pni = pk2.ni ?? null; } catch(e) {}
         const og = pop > 0 && K.op != null ? (K.op - pop) / pop : null, low = pni > 0 && pocf / pni < .7, sg = v => (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%";
         V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収で ${fmtT(-pmv)} 使った。` + (og != null ? `営業利益は ${fmtT(pop)} → ${fmtT(K.op)}（${sg(og)}）、` : "") + `営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? sg(g) : "—"}）。` + (low && g > .02 ? `ただし前の年は、営業CFが最終利益の${(pocf / pni).toFixed(2)}倍しかなく、在庫や売掛金の増加でお金が少なかった年。営業CFの増え方には、その戻りも入っているので、買収の効果は営業利益の伸びで見る。` : "") + (low && g > .02 ? "" : g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
       V(split ? "warn" : J.st, `<b>配当の安全性</b>：${msg}<table class="mt">${rows}</table>${has("chg") ? `<span class="muted small">現金（3か月以内の預金など）は1年で ${fmtS(K.chg)}。</span>` : ""}`, true);
@@ -793,7 +798,7 @@ function verdicts(id, K, C){
         : worse ? up + "売れ残りなら値引きや評価損で利益が減るおそれ" : X.da > lim ? `長め。${pharma ? "医薬品はもともと長い業種。" : "作るのに時間がかかる製品などでは普通なので、"}前の年より延びていないかで見る` : "長くない。在庫にお金が寝ていない")); }
     if (has("gw") && own > 0){ const r = K.gw / own, gr = rowOf("c5", /のれん|営業権/), gn = gr ? gr.n : "のれん";
       V(r > .2 ? "warn" : "ok", `${gn === "のれん" ? "のれん" : `のれん（この表では「${esc(gn)}」）`} ${fmtT(K.gw)} ÷ 自己資本 ${fmtT(own)} = <b>${pct(r)}</b>。会社を買ったときに、相手の純資産より多く払った分。` + (r > .2 ? "大きい。買った会社がうまくいかず減損が出ると、最終利益が大きく減り、配当に影響することがある" : "小さい。減損が出ても影響は小さい")); }
-    if (has("sales", "ta") && K.ta > 0){ const t = K.sales / K.ta; let pt = null; if (prevOk()){ try { const pk = calcAll(O.prev.d.rows).K; if (pk.sales > 0 && pk.ta > 0) pt = pk.sales / pk.ta; } catch(e) {} }
+    if (has("sales", "ta") && K.ta > 0){ const t = K.sales / K.ta; let pt = null; if (prevOk()){ try { const pk = prevCalc().K; if (pk.sales > 0 && pk.ta > 0) pt = pk.sales / pk.ta; } catch(e) {} }
       V(pt != null && t < pt * .9 ? "warn" : "na", `${tm("tat")} = 売上 ${fmtT(K.sales)} ÷ 資産合計 ${fmtT(K.ta)} = <b>${t.toFixed(2)}回</b>。1年の売上が資産の${t.toFixed(2)}倍。高いほど、少ない資産で多く売れている。工場や土地を多く持つ業種は低く、小売や商社は高い。` + (pt != null ? `前の年は${pt.toFixed(2)}回で、` + (t < pt * .9 ? "1割以上下がった。資産の増え方に売上が追いついていない" : t > pt * 1.1 ? "1割以上上がった。資産をより効率よく使えている" : "大きくは変わらない") : "前の年の図があると、変化を見られる")); }
   }
   if (id === "c6"){ const FN = finInfo(C);
@@ -805,14 +810,14 @@ function verdicts(id, K, C){
     if (has("cash", "cl") && K.cl > 0 && K.recv != null){ const sec = sumBy("c5", /^有価証券$/) || 0, q = (K.cash + K.recv + sec) / K.cl, ir = K.inv != null && has("ca") && K.ca > 0 ? K.inv / K.ca : null;
       const est = ((C && C.out.c5) || []).some(r => r.val != null && ESTATE_RE.test(r.n));
       V(q >= 1 ? "ok" : est ? "na" : "warn", `${tm("quick")} = （${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} ＋ 営業債権 ${fmtT(K.recv)}${sec ? ` ＋ 有価証券 ${fmtT(sec)}` : ""}） ÷ 流動負債 ${fmtT(K.cl)} = <b>${Math.round(q * 100)}%</b>（100%以上で○）。` + (q >= 1 ? "在庫を売らなくても、手元のお金と売掛金で1年以内の支払いをまかなえる" : est ? "在庫を売らないと、1年以内の支払いをまかなえない。住宅・不動産会社は売るための土地や建物を在庫に持つので、もともと低い。在庫が売れているかを⑤の在庫の日数で確かめる" : "在庫を売るか新しく借りないと、1年以内の支払いをまかなえない") + (ir != null && ir >= .3 ? `。流動資産の${pct(ir)}が在庫なので、流動比率より当座比率のほうが実際の余裕に近い` : "")); }
-    if (own > 0 && has("ni")){ let po = null; if (prevOk()){ try { const pk = calcAll(O.prev.d.rows).K, x = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (x > 0) po = x; } catch(e) {} }
+    if (own > 0 && has("ni")){ let po = null; if (prevOk()){ try { const pk = prevCalc().K, x = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (x > 0) po = x; } catch(e) {} }
       const base = po != null ? (own + po) / 2 : own, r = K.ni / base;
       V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `${tm("roe")} = 最終利益 ${fmtT(K.ni)} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図と比べられないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "") + (po != null && K.ni > 0 && Math.abs(K.ni / own - r) >= .001 ? `<br><span class="muted small">期末の自己資本で割ると${pct(K.ni / own)}（下のROEの分解はこちら）。1年で自己資本が${own > po ? "増えた" : "減った"}ほど、平均で割ったほうが${own > po ? "高く" : "低く"}なる</span>` : "")); }
     // ROEを3つに分ける（期末の数字）：最終利益率 × 総資産回転率 × （資産 ÷ 自己資本）。前の年の図があれば、変わった原因を出す
     if (own > 0 && has("ni", "sales", "ta") && K.ni > 0 && K.sales > 0 && K.ta > 0){
       const f = (ni, sl, ta, ow) => [ni / sl, sl / ta, ta / ow, ni / ow], a = f(K.ni, K.sales, K.ta, own);
       const tx = x => `${tm("nim")} ${pct(x[0])} × ${tm("tat")} ${x[1].toFixed(2)}回 × ${tm("lev")} ${x[2].toFixed(2)}倍 ＝ ${tm("roe")} ${pct(x[3])}`;
-      let b = null, pd = null; if (prevOk()){ try { const pk = calcAll(O.prev.d.rows).K; pd = pk.debt != null ? pk.debt : 0; const po = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (po > 0 && pk.ni > 0 && pk.sales > 0 && pk.ta > 0) b = f(pk.ni, pk.sales, pk.ta, po); } catch(e) {} }
+      let b = null, pd = null; if (prevOk()){ try { const pk = prevCalc().K; pd = pk.debt != null ? pk.debt : 0; const po = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (po > 0 && pk.ni > 0 && pk.sales > 0 && pk.ta > 0) b = f(pk.ni, pk.sales, pk.ta, po); } catch(e) {} }
       if (!b) V("na", `<b>ROEの分解</b>（期末の数字）：${tx(a)}<br><span class="muted small">前の年の図があると、ROEが変わった原因が分かる</span>`);
       else { const NM = ["利益率", "総資産回転率", "負債を使う度合い（資産 ÷ 自己資本）"], c = [0, 1, 2].map(i => Math.log(a[i] / b[i])), m = [0, 1, 2].reduce((x, i) => Math.abs(c[i]) > Math.abs(c[x]) ? i : x, 0), dd = a[3] - b[3], up = dd > 0;
         const st = Math.abs(dd) < .005 ? ["na", "ROEはほぼ変わらない"]
@@ -972,11 +977,11 @@ function mets(C){
     ["net", "現金 − 有利子負債 − 預かり金", ok(K.cash != null && K.debt != null ? K.cash - K.debt - (sb("c6", AZU_RE) || 0) : null), 1, M]
   ];
 }
-function compareHtml(){
+function compareHtml(C){
   const box = document.getElementById("cmp"); if (!box) return;
   const pv = prevOk() && O.prev.d.rows.c1 ? O.prev : null;
   if (!pv){ box.innerHTML = '<p class="empty">同じ銘柄の前の決算期の図を作ると、ここで前の年と比べられます（「決算を読む」で決算期を分けて作る）。</p>'; return; }
-  const now = mets(calcAll()), old = mets(calcAll(pv.d.rows)), f = (v, t, k) => v == null ? "—" : k === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : t === "pct" ? pct(v) : t === "day" ? Math.round(v) + "日" : t === "x" ? v.toFixed(2) + "倍" : fmtT(v);
+  const now = mets(C || calcAll()), old = mets(prevCalc()), f = (v, t, k) => v == null ? "—" : k === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : t === "pct" ? pct(v) : t === "day" ? Math.round(v) + "日" : t === "x" ? v.toFixed(2) + "倍" : fmtT(v);
   const rows = now.map((m, i) => { const o = old[i][2], n = m[2]; if (o == null && n == null) return "";
     let ch = "", cls = ""; if (o != null && n != null){ const d0 = n - o, d = Math.abs(d0) < 1e-9 ? 0 : d0;
       const sg = x => x > 0 ? "+" : x < 0 ? "−" : "±"; ch = m[4] === "amt" ? (o < 0 && n > 0 ? "プラスに" : o > 0 && n < 0 ? "マイナスに" : o ? `${sg(d)}${Math.round(Math.abs(d / Math.abs(o)) * 100)}%` : "") : m[4] === "pct" ? `${Math.abs(d) < .0005 ? "±" : sg(d)}${(Math.abs(d) * 100).toFixed(1)}pt` : m[4] === "day" ? `${Math.round(Math.abs(d)) ? sg(d) : "±"}${Math.round(Math.abs(d))}日` : `${Math.abs(d) < .005 ? "±" : sg(d)}${Math.abs(d).toFixed(2)}`;
@@ -1007,12 +1012,14 @@ function applyFold(id){
       const c = div.querySelector("[data-calc]"); if (c) c.textContent = shut ? `${cnt[i]}行を閉じています` : ""; } });
 }
 function refresh(C = calcAll()){
-  DRAW_NI = C.K.ni || 0; YOY = {}; Object.keys(C.out).forEach(id => { YOY[id] = yoyCard(id, C.out[id], C.K.ni); });
-  compareHtml();
+  CUR_K = C.K; DRAW_NI = C.K.ni || 0; YOY = {}; Object.keys(C.out).forEach(id => { YOY[id] = yoyCard(id, C.out[id], C.K.ni); });
+  compareHtml(C);
   const LL = linkAll(C); renderLinks(LL);
+  // 図の幅は、書き換える前にまとめて読む（書き換えるたびに読むと、そのたびに画面の配置を計算し直して遅くなる）
+  const CW = {}; for (const [id] of CARDS){ const b = document.getElementById(`ch-${id}`); CW[id] = b ? b.clientWidth : null; }
   for (const [id] of CARDS){
     const SC = id === "c2" ? stepCalc(C.K, C) : null;
-    draw(document.getElementById(`ch-${id}`), C.out[id], SC ? [{v:SC.exp, label:"目安（営業利益×0.7" + (SC.share < .999 ? "×親会社の取り分" : "") + "）", color:"var(--bad)"}, {v:SC.core, label:"実力の目安（毎年ある分も足す）", color:"var(--ok)"}] : []);
+    draw(document.getElementById(`ch-${id}`), C.out[id], SC ? [{v:SC.exp, label:"目安（営業利益×0.7" + (SC.share < .999 ? "×親会社の取り分" : "") + "）", color:"var(--bad)"}, {v:SC.core, label:"実力の目安（毎年ある分も足す）", color:"var(--ok)"}] : [], CW[id]);
     const vs = verdicts(id, C.K, C);
     const one = ([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`;
     const top = vs.filter(v => v[3] || v[0] === "bad" || v[0] === "warn"), rest = vs.filter(v => !(v[3] || v[0] === "bad" || v[0] === "warn"));
@@ -1086,7 +1093,7 @@ function startDrag(ev, div, id, from){
 // 入れた数字・合計・判定を文字にしてコピー（Claudeに見せる用）
 function asText(){
   const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : STD === "u" ? "米国基準" : "日本基準"}　単位：${uName()}`];
-  if (prevOk()){ const a = mets(calcAll(O.prev.d.rows)), b = mets(calcAll()); L.push("", `■ 前の決算期（${O.prev.fy || ""}）と比べる`);
+  if (prevOk()){ const a = mets(prevCalc()), b = mets(calcAll()); L.push("", `■ 前の決算期（${O.prev.fy || ""}）と比べる`);
     b.forEach((m, i) => { if (m[2] == null && a[i][2] == null) return; const f = v => v == null ? "—" : m[0] === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : m[4] === "pct" ? pct(v) : m[4] === "day" ? Math.round(v) + "日" : m[4] === "x" ? v.toFixed(2) + "倍" : fmtT(v); L.push(`${m[1]}：${f(a[i][2])} → ${f(m[2])}`); }); }
   for (const [id, t] of CARDS){
     L.push("", "■ " + (t[STD] || t.j));
