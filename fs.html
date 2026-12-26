@@ -520,6 +520,11 @@ const fmtT = v => { const x = inU(v); return (x < 0 ? "−" : "") + nf(Math.abs(
 const uName = () => UNIT === "k" ? "千円" : UNIT === "m" ? "百万円" : "億円";
 const pct = v => (v * 100).toFixed(1) + "%";
 
+// 行の役割（売上高・売上原価など）が決まっていない行は、名前から役割を推し量る。業種によって呼び方が違うため（例：営業収入・営業収益・営業支出）。
+// 同じ表に、その役割が決まった行があるときは使わない
+const KIN = {c1:[[/^(売上高|営業収入|営業収益|売上収益|営業総収入|売上高合計|営業収益合計|営業収入合計)$/, "sales", "a"], [/^(売上原価|営業支出|営業原価|売上原価合計|営業支出合計|営業原価合計)$/, "cogs", "s"], [/^(販売費及び一般管理費|一般管理費|販管費)(合計)?$/, "sga", "sg"]]};
+const kOf = (id, r, rs) => { if (r.k) return r.k; const L = KIN[id]; if (!L) return null; const n = String(r.n || "").replace(/[\s　]/g, "").replace(/（合計）|（小計）/g, "");
+  for (const [re, k, ts] of L) if (re.test(n) && ts.includes(r.t) && !rs.some(x => x.k === k)) return k; return null; };
 // 計算：行ごとに、棒の始まり(a)と終わり(b)
 function calcAll(RW = ROWS){
   const K = {}, out = {};
@@ -534,7 +539,7 @@ function calcAll(RW = ROWS){
       if (r.t === "c"){ const v = K[r.from] ?? 0; run = v; nRun = 1; G = []; return {...r, val:v, a:0, b:v, has:K[r.from] != null}; }
       if (r.t === "a" || r.t === "s"){
         const v = r.v == null ? null : r.t === "s" ? (absS(r) ? -Math.abs(r.v) : -r.v) : r.v; const a = run;
-        if (v != null){ run += v; nRun++; G.forEach(x => { x.sum += v; x.n++; if (r.t === "s") x.nS++; }); if (r.k) setK(r.k, v, true); if (isDebtRow(id, r)){ K.debt = (K.debt || 0) + v; (K.debtRows = K.debtRows || []).push([r.n, v]); } }
+        if (v != null){ run += v; nRun++; G.forEach(x => { x.sum += v; x.n++; if (r.t === "s") x.nS++; }); { const kk = kOf(id, r, rs); if (kk) setK(kk, v, true); } if (isDebtRow(id, r)){ K.debt = (K.debt || 0) + v; (K.debtRows = K.debtRows || []).push([r.n, v]); } }
         return {...r, val:v, a, b:run, lv:G.length}; }
       const has = rs.some(x => (x.t === "a" || x.t === "s") && x.v != null) || rs.some(x => x.t === "c" && K[x.from] != null);
       const top = r.t === "g" ? G[G.length - 1] : null, gs = top ? top.sum : 0, gn = top ? top.n : 0, gS = top ? top.nS : 0;
@@ -542,7 +547,7 @@ function calcAll(RW = ROWS){
       // 確認に入れた決算短信の合計が、端数の差の範囲で合っていれば、決算短信の数字を正しい値として次に引き継ぐ
       if (r.chk != null){ const cv = neg ? -Math.abs(r.chk) : r.chk;
         if (Math.abs(v - cv) >= 0.005 && Math.abs(v - cv) <= cnt * 0.01 + 1e-9){ const d = cv - v; calcv = v; run += d; if (r.t === "g") G.forEach(x => { x.sum += d; }); v = cv; } }
-      if (r.k && has) setK(r.k, v);
+      { const kk = kOf(id, r, rs); if (kk && has) setK(kk, v); }
       const lv = G.length; if (top && top.lvl === 2) G.pop();
       return {...r, val:v, calcv, neg, cnt, a:r.t === "r" ? 0 : run - v, b:run, lv:r.t === "g" ? lv - 1 : 0};
     });
