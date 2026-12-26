@@ -1322,7 +1322,8 @@ function fsSumHtml(r, label){
   return `<div class="fssum"><p style="margin:0 0 4px"><b>${esc(label || r.period || "")}</b> ${head}</p>${sm && sm.top && sm.top.length ? `<ul class="small" style="margin:0 0 6px;padding-left:1.2em">${sm.top.map(x => { const st = Array.isArray(x) ? x[0] : x.s, t = Array.isArray(x) ? x[1] : x.t; return `<li><span class="chip tiny ${st}">${st === "bad" ? "×" : "△"}</span> ${esc(t)}</li>`; }).join("")}</ul>` : ""}<button class="btn sm" type="button" data-fsfig="study" data-fsid="${esc(r.id)}">図を見る・数字を直す</button></div>`;
 }
 // 決算短信の図の主な数字 → 数値タブの欄（どれも百万円。自己資本比率は%）
-function fsPairs(k){ const L = [["sales", k.sales, "売上高"], ["op", k.op, "営業利益"], ["netIncome", k.ni, "純利益"], ["equity", k.own, "自己資本"], ["eq", k.own != null && k.ta ? Math.round(k.own / k.ta * 1000) / 10 : null, "自己資本比率"], ["cash", k.cash, "現金及び預金"], ["debt", k.debt, "有利子負債"], ["opcf", k.ocf, "営業CF"], ["invcf", k.icf, "投資CF"], ["divTotal", k.div, "配当金総額"]];
+// 決算短信の図から数値タブへ入れる組み合わせ。配当金総額は入れない（図にあるのはキャッシュ・フロー計算書の「配当金の支払額」で、前の年の期末配当と今年の中間配当が混ざった数字。その年の配当金総額は決算短信1ページ目の「配当の状況」にある）
+function fsPairs(k){ const L = [["sales", k.sales, "売上高"], ["op", k.op, "営業利益"], ["netIncome", k.ni, "純利益"], ["equity", k.own, "自己資本"], ["eq", k.own != null && k.ta ? Math.round(k.own / k.ta * 1000) / 10 : null, "自己資本比率"], ["cash", k.cash, "現金及び預金"], ["debt", k.debt, "有利子負債"], ["opcf", k.ocf, "営業CF"], ["invcf", k.icf, "投資CF"]];
   return L.filter(x => x[1] != null && isFinite(x[1])); }
 function studyForYear(code, Y){ const pk = reviewPk(code, Y); return studyList(code).find(r => pkOf(r, code) === pk) || studyList(code).find(r => r.year === Y) || null; }
 // 決算短信の図の判定にも、ざっと見る・本レビューと同じ基準（設定と業種別の基準）を使う

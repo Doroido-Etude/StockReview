@@ -448,7 +448,8 @@ const RUNYO_RE = /定期預金|投資(有価証券)?の(取得|売却|償還)|�
 // 在庫（住宅・不動産会社の、売るための土地や建物も在庫）
 const INV_RE = /棚卸資産|商品及び製品|^商品$|^製品$|仕掛品|原材料|貯蔵品|分譲|販売用不動産|仕掛販売用|未成工事支出金|開発事業等支出金/, ESTATE_RE = /分譲|販売用不動産|仕掛販売用|開発事業等支出金/;
 const KIND_REC = /受取利息|受取配当|支払利息|持分法|金融収益|金融費用|賃貸|受取ロイヤリ|手数料|雑収入|雑損失|^その他/;
-function recKind(r, head){ if (/特別/.test(head || "")) return "one"; if (KIND_ONE.test(r.n)) return "one"; if (KIND_FX.test(r.n)) return "fx"; if (KIND_REC.test(r.n)) return "rec"; return "rec"; }
+// 項目の説明で「その年だけ」「毎年あるものではない」としたものは、1回きりとして扱う（説明と分類を食い違わせない）
+function recKind(r, head){ if (/特別/.test(head || "")) return "one"; if (KIND_ONE.test(r.n) || /その年だけ|毎年あるものではない|1回きり/.test(noteFor(r))) return "one"; if (KIND_FX.test(r.n)) return "fx"; if (KIND_REC.test(r.n)) return "rec"; return "rec"; }
 const KIND_JA = {rec:"毎年あることが多い", fx:"年によって大きく変わる（為替など）", one:"1回きりのことが多い"};
 // 判定で使う名前にそろえる
 const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf", fcfi:"fcf", f_div:"div", f_tsy:"tsy", f_leasei:"lease", f_lease:"lease", ffini:"ffin",
@@ -596,6 +597,9 @@ function calcAll(RW = ROWS){
 // ---- 図 ----
 const NS = "http://www.w3.org/2000/svg";
 const el = (tag, at, p) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; };
+// 目盛は入力の単位によらず、億・兆・万で読みやすく書く（中の数字は億円）
+const axFmt = t => { if (Math.abs(t) < 1e-9) return "0"; const a = Math.abs(t), sg = t < 0 ? "−" : "", tr = x => String(+x.toFixed(2));
+  return sg + (a >= 10000 ? tr(a / 10000) + "兆" : a >= 1 ? NF0.format(Math.round(a * 100) / 100) .replace(/^(\d+)$/, "$1") + "億" : NF0.format(Math.round(a * 10000)) + "万"); };
 const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
 const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; document.body.appendChild(tip);
 function draw(box, rows, marks = [], w){
@@ -613,7 +617,7 @@ function draw(box, rows, marks = [], w){
   const step = niceStep((hi - lo) / (narrow ? 3 : 5)), rowsBottom = top + show.length * rowH;
   for (let t = Math.ceil(lo / step) * step; t <= hi; t += step){
     el("line", {x1:X(t), x2:X(t), y1:top - 6, y2:rowsBottom + 2, class:Math.abs(t) < step / 1e6 ? "axis" : "grid"}, svg);
-    el("text", {x:X(t), y:top - 10, "text-anchor":"middle", class:"sub"}, svg).textContent = fmtT(t);
+    el("text", {x:X(t), y:top - 10, "text-anchor":"middle", class:"sub"}, svg).textContent = axFmt(t);
   }
   show.forEach((r, i) => {
     const y = top + i * rowH, isT = r.t === "r" || r.t === "c", isG = r.t === "g";
@@ -916,7 +920,7 @@ function build(){
   const first = !document.querySelector("details.inp"), openNow = new Set([...document.querySelectorAll("details.inp")].filter(d => d.open).map(d => d.closest("section").id)), sy = scrollY;
   document.getElementById("cards").innerHTML = CARDS.map(([id, t, d, src]) => `<section class="card" id="card-${id}">
       <h2>${t[STD] || t.j}</h2><p class="small">${d[STD] || d.j}</p><p class="small muted">入れる表：${src[STD] || src.j}</p>
-      <div class="legend"><span><i class="sw" style="background:var(--total)"></i>合計</span><span><i class="sw" style="background:var(--plus)"></i>足された</span><span><i class="sw" style="background:var(--minus)"></i>引かれた</span><span><i class="sw g"></i>小計</span><span>単位：${uName()}</span></div>
+      <div class="legend"><span><i class="sw" style="background:var(--total)"></i>合計</span><span><i class="sw" style="background:var(--plus)"></i>足された</span><span><i class="sw" style="background:var(--minus)"></i>引かれた</span><span><i class="sw g"></i>小計</span><span>数字の単位：${uName()}</span></div>
       <div class="chart" id="ch-${id}"></div>
       <div class="verdicts" id="v-${id}"></div>
       <details class="inp"${(ROWS[id] || []).some(r => r.v != null) ? "" : " open"}><summary>数字を入れる・直す</summary>
