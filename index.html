@@ -1290,7 +1290,7 @@ document.addEventListener("click", ev => {
     let dd = r.fs || {}; try { const k0 = JSON.parse(localStorage.getItem("kf_fs")); if (k0 && k0.code === code && k0.study === sid && (k0.dirty || fsCount(k0.d) > fsCount(dd))) dd = k0.d; } catch(e) {}
     // ほかの決算期の図の「行の並び」（数字は除く）。前の決算期を先頭に、新しい順
     const strip = rows => Object.fromEntries(Object.entries(rows).map(([c, rs]) => [c, (rs || []).map(x => { const y = {...x}; delete y.v; delete y.chk; return y; })]));
-    const others = [prev, ...withFs.filter(x => x !== prev).sort((a, b) => pkSort(pkOf(b, code)) < pkSort(pkOf(a, code)) ? -1 : 1)].filter(Boolean).slice(0, 8).map(x => ({fy:x.period || pkLabel(pkOf(x, code)) || "", std:x.fs.std || "", rows:strip(x.fs.rows)}));
+    const others = [prev, ...withFs.filter(x => x !== prev).sort((a, b) => pkSort(pkOf(b, code)) < pkSort(pkOf(a, code)) ? -1 : 1)].filter(Boolean).slice(0, 8).map(x => ({fy:x.period || pkLabel(pkOf(x, code)) || "", std:x.fs.std || "", unit:x.fsUnit || "", rows:strip(x.fs.rows)}));
     // 配当性向用：この決算期にあたる年の数値タブの配当金総額（百万円→図の億円）
     const Yd = cpk && /FY$/.test(cpk) ? yearKeys().find(Y => reviewPk(code, Y) === cpk) : null, ye = Yd ? ((S.years[Yd] || {}).entries || {})[code] || {} : {}, dtv = num(ye.divTotal);
     // 図の画面から決算期を切り替えるための一覧（新しい順）

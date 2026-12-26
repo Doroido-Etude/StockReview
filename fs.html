@@ -251,6 +251,15 @@ const CARDS = [
 ];
 // 行の名前から意味を出す（足した行や、名前を書き換えた行にも説明が出るように）
 const NAME_NOTE = [
+  [/(営業債権|売上債権|売掛金|受取手形|契約資産).*増減/, "売掛金（売ったのにまだ受け取っていない代金）の増減。売掛金が増えると、その分のお金がまだ入っていないので営業CFが減る（マイナスで出る）"],
+  [/(営業債務|仕入債務|買掛金|支払手形|工事未払金).*増減/, "買掛金（仕入れたのにまだ払っていない代金）の増減。買掛金が増えると、払うのを先に延ばした分だけ手元のお金が増える（プラスで出る）"],
+  [/(棚卸資産|たな卸資産|在庫).*増減/, "在庫の増減。在庫が増えると、そのぶんお金が在庫に変わっているので営業CFが減る"],
+  [/(前受金|契約負債|未成工事受入金).*増減/, "先に受け取った代金の増減。増えると、仕事の前にお金が入った分だけ営業CFが増える"],
+  [/(預り保証金|預り金|預かり金).*増減/, "預かっているお金の増減。増えるとお金は増えるが、いずれ返すお金"],
+  [/退職給付に係る(負債|資産).*増減/, "退職金のために積んだ分の増減。費用にしたがまだ払っていない分が増えると、営業CFが増える"],
+  [/引当金.*増減/, "将来払う予定の費用として積んだ分の増減。費用にしたがまだ払っていないので、増えると営業CFが増える"],
+  [/(未払金|未払費用).*増減/, "まだ払っていない費用の増減。増えると、払うのが先になった分だけ手元のお金が増える"],
+  [/未払.*消費税.*増減/, "預かった消費税のうち、まだ国に納めていない分の増減。増えると手元のお金が増えるが、いずれ納める"],
   // 会社のお金ではない預かり金・保証金
   [/受託販売預り金/, "お店に代わって売った商品の代金のうち、あとで出品したブランドに払う分。会社のお金ではないので、④⑤では現金から引いて見る"],
   [/オークション借勘定/, "オークションで買った人から受け取り、売った人にまだ払っていない代金。会社のお金ではないので、④⑤では現金から引いて見る"],
@@ -492,7 +501,7 @@ function switchPeriod(id){ const P = O.periods || [], nx = P.find(p => p.id === 
   const pv = P.find(p => p.id === nx.prevId), pd = get(pv);
   O.study = id; O.fy = nx.fy; O.d = get(nx) || {}; O.unit = unitOf(nx); O.divTotal = nx.divTotal; O.salesRef = nx.salesRef; O.dirty = false;
   O.prev = pd && pd.rows ? {fy:pv.fy, d:pd} : null;
-  O.others = [pv, ...P.filter(p => p !== pv && p.id !== id).sort((a, b) => a.ps < b.ps ? 1 : -1)].filter(p => p && get(p) && get(p).rows).slice(0, 8).map(p => ({fy:p.fy, std:get(p).std || "", rows:strip(get(p).rows)}));
+  O.others = [pv, ...P.filter(p => p !== pv && p.id !== id).sort((a, b) => a.ps < b.ps ? 1 : -1)].filter(p => p && get(p) && get(p).rows).slice(0, 8).map(p => ({fy:p.fy, std:get(p).std || "", unit:unitOf(p), rows:strip(get(p).rows)}));
   try { localStorage.setItem(KEY, JSON.stringify(O)); } catch(e) {}
   location.reload(); }
 // 行ごとの前の年の数字（行の名前で合わせる）
@@ -1202,7 +1211,8 @@ function inherit(x){
   const nr = clone(x.rows);
   Object.entries(nr).forEach(([c, rs]) => rs.forEach(r => { const k = c + "|" + r.t.replace(/[as]/, "x") + "|" + nm(r.n), q = moved[k]; if (q && q.length){ const o = q.shift(); if (o.v != null && (r.t === "a" || r.t === "s")) r.v = r.t === "s" && absS(r) ? Math.abs(o.v) : o.v; if (o.chk != null) r.chk = o.chk; } }));
   Object.values(moved).forEach(q => lost += q.length);
-  if (x.std && TPL[x.std]) STD = x.std; ROWS = nr; save(); build(); return lost; }
+  // 会計基準と入力の単位も引き継ぐ（中の数字は億円で持っているので、単位を変えても金額は変わらない）
+  if (x.std && TPL[x.std]) STD = x.std; if (x.unit === "k" || x.unit === "m") UNIT = x.unit; ROWS = nr; save(); build(); return lost; }
 if (OTH.length){
   document.getElementById("inhWrap").hidden = false;
   document.getElementById("inhSel").innerHTML = OTH.map((x, i) => `<option value="${i}">${esc(x.fy || "（決算期なし）")}${i === 0 && O.prev ? "（前の決算期）" : ""}</option>`).join("");
