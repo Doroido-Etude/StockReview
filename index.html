@@ -2619,7 +2619,7 @@ function peersBox(e){
   const ps = peersOf(e.code), pv = peersAvg(e), cd = peerCands(e), pp = e.peerPers || {};
   return `<div class="peers"><div class="peerhd"><b>比べる会社</b>${pv ? `<span class="small">PERの平均 <b>${esc(fmt(pv.per))}倍</b>（${pv.n}社）</span>` : ""}</div>
     ${ps.map(p => `<div class="peerrow"><span class="pn">${esc(p.name || (jpx(p.code) || {}).name || p.code)} <span class="muted small">${esc(p.code)}</span></span>
-      <a class="small" href="https://finance.yahoo.co.jp/quote/${encodeURIComponent(p.code)}.T" target="_blank" rel="noopener">PERを見る ↗</a>
+      <a class="small" href="https://the-shashi.com/tse/${encodeURIComponent(p.code)}/financials/summary/" target="_blank" rel="noopener">PERを見る ↗</a>
       <label class="pper">PER<input type="number" step="any" inputmode="decimal" data-pper="${esc(p.code)}" value="${esc(pp[p.code] ?? "")}">倍</label>
       <button class="x" data-pdel="${esc(p.code)}" title="外す" aria-label="外す">×</button></div>`).join("")}
     ${cd.length ? `<div class="peercand"><span class="small muted">候補</span>${cd.map(x => `<button class="pc" data-padd="${esc(x.code)}">＋ ${esc(x.name)}</button>`).join("")}</div>` : ""}
