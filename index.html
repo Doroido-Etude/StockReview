@@ -1169,8 +1169,8 @@ function debounce(key, fn, ms = 600){ clearTimeout(timers[key]); setSaving("未�
 function flushSaves(){ let p = null; for (const k of Object.keys(pendFns)){ clearTimeout(timers[k]); const fn = pendFns[k]; delete pendFns[k]; p = queue(async () => { await fn(); setSaving(S.live ? "保存済み" : "この表示では保存されません"); }); } return p || Promise.resolve(); }
 const canWrite = () => S.live && !S.readOnly;
 function saveEntry(code){ noteChange(); const y = S.year, doc = S.years[y]; if (!doc) return; const body = JSON.parse(JSON.stringify(doc.entries[code]));
-  debounce("e:" + y + ":" + code, async () => { if (canWrite()) await S.db.doc("years/" + y).update({entries:{[code]: body}}); }); }
-function saveYearFields(fields){ noteChange(); const y = S.year; debounce("y:" + y + ":" + Object.keys(fields).join(","), async () => { if (canWrite()) await S.db.doc("years/" + y).update(fields); }); }
+  debounce("e:" + y + ":" + code, async () => { if (canWrite()) await S.db.doc("years/" + y).replace({entries:{[code]: body}}, [["entries", code]]); }); }
+function saveYearFields(fields){ noteChange(); const y = S.year; debounce("y:" + y + ":" + Object.keys(fields).join(","), async () => { if (canWrite()) await S.db.doc("years/" + y).replace(fields, Object.keys(fields)); }); }
 async function saveWholeYear(y){ noteChange(); if (!canWrite()) return; await queue(() => S.db.doc("years/" + y).set(JSON.parse(JSON.stringify(S.years[y])))); setSaving("保存済み"); }
 function saveWatch(code){ noteChange(); const body = JSON.parse(JSON.stringify(S.watch[code])); debounce("w:" + code, async () => { if (canWrite()) await S.db.doc("watch/" + code).set(body); }); }
 function saveResearch(code){ noteChange(); const body = JSON.parse(JSON.stringify(S.research[code] || {})); debounce("r:" + code, async () => { if (canWrite()) await S.db.doc("research/" + code).set(body); }); }
@@ -1233,6 +1233,8 @@ function fsAdapter(fs, uid){
     doc(path){ const r = fs.doc(base + path); return {
       set:body => r.set(body),
       update:body => r.set(body, {merge:true}),   // 入れ子の中身も合わせて書く（これまでの update と同じ動き）
+      // 指定した欄だけを丸ごと置きかえる（merge だと入れ子の中で消した項目が残り、読み込み直すと戻ってしまう）
+      replace:(body, paths) => r.set(body, {mergeFields:paths.map(x => Array.isArray(x) ? new firebase.firestore.FieldPath(...x) : x)}),
       delete:() => r.delete(),
       onSnapshot:(fn, err) => r.onSnapshot(d => fn(wrapDoc(d)), err)}; },
     collection(col){ const r = fs.collection(base + col); return {
@@ -2615,9 +2617,10 @@ function tsec(sec, vals, attr, on, y, flat){
   return `<div class="${sec.aside ? "aside" : "tsec"}"${edit ? ` data-sk="${key}"` : ""}>${head}${prevBox}${hint}${calcBox}${body}${sec.note ? `<p class="note">${esc(sec.note)}</p>` : ""}</div>`;
 }
 function needLevel(r, isW){ return isW ? "new" : (r.s.judge !== "ok" || r.e.wantMore) ? "deep" : "light"; }
+function pavgHtml(pv){ return pv ? `PERの平均 <b>${esc(fmt(pv.per))}倍</b>（${pv.n}社）` : ""; }
 function peersBox(e){
   const ps = peersOf(e.code), pv = peersAvg(e), cd = peerCands(e), pp = e.peerPers || {};
-  return `<div class="peers"><div class="peerhd"><b>比べる会社</b>${pv ? `<span class="small">PERの平均 <b>${esc(fmt(pv.per))}倍</b>（${pv.n}社）</span>` : ""}</div>
+  return `<div class="peers"><div class="peerhd"><b>比べる会社</b><span class="small pavg">${pavgHtml(pv)}</span></div>
     ${ps.map(p => `<div class="peerrow"><span class="pn">${esc(p.name || (jpx(p.code) || {}).name || p.code)} <span class="muted small">${esc(p.code)}</span></span>
       <a class="small" href="https://the-shashi.com/tse/${encodeURIComponent(p.code)}/financials/summary/" target="_blank" rel="noopener">PERを見る ↗</a>
       <label class="pper">PER<input type="number" step="any" inputmode="decimal" data-pper="${esc(p.code)}" value="${esc(pp[p.code] ?? "")}">倍</label>
@@ -3023,7 +3026,7 @@ function bindDrawer(){
   root.querySelectorAll("[data-pdel]").forEach(b => b.addEventListener("click", () => { const rs = S.research[code] || {};
     rs.peers = (rs.peers || []).filter(p => p && normCode(p.code) !== normCode(b.dataset.pdel)); saveResearch(code); render(); renderDrawer(); }));
   root.querySelectorAll("[data-pper]").forEach(inp => inp.addEventListener("input", () => { const raw = ctxRaw(); if (!raw) return;
-    const m = {...(raw.peerPers || {})}; const v = num(inp.value); if (v == null) delete m[inp.dataset.pper]; else m[inp.dataset.pper] = v; raw.peerPers = m; ctxSave(); }));
+    const m = {...(raw.peerPers || {})}; const v = num(inp.value); if (v == null) delete m[inp.dataset.pper]; else m[inp.dataset.pper] = v; raw.peerPers = m; ctxSave(); const pa = inp.closest(".peers")?.querySelector(".pavg"); if (pa) pa.innerHTML = pavgHtml(peersAvg({...raw, code:S.sel.code})); }));
   root.querySelectorAll("[data-rs]").forEach(inp => inp.addEventListener("input", () => {
     const [sid, k] = inp.dataset.rs.split("."); const rs = S.research[code] = S.research[code] || {}; rs[sid] = {...(rs[sid] || {}), [k]: inp.value}; saveResearch(code); }));
   root.querySelectorAll("[data-fac]").forEach(b => b.addEventListener("click", () => { const mm = S.memos[code] = {...(S.memos[code] || {})}, f = {...(mm.fac || {})};
@@ -3201,7 +3204,7 @@ function bindMain(){
     toast("削除しました（すぐなら「1つ前に戻す」で戻せます）"); }));
   m.querySelectorAll("details[data-archsec]").forEach(d => d.addEventListener("toggle", () => { S.archOpen = {...(S.archOpen || {}), [d.dataset.archsec]: d.open}; }));
   ["received","hdy","topix","period"].forEach(k => { const el = $("#b_" + k, m); if (!el) return;
-    el.addEventListener("input", ev => { const doc = curDoc(); doc.bench = doc.bench || {}; doc.bench[k] = k === "period" ? ev.target.value : num(ev.target.value); saveYearFields({bench:{[k]: doc.bench[k]}}); });
+    el.addEventListener("input", ev => { const doc = curDoc(); doc.bench = doc.bench || {}; doc.bench[k] = k === "period" ? ev.target.value : num(ev.target.value); saveYearFields({bench:doc.bench}); });
     el.addEventListener("change", () => setTimeout(() => { if (!editing()) render(); }, 0)); });
   $("#wAdd", m)?.addEventListener("click", () => { const raw = normCode($("#wCode", m).value); if (!raw){ toast("コードを入れてください"); return; }
     const code = safeId(raw);
@@ -3235,7 +3238,7 @@ function bindMain(){
       const a = num(doc.bench[ix + "S"]), z = num(doc.bench[ix + "N"]), d = num(doc.bench[ix + "D"]) || 0;
       const r = a && z != null ? Math.round(((z + d) / a - 1) * 1000) / 10 : null; const out = $("#ix_" + ix + "R", m); if (out) out.textContent = r == null ? "—" : pct(r, 1, true);
       const fields = {[ix + p]: doc.bench[ix + p]}; if (r != null){ doc.bench[ix] = r; fields[ix] = r; const bi = $("#b_" + ix, m); if (bi) bi.value = r; }
-      saveYearFields({bench:fields}); });
+      saveYearFields({bench:doc.bench}); });
     el.addEventListener("change", () => setTimeout(() => { if (!editing()) render(); }, 0)); }));
   Object.keys(DEFAULT_SETTINGS).forEach(k => { const el = $("#s_" + k, m); if (!el) return;
     el.addEventListener("input", ev => { const v = num(ev.target.value); if (v == null) return; S.settings[k] = v; saveSettings(); });
