@@ -866,6 +866,9 @@ addEventListener("scroll", () => tip.hidden = true, {passive:true});
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-fin]"); if (!b) return; FIN = {...FIN, on:b.dataset.fin === "1"}; save(); refresh(); });
 // 配当性向を、実際の最終利益で見るか、ふだんの年の最終利益（その年だけの損益を除いた額）で見るかの切り替え
 let NI_MODE = "act";
+// 判定の「問題なし」のまとまりを開いたまま、ボタンで判定を描き直しても閉じないよう覚えておく
+const REST_OPEN = new Set();
+document.addEventListener("toggle", ev => { const d = ev.target; if (!d.matches || !d.matches("details.vrest") || !d.dataset.vid) return; if (d.open) REST_OPEN.add(d.dataset.vid); else REST_OPEN.delete(d.dataset.vid); }, true);
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-nim]"); if (!b) return; NI_MODE = b.dataset.nim; refresh(); });
 document.addEventListener("change", ev => { if (!ev.target || ev.target.id !== "finDebt") return; const v = toNum(ev.target.value); FIN = {...FIN}; if (v == null || !(v > 0)) delete FIN.debt; else FIN.debt = fromU(v); save(); refresh(); });
 // 判定文の中の言葉：カーソルを当てる（スマホは押す）と、式と意味を出す
@@ -1280,7 +1283,7 @@ function refresh(C = calcAll()){
     const vs = verdicts(id, C.K, C);
     const one = ([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`;
     const top = vs.filter(v => v[3] || v[0] === "bad" || v[0] === "warn"), rest = vs.filter(v => !(v[3] || v[0] === "bad" || v[0] === "warn"));
-    document.getElementById("v-" + id).innerHTML = !vs.length ? one(["na","—","数字を入れると判定が出ます"]) : top.map(one).join("") + (rest.length ? `<details class="vrest"${top.length ? "" : " open"}><summary>${rest.some(v => v[0] === "ok") ? `○ 問題なし ${rest.filter(v => v[0] === "ok").length}件` : ""}${rest.some(v => v[0] === "na") ? `${rest.some(v => v[0] === "ok") ? "・" : ""}参考 ${rest.filter(v => v[0] === "na").length}件` : ""}</summary><div class="verdicts" style="margin-top:6px">${rest.map(one).join("")}</div></details>` : "");
+    document.getElementById("v-" + id).innerHTML = !vs.length ? one(["na","—","数字を入れると判定が出ます"]) : top.map(one).join("") + (rest.length ? `<details class="vrest" data-vid="${id}"${!top.length || REST_OPEN.has(id) ? " open" : ""}><summary>${rest.some(v => v[0] === "ok") ? `○ 問題なし ${rest.filter(v => v[0] === "ok").length}件` : ""}${rest.some(v => v[0] === "na") ? `${rest.some(v => v[0] === "ok") ? "・" : ""}参考 ${rest.filter(v => v[0] === "na").length}件` : ""}</summary><div class="verdicts" style="margin-top:6px">${rest.map(one).join("")}</div></details>` : "");
     document.querySelectorAll(`.r[data-id="${id}"]`).forEach(div => { const r = C.out[id][+div.dataset.i], c = div.querySelector("[data-calc]"); if (!r || !c) return;
       const ind = (r.t === "a" || r.t === "s") ? Math.max(0, (r.lv || 1) - 1) * 18 : r.t === "g" ? (r.lv || 0) * 18 : r.t === "h2" ? 9 : 0, ni = div.querySelector('[data-a="n"]');
       const nt = ni && ni.parentElement.classList.contains("nm") ? ni.parentElement : ni;
