@@ -1325,7 +1325,10 @@ function fsSumHtml(r, label){
 }
 // 決算短信の図の主な数字 → 数値タブの欄（どれも百万円。自己資本比率は%）
 // 決算短信の図から数値タブへ入れる組み合わせ。配当金総額は入れない（図にあるのはキャッシュ・フロー計算書の「配当金の支払額」で、前の年の期末配当と今年の中間配当が混ざった数字。その年の配当金総額は決算短信1ページ目の「配当の状況」にある）
-function fsPairs(k){ const L = [["sales", k.sales, "売上高"], ["op", k.op, "営業利益"], ["netIncome", k.ni, "純利益"], ["equity", k.own, "自己資本"], ["eq", k.own != null && k.ta ? Math.round(k.own / k.ta * 1000) / 10 : null, "自己資本比率"], ["cash", k.cash, "現金及び預金"], ["debt", k.debt, "有利子負債"], ["opcf", k.ocf, "営業CF"], ["invcf", k.icf, "投資CF"]];
+// 銀行・保険・証券などは、数値タブの欄の意味が事業会社と違う（業務粗利益・規制上の自己資本比率など）ので、意味が同じ欄だけ図から入れる
+function fsPairs(k, e){ const fk = e ? finKind(e) : null;
+  if (fk){ const F = [["netIncome", k.ni, "純利益"], ["equity", k.own, "自己資本"]]; if (fk === "ins") F.push(["op", k.ord, "経常利益"]); if (fk === "sec") F.push(["op", k.op, "営業利益"]); return F.filter(x => x[1] != null && isFinite(x[1])); }
+  const L = [["sales", k.sales, "売上高"], ["op", k.op, "営業利益"], ["netIncome", k.ni, "純利益"], ["equity", k.own, "自己資本"], ["eq", k.own != null && k.ta ? Math.round(k.own / k.ta * 1000) / 10 : null, "自己資本比率"], ["cash", k.cash, "現金及び預金"], ["debt", k.debt, "有利子負債"], ["opcf", k.ocf, "営業CF"], ["invcf", k.icf, "投資CF"]];
   return L.filter(x => x[1] != null && isFinite(x[1])); }
 function studyForYear(code, Y){ const pk = reviewPk(code, Y); return studyList(code).find(r => pkOf(r, code) === pk) || studyList(code).find(r => r.year === Y) || null; }
 // 決算短信の図の判定にも、ざっと見る・本レビューと同じ基準（設定と業種別の基準）を使う
@@ -2797,7 +2800,12 @@ function renderDrawer(){
     // この年の決算短信の図の数字を、数値タブに入れる
     const fsFill = (() => { if (isW || S.readOnly) return ""; const r = studyForYear(e.code, S.year), k = r && r.fs && r.fs.k; if (!r) return "";
       if (!k || !k.sales) return fsCount(r.fs) ? `<div class="dsec"><p class="small" style="margin:0">「${esc(r.period || "")}」の決算短信の図を一度開き直すと、図の数字をここに入れられるようになります。</p></div>` : "";
-      const pairs = fsPairs(k), diff = pairs.filter(([f, v]) => num(e[f]) != null && Math.abs(num(e[f]) - v) > (f === "eq" ? 0.05 : 0.5)), empty = pairs.filter(([f]) => num(e[f]) == null);
+      const pairs = fsPairs(k, e);
+      // 図から入れた欄（自分で書き換えていないもの）は、図の数字が変わったら裏で合わせる
+      { const raw = ctxRaw(), au = raw && raw._fsAuto; if (raw && au){ let ch = 0; const na = {...au};
+        pairs.forEach(([f, v]) => { if (na[f] == null) return; if (num(raw[f]) !== na[f]){ delete na[f]; ch++; return; } if (v !== na[f]){ raw[f] = v; e[f] = v; na[f] = v; ch++; } });
+        if (ch){ raw._fsAuto = na; ctxSave(); setTimeout(() => { render(); renderDrawer(); }, 0); } } }
+      const diff = pairs.filter(([f, v]) => num(e[f]) != null && Math.abs(num(e[f]) - v) > (f === "eq" ? 0.05 : 0.5)), empty = pairs.filter(([f]) => num(e[f]) == null);
       if (!diff.length && !empty.length) return "";
       return `<div class="dsec"><h4>決算短信の図から入れる<span class="small" style="font-weight:400">「${esc(r.period || "")}」の図</span></h4>
         <p class="small" style="margin:0 0 6px">${empty.length ? `空いている欄 ${empty.length}つ（${empty.map(([f, , l]) => l).join("・")}）` : ""}${empty.length && diff.length ? "、" : ""}${diff.length ? `図と違う欄 ${diff.length}つ（${diff.map(([f, v, l]) => { const a = num(e[f]), mm = x => Math.round(x).toLocaleString("ja-JP"); return f === "eq" ? `${l}：今 ${fmt(a, 2)}% → 図 ${fmt(v, 1)}%` : `${l}：今 ${mm(a)} → 図 ${mm(v)}（百万円・差 ${(v - a > 0 ? "+" : "−") + mm(Math.abs(v - a))}）`; }).join("、")}）` : ""}</p>
@@ -2850,7 +2858,7 @@ function renderDrawer(){
         if (fk === "ofin") return `<div class="numsec"><h4>財務の安全性（リース・クレジット・保証など）</h4><p class="where">銀行のような規制上の自己資本比率はないので、普通の自己資本比率で見ます。リースやクレジットは借りたお金で貸す商売なので、自己資本比率が低い（10〜20%台）のが普通です。水準ではなく、前の年より下がっていないかを見ます</p><div class="fgrid">
           ${eqF}${nf("eq", "自己資本比率（%）")}${nf("eqPrev", "前の年の自己資本比率（%）", "any", "決算短信サマリー情報「財政状態」の表の下の行（前期）")}${(j => j.st ? `<div class="field auto"><span class="al">自己資本比率の推移の判定<span class="chip tiny na">自動</span></span><b>${esc(j.note)}</b><span><span class="chip tiny ${j.st}">${j.st === "ok" ? "下がっていない" : j.st === "warn" ? "少し下がった" : "大きく下がった"}</span></span></div>` : "")(capJudge(e))}</div></div>`;
         return `<div class="numsec"><h4>財務の安全性（貸借対照表）</h4><p class="where">どこを見る：自己資本と自己資本比率は決算短信サマリー情報の「財政状態」の表。現金と借金は決算短信の「貸借対照表」（資産の部の「現金及び預金」、負債の部の借入金・社債）</p><div class="fgrid">
-        ${mf("equity", lblOf("equity", e, "自己資本"), "決算短信サマリー情報の「財政状態」の表" + (e.acct === "i" ? "の「親会社の所有者に帰属する持分」" : e.acct === "u" ? "の「株主資本」" : "の「（参考）自己資本」") + "。ROEの計算に使う")}${nf("eq", lblOf("eq", e, "自己資本比率") + "（%）")}${mf("cash", lblOf("cash", e, "現金及び預金"))}${mf("debt", "有利子負債", "「有利子負債」という行は決算書にはない。貸借対照表の負債の部から、短期借入金・長期借入金・社債（どれも「1年内返済／償還予定」の行を含む）・リース債務・コマーシャルペーパーを足す。有価証券報告書の「借入金等明細表」の合計と社債明細表の合計でもよい。どれもなければ0")}
+        ${mf("equity", lblOf("equity", e, "自己資本"), "決算短信サマリー情報の「財政状態」の表" + (e.acct === "i" ? "の「親会社の所有者に帰属する持分」" : e.acct === "u" ? "の「株主資本」" : "の「（参考）自己資本」") + "。ROEの計算に使う")}${nf("eq", lblOf("eq", e, "自己資本比率") + "（%）")}${mf("cash", lblOf("cash", e, "現金及び預金"), e.acct === "i" || e.acct === "u" ? "決算短信の財政状態計算書の「現金及び現金同等物」" : "決算短信の貸借対照表の「現金及び預金」")}${mf("debt", "有利子負債", "「有利子負債」という行は決算書にはない。貸借対照表の負債の部から、短期借入金・長期借入金・社債（どれも「1年内返済／償還予定」の行を含む）・リース債務・コマーシャルペーパーを足す。有価証券報告書の「借入金等明細表」の合計と社債明細表の合計でもよい。どれもなければ0")}
         ${autoOut("netCash", c)}</div></div>`; })()}
       ${finKind(e) ? `<div class="numsec"><h4>配当金の総額</h4><p class="where">${{bank:"銀行の営業CFは預金や貸出の出入り", ins:"保険会社の営業CFは保険料や保険金、運用の出入り", sec:"証券会社の営業CFはお客さんの預かり金や取引の出入り", ofin:"リース・クレジットの営業CFは、貸し出しやリース資産の増減"}[finKind(e)]}で大きく動くので、事業会社と同じ意味では読みません（レビュー帳の金融の基準では、営業CFの代わりに規制上の自己資本比率を見ます）</p><div class="fgrid">
         ${mf("divTotal", "配当金総額", "決算短信サマリー情報「配当の状況」の表の「配当金総額（合計）」")}</div></div>` : `<div class="numsec"><h4>お金の流れ（キャッシュフロー）</h4><p class="where">どこを見る：決算短信の「キャッシュ・フロー計算書」、または決算短信サマリー情報の「キャッシュ・フローの状況」の表</p><div class="fgrid">
@@ -3049,7 +3057,7 @@ function bindDrawer(){
     const ex = studyList(code).find(r => pkOf(r, code) === pk); if (ex){ S.studyId = ex.id; S.stAdd = false; renderDrawer(); toast("「" + p + "」はもうあります"); return; }
     const mm = S.memos[code] = {...(S.memos[code] || {})}, st = {...(mm.study || {})}, id = "s" + Date.now().toString(36); st[id] = {pk, period:p, createdAt:new Date().toISOString()}; mm.study = st; S.stAdd = false; mm.updatedAt = new Date().toISOString(); S.studyId = id; saveMemo(code); renderDrawer(); toast("「" + p + "」を追加しました"); });
   const fsFillGo = all => { const r = studyForYear(code, S.year), k = r && r.fs && r.fs.k; if (!k) return; const en = ctxRaw(); let n = 0;
-    fsPairs(k).forEach(([f, v]) => { if (all || num(en[f]) == null){ if (num(en[f]) !== v) n++; en[f] = v; } }); ctxSave(); toast(n ? `決算短信の図から ${n}つの欄に入れました` : "入れる欄はありませんでした"); render(); renderDrawer(); };
+    const au = {...(en._fsAuto || {})}; fsPairs(k, en).forEach(([f, v]) => { if (all || num(en[f]) == null){ if (num(en[f]) !== v) n++; en[f] = v; au[f] = v; } }); en._fsAuto = au; ctxSave(); toast(n ? `決算短信の図から ${n}つの欄に入れました` : "入れる欄はありませんでした"); render(); renderDrawer(); };
   $("#fsFillEmpty", root)?.addEventListener("click", () => fsFillGo(false));
   $("#fsFillAll", root)?.addEventListener("click", () => { if (confirm("図と違う欄を、決算短信の図の数字で上書きします。よいですか？")) fsFillGo(true); });
   $("#stDel", root)?.addEventListener("click", () => { $("#stDelOk", root).hidden = false; });
