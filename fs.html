@@ -864,6 +864,9 @@ function draw(box, rows, marks = [], w){
 addEventListener("scroll", () => tip.hidden = true, {passive:true});
 // 販売金融の切り替えと、金融の部門の有利子負債
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-fin]"); if (!b) return; FIN = {...FIN, on:b.dataset.fin === "1"}; save(); refresh(); });
+// 配当性向を、実際の最終利益で見るか、ふだんの年の最終利益（その年だけの損益を除いた額）で見るかの切り替え
+let NI_MODE = "act";
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-nim]"); if (!b) return; NI_MODE = b.dataset.nim; refresh(); });
 document.addEventListener("change", ev => { if (!ev.target || ev.target.id !== "finDebt") return; const v = toNum(ev.target.value); FIN = {...FIN}; if (v == null || !(v > 0)) delete FIN.debt; else FIN.debt = fromU(v); save(); refresh(); });
 // 判定文の中の言葉：カーソルを当てる（スマホは押す）と、式と意味を出す
 const TERM = {
@@ -916,6 +919,10 @@ function verdicts(id, K, C){
     if (inv != null) K = {...K, inv}; if (rc != null) K = {...K, recv:rc}; }
   const o = [], has = (...ks) => ks.every(k => K[k] != null), V = (s, h, pin) => o.push([s, s === "ok" ? "○" : s === "warn" ? "△" : s === "bad" ? "×" : "—", h, pin]);
   const u = v => `${fmtT(v)}${uName()}`, taxOdd = has("pre", "tax") && K.pre > 0 && (-K.tax / K.pre < .25 || -K.tax / K.pre > .35);
+  // 最終利益を使う判定（配当性向・ROE）は、実際の最終利益か、ふだんの年の最終利益（その年だけの損益を除いた額）かをボタンで切り替える
+  const SCn = stepCalc(K, C), canCore = !!(SCn && SCn.core > 0), useCore = canCore && NI_MODE === "core", NIv = useCore ? SCn.core : K.ni;
+  const NIlab = useCore ? `ふだんの年の最終利益 ${fmtT(NIv)}` : `最終利益 ${fmtT(K.ni)}`, oddN = taxOdd && !useCore;
+  const NISW = canCore ? `<span class="seg" style="margin:0 0 6px;display:flex"><button type="button" data-nim="act" aria-pressed="${!useCore}">実際の最終利益で</button><button type="button" data-nim="core" aria-pressed="${useCore}">ふだんの年の最終利益で</button></span>` : "";
   if (id === "c1" && O.prev && O.prev.d && O.prev.d.rows){ const x = prevScale(); if (x != null && !(x > .02 && x < 50)) V("bad", `前の決算期の図と売上の桁が約${x > 1 ? Math.round(x) + "倍" : Math.round(1 / x) + "分の1"}違う。どちらかの図の単位が違うので、前の年とは比べていない。前の図も単位を確かめる`); }
   if (id === "c1" && has("sales") && O.salesRef > 0){ const x = K.sales * 100 / O.salesRef;
     if (x > 500 && x < 2000) V("bad", `売上高が、レビュー帳の数値タブの売上高 ${O.salesRef.toLocaleString("ja-JP")}百万円の約1000倍。決算短信の表の単位が千円なら、上の単位で「千円」を押し、読み直すかの確認で「OK」を押す`);
@@ -953,8 +960,9 @@ function verdicts(id, K, C){
       V(r >= .25 && r <= .35 ? "ok" : "warn", `税率 <b>${pct(r)}</b>。` + (r >= .25 && r <= .35 ? "普通の水準。最終利益は税金でゆがんでいない" : r < .25 ? "普通（25〜35%）より低い。その年だけ最終利益が膨らんでいる可能性があり、EPS・配当性向・ROEも実力よりよく見えている。有価証券報告書の「" + (STD === "i" ? "法人所得税" : "税効果会計関係") + "」の注記で理由を確かめる" : "普通（25〜35%）より高い。その年だけ最終利益がしぼんでいる可能性があり、EPSや配当性向は実力より悪く見えている")); }
     if (has("ni") && K.ni < 0){ const opOk = has("op") && K.op > 0;
       V(opOk ? "warn" : "bad", `最終赤字（<b>${u(K.ni)}</b>）。` + (opOk ? "本業は黒字なので原因は本業以外。一時的なら配当は続く可能性があるが、減配の理由にされやすい" : "本業から赤字。減配の可能性が高い")); }
-    if (has("ni") && K.ni > 0 && (O.divTotal > 0 || (has("div") && K.div < 0))){ const dt = O.divTotal > 0, r = (dt ? O.divTotal : -K.div) / K.ni;
-      V(r <= .7 ? (taxOdd ? "warn" : "ok") : "warn", (dt ? `配当性向 = 配当金総額 ${Math.round(O.divTotal * 100).toLocaleString("ja-JP")}百万円（レビュー帳の数値タブ） ÷ 最終利益 = <b>${pct(r)}</b>。` : `配当金の支払額 ÷ 最終利益 = <b>${pct(r)}</b>（配当性向の目安）。`) + (taxOdd ? "税率が普通でない年なので、この配当性向は実力とずれている。③④のお金で見るほうが確か" : r <= .7 ? "利益の範囲で配当している" : "利益の大部分を配当に回していて、利益が減ると減配しやすい") + (dt ? "" : `<br><span class="muted small">支払額は、前の年の期末配当と今年の中間配当を払った額なので、今年の利益に対する配当とは少しずれる。レビュー帳の数値タブに配当金総額を入れると、配当性向で見られる</span>`)); }
+    if (has("ni") && K.ni > 0 && (O.divTotal > 0 || (has("div") && K.div < 0))){ const dt = O.divTotal > 0;
+      const r = (dt ? O.divTotal : -K.div) / NIv, odd = oddN, sw = NISW, nl = NIlab.replace(/ [\d,.−-]+$/, useCore ? ` ${fmtT(NIv)}` : "");
+      V(r <= .7 ? (odd ? "warn" : "ok") : "warn", sw + (dt ? `配当性向 = 配当金総額 ${Math.round(O.divTotal * 100).toLocaleString("ja-JP")}百万円（レビュー帳の数値タブ） ÷ ${nl} = <b>${pct(r)}</b>。` : `配当金の支払額 ÷ ${nl} = <b>${pct(r)}</b>（配当性向の目安）。`) + (odd ? "税率が普通でない年なので、この配当性向は実力とずれている。③④のお金で見るほうが確か" : r <= .7 ? "利益の範囲で配当している" : r > 1 ? "利益より多く配当している。手元のお金を取り崩していて、このままでは続けにくい" : "利益の大部分を配当に回していて、利益が減ると減配しやすい") + (dt ? "" : `<br><span class="muted small">支払額は、前の年の期末配当と今年の中間配当を払った額なので、今年の利益に対する配当とは少しずれる。レビュー帳の数値タブに配当金総額を入れると、配当性向で見られる</span>`)); }
   }
   if (id === "c3"){
     const propped = has("ocf") && K.ocf > 0 && prop.add > K.ocf * .3, adj = has("ocf") ? K.ocf - prop.add : null;
@@ -1060,13 +1068,13 @@ function verdicts(id, K, C){
       const est = ((C && C.out.c5) || []).some(r => r.val != null && ESTATE_RE.test(r.n));
       V(q >= 1 ? "ok" : est ? "na" : "warn", `${tm("quick")} = （${STD === "i" ? "現金及び現金同等物" : "現金及び預金"} ${fmtT(K.cash)} ＋ 営業債権 ${fmtT(K.recv)}${sec ? ` ＋ 有価証券 ${fmtT(sec)}` : ""}） ÷ 流動負債 ${fmtT(K.cl)} = <b>${Math.round(q * 100)}%</b>（100%以上で○）。` + (q >= 1 ? "在庫を売らなくても、手元のお金と売掛金で1年以内の支払いをまかなえる" : est ? "在庫を売らないと、1年以内の支払いをまかなえない。住宅・不動産会社は売るための土地や建物を在庫に持つので、もともと低い。在庫が売れているかを⑤の在庫の日数で確かめる" : "在庫を売るか新しく借りないと、1年以内の支払いをまかなえない") + (ir != null && ir >= .3 ? `。流動資産の${pct(ir)}が在庫なので、流動比率より当座比率のほうが実際の余裕に近い` : "")); }
     if (own > 0 && has("ni")){ let po = null; if (prevOk()){ try { const pk = prevCalc().K, x = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (x > 0) po = x; } catch(e) {} }
-      const base = po != null ? (own + po) / 2 : own, r = K.ni / base;
-      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `${tm("roe")} = 最終利益 ${fmtT(K.ni)} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図と比べられないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (taxOdd ? "。ただし税率が普通でない年なので、実力とずれている" : "") + (po != null && K.ni > 0 && Math.abs(K.ni / own - r) >= .001 ? `<br><span class="muted small">期末の自己資本で割ると${pct(K.ni / own)}（下のROEの分解はこちら）。1年で自己資本が${own > po ? "増えた" : "減った"}ほど、平均で割ったほうが${own > po ? "高く" : "低く"}なる</span>` : "")); }
+      const base = po != null ? (own + po) / 2 : own, r = NIv / base;
+      V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `${NISW}${tm("roe")} = ${NIlab} ÷ ${STD === "i" ? "親会社の所有者に帰属する持分" : "自己資本"}${po != null ? `の期首と期末の平均 ${fmtT(base)}` : ` ${fmtT(own)}`} = <b>${pct(r)}</b>${po != null ? "" : "（前の年の図と比べられないので期末の数字で計算）"}。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金の増やし方が弱い" : "赤字で株主のお金が減っている") + (oddN ? "。ただし税率が普通でない年なので、実力とずれている" : "") + (po != null && NIv > 0 && Math.abs(NIv / own - r) >= .001 ? `<br><span class="muted small">期末の自己資本で割ると${pct(NIv / own)}（下のROEの分解はこちら）。1年で自己資本が${own > po ? "増えた" : "減った"}ほど、平均で割ったほうが${own > po ? "高く" : "低く"}なる</span>` : "")); }
     // ROEを3つに分ける（期末の数字）：最終利益率 × 総資産回転率 × （資産 ÷ 自己資本）。前の年の図があれば、変わった原因を出す
-    if (own > 0 && has("ni", "sales", "ta") && K.ni > 0 && K.sales > 0 && K.ta > 0){
-      const f = (ni, sl, ta, ow) => [ni / sl, sl / ta, ta / ow, ni / ow], a = f(K.ni, K.sales, K.ta, own);
-      const tx = x => `${tm("nim")} ${pct(x[0])} × ${tm("tat")} ${x[1].toFixed(2)}回 × ${tm("lev")} ${x[2].toFixed(2)}倍 ＝ ${tm("roe")} ${pct(x[3])}`;
-      let b = null, pd = null; if (prevOk()){ try { const pk = prevCalc().K; pd = pk.debt != null ? pk.debt : 0; const po = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; if (po > 0 && pk.ni > 0 && pk.sales > 0 && pk.ta > 0) b = f(pk.ni, pk.sales, pk.ta, po); } catch(e) {} }
+    if (own > 0 && has("ni", "sales", "ta") && NIv > 0 && K.sales > 0 && K.ta > 0){
+      const f = (ni, sl, ta, ow) => [ni / sl, sl / ta, ta / ow, ni / ow], a = f(NIv, K.sales, K.ta, own);
+      const tx = x => `${tm("nim")} ${pct(x[0])} × ${tm("tat")} ${x[1].toFixed(2)}回 × ${tm("lev")} ${x[2].toFixed(2)}倍 ＝ ${tm("roe")} ${pct(x[3])}${useCore ? "（ふだんの年の最終利益で計算）" : ""}`;
+      let b = null, pd = null; if (prevOk()){ try { const pk = prevCalc().K; pd = pk.debt != null ? pk.debt : 0; const po = pk.own != null ? pk.own : pk.na != null ? pk.na - (pk.ncib || 0) : null; const pc0 = useCore ? stepCalc(pk, prevCalc()) : null, pni = useCore ? (pc0 && pc0.core) : pk.ni; if (po > 0 && pni > 0 && pk.sales > 0 && pk.ta > 0) b = f(pni, pk.sales, pk.ta, po); } catch(e) {} }
       if (!b) V("na", `<b>ROEの分解</b>（期末の数字）：${tx(a)}<br><span class="muted small">前の年の図があると、ROEが変わった原因が分かる</span>`);
       else { const NM = ["利益率", "総資産回転率", "負債を使う度合い（資産 ÷ 自己資本）"], c = [0, 1, 2].map(i => Math.log(a[i] / b[i])), m = [0, 1, 2].reduce((x, i) => Math.abs(c[i]) > Math.abs(c[x]) ? i : x, 0), dd = a[3] - b[3], up = dd > 0;
         const st = Math.abs(dd) < .005 ? ["na", "ROEはほぼ変わらない"]
