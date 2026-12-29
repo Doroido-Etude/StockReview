@@ -2612,7 +2612,7 @@ function tsec(sec, vals, attr, on, y, flat){
   const hint = sec.hint ? `<details class="howto"><summary>調べ方</summary><p class="hint">${esc(sec.hint)}</p></details>` : "";
   const calcBox = sec.calc ? calcBlock(sec) : "";
   const da = k => flat ? `data-f="${k}"` : `data-${attr}="${sec.id}.${k}"`;
-  const choiceEdit = (k, l, opts) => `<div class="choice"><span class="lab">${esc(l)}</span><div class="row"><div class="seg" role="group" aria-label="${esc(l)}">${opts.map(o => `<button type="button" data-ch="${flat ? k : sec.id + "." + k}" data-flat="${flat ? 1 : 0}" data-v="${esc(o)}" aria-pressed="${vals[k] === o}">${esc(o)}</button>`).join("")}</div>
+  const choiceEdit = (k, l, opts) => `<div class="choice"><span class="lab">${esc(l)}</span><div class="row"><div class="seg" role="group" aria-label="${esc(l)}">${opts.map(o => `<button type="button" data-ch="${flat ? k : sec.id + "." + k}" data-flat="${flat ? 1 : 0}" data-attr="${attr}" data-v="${esc(o)}" aria-pressed="${vals[k] === o}">${esc(o)}</button>`).join("")}</div>
     <input type="text" ${da(k + "_n")} value="${esc(vals[k + "_n"] ?? "")}" placeholder="細かい数字（あとで入れてOK）"></div></div>`;
   const body = edit
     ? sec.f.map(([k, l, o]) => o ? choiceEdit(k, l, o) : `<label class="field">${esc(l)}<textarea class="grow" rows="2" ${da(k)}>${esc(vals[k] ?? "")}</textarea></label>`).join("")
@@ -3071,6 +3071,8 @@ function bindDrawer(){
     if (t === "f") raw.ho_summary = !raw.ho_summary; else { raw.rv = raw.rv || {}; const o = {...(raw.rv[sid] || {})}; o.ho = !o.ho; raw.rv[sid] = o; }
     ctxSave(); toast(b.getAttribute("aria-pressed") === "true" ? "申し送りをOFFにしました" : "来年のレビューに申し送ります"); renderDrawer(); }));
   root.querySelectorAll("[data-ch]").forEach(b => b.addEventListener("click", () => { const raw = ctxRaw(), v = b.dataset.v, path = b.dataset.ch;
+    // 基本情報（調べたこと）の選ぶボタンは、銘柄の下調べ（年をまたいで1つ）に保存する
+    if (b.dataset.attr === "rs"){ const [sid, k] = path.split("."), rs = S.research[code] = S.research[code] || {}, o = {...(rs[sid] || {})}; o[k] = o[k] === v ? "" : v; rs[sid] = o; saveResearch(code); renderDrawer(); return; }
     if (b.dataset.flat === "1") raw[path] = raw[path] === v ? "" : v;
     else { const [sid, k] = path.split("."); raw.rv = raw.rv || {}; const o = {...(raw.rv[sid] || {})}; o[k] = o[k] === v ? "" : v; raw.rv[sid] = o; }
     ctxSave(); renderDrawer(); }));
