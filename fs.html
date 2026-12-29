@@ -1282,7 +1282,8 @@ function refresh(C = calcAll()){
     draw(document.getElementById(`ch-${id}`), C.out[id], SC ? [{v:SC.exp, label:"本業だけなら（営業利益×0.7" + (SC.share < .999 ? "×親会社の取り分" : "") + "）", color:"var(--bad)"}, {v:SC.core, label:"ふだんの年なら（毎年ある配当・利息なども足す）", color:"var(--ok)"}] : [], CW[id]);
     const vs = verdicts(id, C.K, C);
     const one = ([s, l, h]) => `<div class="v ${s}"><span class="chip">${l}</span><span>${h}</span></div>`;
-    const top = vs.filter(v => v[3] || v[0] === "bad" || v[0] === "warn"), rest = vs.filter(v => !(v[3] || v[0] === "bad" || v[0] === "warn"));
+    // 最終利益の切り替えボタンがある判定は、○△が変わっても場所が動かないよう、いつも上に出す
+    const isTop = v => v[3] || v[0] === "bad" || v[0] === "warn" || /data-nim=/.test(v[2]), top = vs.filter(isTop), rest = vs.filter(v => !isTop(v));
     document.getElementById("v-" + id).innerHTML = !vs.length ? one(["na","—","数字を入れると判定が出ます"]) : top.map(one).join("") + (rest.length ? `<details class="vrest" data-vid="${id}"${!top.length || REST_OPEN.has(id) ? " open" : ""}><summary>${rest.some(v => v[0] === "ok") ? `○ 問題なし ${rest.filter(v => v[0] === "ok").length}件` : ""}${rest.some(v => v[0] === "na") ? `${rest.some(v => v[0] === "ok") ? "・" : ""}参考 ${rest.filter(v => v[0] === "na").length}件` : ""}</summary><div class="verdicts" style="margin-top:6px">${rest.map(one).join("")}</div></details>` : "");
     document.querySelectorAll(`.r[data-id="${id}"]`).forEach(div => { const r = C.out[id][+div.dataset.i], c = div.querySelector("[data-calc]"); if (!r || !c) return;
       const ind = (r.t === "a" || r.t === "s") ? Math.max(0, (r.lv || 1) - 1) * 18 : r.t === "g" ? (r.lv || 0) * 18 : r.t === "h2" ? 9 : 0, ni = div.querySelector('[data-a="n"]');
