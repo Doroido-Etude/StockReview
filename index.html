@@ -121,6 +121,8 @@ section.block h2 .sub{font-weight:400;color:var(--muted);font-size:12px}
 .facbd>div:not(.pie){display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .facbd .pie{margin:6px 0}
 .facbd i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.facpop{position:relative}
+.facpop>div{position:absolute;z-index:31;left:0;right:0;top:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:4px 10px 8px}
 .facnames{list-style:none;margin:10px 0 0;padding:0;font-size:12px;display:flex;flex-direction:column;gap:6px}
 .facnames li{line-height:1.5} .facnames i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line)}
 .facnames b{font-weight:600} .facnames span{display:block;color:var(--muted);padding-left:16px}
@@ -1441,7 +1443,7 @@ function factorBlock(rows, T){
       const data = [...F.opts.map(([v, l, col]) => ({label:l, value:agg[v] || 0, color:col, v, items:amts[v]})), {label:"未設定", value:agg["?"] || 0, color:"var(--f-na)", v:"?", items:amts["?"]}];
       const cycWarn = F.k === "cyc" && T.cost && (agg["景気敏感"] || 0) / T.cost * 100 > st.cyclicalMax;
       return `<div class="facbox"><h3>${esc(F.l)}<span class="sub">${esc(F.q)}${F.k === "cyc" ? `・景気敏感は${st.cyclicalMax}%まで` : ""}</span></h3>
-        <details class="fachelp"><summary>どんな会社がどっち？</summary>${F.hint.map(([h, t]) => `<p>${F.hint.length > 1 || h !== "目安" ? `<b>${esc(h)}</b>：` : ""}${esc(t)}</p>`).join("")}</details>
+        <details class="fachelp facpop"><summary>どんな会社がどっち？</summary><div>${F.hint.map(([h, t]) => `<p>${F.hint.length > 1 || h !== "目安" ? `<b>${esc(h)}</b>：` : ""}${esc(t)}</p>`).join("")}</div></details>
         ${cycWarn ? `<p class="small" style="color:var(--bad);margin:4px 0">景気敏感が上限の${st.cyclicalMax}%を超えています</p>` : ""}${pie(data.filter(d => d.value > 0), {label:F.l + "の偏り", size:140, noLegend:true})}
         <button class="link facmore" type="button" data-facmore>銘柄を見る</button><ul class="facnames">${data.filter(d => names[d.v]).map(d => `<li><i style="background:${d.color}"></i><b>${esc(d.label)}</b> ${T.cost ? fmt(d.value / T.cost * 100) : "—"}%<span>${esc(names[d.v].join("、"))}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
     <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。景気は業種から、バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。為替・金利・資源・政策・配当のタイプ・稼ぐ場所・お客さんは、銘柄を開いた「基本情報」タブで変えられます。為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプとお客さんは推定しません）。お客さんを複数選んだ銘柄は、投資額を選んだ数で等分しています。</p></section>`;
