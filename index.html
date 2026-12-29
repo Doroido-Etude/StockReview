@@ -115,8 +115,8 @@ section.block h2 .sub{font-weight:400;color:var(--muted);font-size:12px}
 .facbox h3{font-size:14px;margin:0 0 8px;display:flex;flex-direction:column;gap:2px} .facbox h3 .sub{font-weight:400;font-size:12px;color:var(--muted)}
 .fachint{margin:0 0 14px;font-size:12px} .fachint summary{cursor:pointer;color:var(--accent)} .fachint p{margin:6px 0 0;line-height:1.6} .fachint b{font-weight:600}
 .fachelp{font-size:11.5px;line-height:1.55;color:var(--muted);margin:0 0 10px} .fachelp summary{cursor:pointer;color:var(--accent);font-size:12px} .fachelp p{margin:4px 0 0} .fachelp b{color:var(--fg);font-weight:600}
-.facbox[data-bdbox] svg [data-v]{cursor:pointer}
-.facbox[data-bdbox]{position:relative}
+[data-bdbox] svg [data-v]{cursor:pointer}
+.pie[data-bdbox]{position:relative}
 .facbd{position:absolute;z-index:30;font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:6px 10px;min-width:150px;max-width:220px}
 .facbd>div:not(.pie){display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .facbd .pie{margin:6px 0}
@@ -1437,12 +1437,12 @@ function factorBlock(rows, T){
   const st = S.settings;
   return `<section class="block"><h2>株価を動かす要因の偏り<span class="sub">投資額・セクターが違っても同じ要因で動く銘柄はまとめて揺れる</span></h2>
     <div class="facgrid">${[FAC_CYCLE, ...FACS, FAC_CUST, ...FAC_AUTO].map(F => {
-      const agg = {}, names = {}, amts = {}; rows.filter(({c}) => (c.costT || 0) > 0).forEach(({e, c}) => { if (F.multi){ const arr = [].concat(((S.memos[e.code] || {}).fac || {})[F.k] || []), vs = arr.length ? arr : ["?"]; vs.forEach(v => { agg[v] = (agg[v] || 0) + (c.costT || 0) / vs.length; (names[v] = names[v] || []).push(e.name || e.code); (amts[v] = amts[v] || []).push([e.name || e.code, (c.costT || 0) / vs.length]); }); return; } const fo = F.k === "cyc" || F.auto ? null : facOf(e.code), v = F.k === "cyc" ? cycleOf(e) : F.auto ? F.of(e, c) : fo[F.k] || "?"; agg[v] = (agg[v] || 0) + (c.costT || 0); (names[v] = names[v] || []).push((e.name || e.code) + (fo && fo._est.has(F.k) ? "＊" : "")); });
-      const data = [...F.opts.map(([v, l, col]) => ({label:l, value:agg[v] || 0, color:col, v})), {label:"未設定", value:agg["?"] || 0, color:"var(--f-na)", v:"?"}];
+      const agg = {}, names = {}, amts = {}; rows.filter(({c}) => (c.costT || 0) > 0).forEach(({e, c}) => { if (F.multi){ const arr = [].concat(((S.memos[e.code] || {}).fac || {})[F.k] || []), vs = arr.length ? arr : ["?"]; vs.forEach(v => { agg[v] = (agg[v] || 0) + (c.costT || 0) / vs.length; (names[v] = names[v] || []).push(e.name || e.code); (amts[v] = amts[v] || []).push([e.name || e.code, (c.costT || 0) / vs.length]); }); return; } const fo = F.k === "cyc" || F.auto ? null : facOf(e.code), v = F.k === "cyc" ? cycleOf(e) : F.auto ? F.of(e, c) : fo[F.k] || "?"; agg[v] = (agg[v] || 0) + (c.costT || 0); (amts[v] = amts[v] || []).push([e.name || e.code, c.costT || 0]); (names[v] = names[v] || []).push((e.name || e.code) + (fo && fo._est.has(F.k) ? "＊" : "")); });
+      const data = [...F.opts.map(([v, l, col]) => ({label:l, value:agg[v] || 0, color:col, v, items:amts[v]})), {label:"未設定", value:agg["?"] || 0, color:"var(--f-na)", v:"?", items:amts["?"]}];
       const cycWarn = F.k === "cyc" && T.cost && (agg["景気敏感"] || 0) / T.cost * 100 > st.cyclicalMax;
-      return `<div class="facbox"${F.multi ? " data-bdbox" : ""}><h3>${esc(F.l)}<span class="sub">${esc(F.q)}${F.k === "cyc" ? `・景気敏感は${st.cyclicalMax}%まで` : ""}</span></h3>
+      return `<div class="facbox"><h3>${esc(F.l)}<span class="sub">${esc(F.q)}${F.k === "cyc" ? `・景気敏感は${st.cyclicalMax}%まで` : ""}</span></h3>
         <details class="fachelp"><summary>どんな会社がどっち？</summary>${F.hint.map(([h, t]) => `<p>${F.hint.length > 1 || h !== "目安" ? `<b>${esc(h)}</b>：` : ""}${esc(t)}</p>`).join("")}</details>
-        ${cycWarn ? `<p class="small" style="color:var(--bad);margin:4px 0">景気敏感が上限の${st.cyclicalMax}%を超えています</p>` : ""}${pie(data.filter(d => d.value > 0), {label:F.l + "の偏り", size:140, noLegend:true})}${F.multi ? data.filter(d => amts[d.v]).map(d => { const bd = foldOther(amts[d.v].map(([n, a]) => [n, a]), 7).map(([n, a], i) => ({label:n.replace(/^その他(\d+)業種$/, "その他$1銘柄"), value:a, color:CAT[i]})); return `<div class="facbd" data-bd="${esc(d.v)}" hidden><b>${esc(d.label)}の内訳</b>${pie(bd, {label:d.label + "の内訳", size:96, noLegend:true})}${bd.map(x => `<div><span><i style="background:${x.color}"></i>${esc(x.label)}</span><span class="num">${fmt(x.value / d.value * 100)}%</span></div>`).join("")}</div>`; }).join("") : ""}
+        ${cycWarn ? `<p class="small" style="color:var(--bad);margin:4px 0">景気敏感が上限の${st.cyclicalMax}%を超えています</p>` : ""}${pie(data.filter(d => d.value > 0), {label:F.l + "の偏り", size:140, noLegend:true})}
         <button class="link facmore" type="button" data-facmore>銘柄を見る</button><ul class="facnames">${data.filter(d => names[d.v]).map(d => `<li><i style="background:${d.color}"></i><b>${esc(d.label)}</b> ${T.cost ? fmt(d.value / T.cost * 100) : "—"}%<span>${esc(names[d.v].join("、"))}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
     <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。景気は業種から、バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。為替・金利・資源・政策・配当のタイプ・稼ぐ場所・お客さんは、銘柄を開いた「基本情報」タブで変えられます。為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプとお客さんは推定しません）。お客さんを複数選んだ銘柄は、投資額を選んだ数で等分しています。</p></section>`;
 }
@@ -1450,18 +1450,20 @@ function pie(data, opts = {}){
   const size = opts.size || 168, r = size / 2 - 2, cx = size / 2, cy = size / 2;
   const total = data.reduce((a, d) => a + Math.max(0, d.value), 0);
   if (!total) return `<div class="empty">データがありません</div>`;
-  let a0 = -Math.PI / 2, paths = "";
-  for (const d of data){
+  let a0 = -Math.PI / 2, paths = "", bds = "";
+  data.forEach((d, i) => { if (!d.items || !d.items.length || !(d.value > 0)) return; const bd = foldOther(d.items, 7).map(([n, a], j) => ({label:n.replace(/^その他(\d+)業種$/, "その他$1銘柄"), value:a, color:CAT[j]}));
+    bds += `<div class="facbd" data-bd="${i}" hidden><b>${esc(d.label)}の内訳</b>${pie(bd, {label:d.label + "の内訳", size:96, noLegend:true})}${bd.map(x => `<div><span><i style="background:${x.color}"></i>${esc(x.label)}</span><span class="num">${fmt(x.value / d.value * 100)}%</span></div>`).join("")}</div>`; });
+  for (const [i, d] of data.entries()){
     const f = Math.max(0, d.value) / total; if (!f) continue;
     const tip = esc(`${d.label}\n${fmt(f * 100)}%（${Math.round(d.value).toLocaleString()}円）`);
-    if (f > 0.9999){ paths += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${d.color}" stroke="var(--panel)" stroke-width="2" data-tip="${tip}"${d.v != null ? ` data-v="${esc(d.v)}"` : ""}></circle>`; break; }
+    if (f > 0.9999){ paths += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${d.color}" stroke="var(--panel)" stroke-width="2" data-tip="${tip}"${d.items && d.items.length ? ` data-v="${i}"` : ""}></circle>`; break; }
     const a1 = a0 + f * Math.PI * 2;
     const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0), x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
-    paths += `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${f > .5 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${d.color}" stroke="var(--panel)" stroke-width="2" stroke-linejoin="round" data-tip="${tip}"${d.v != null ? ` data-v="${esc(d.v)}"` : ""}></path>`;
+    paths += `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${f > .5 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${d.color}" stroke="var(--panel)" stroke-width="2" stroke-linejoin="round" data-tip="${tip}"${d.items && d.items.length ? ` data-v="${i}"` : ""}></path>`;
     a0 = a1;
   }
   const leg = data.filter(d => d.value > 0).map(d => `<div><span class="sw" style="background:${d.color}"></span><span>${esc(d.label)}</span><span class="num">${fmt(d.value / total * 100)}%</span><span class="num muted">${Math.round(d.value).toLocaleString()}円</span></div>`).join("");
-  return `<div class="pie"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(opts.label || "円グラフ")}">${paths}</svg>${opts.noLegend ? "" : `<div class="plegend">${leg}</div>`}</div>`;
+  return `<div class="pie"${bds ? " data-bdbox" : ""}><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(opts.label || "円グラフ")}">${paths}</svg>${opts.noLegend ? "" : `<div class="plegend">${leg}</div>`}${bds}</div>`;
 }
 function foldOther(pairs, max = 7){
   const s = [...pairs].sort((a, b) => b[1] - a[1]);
@@ -1758,13 +1760,13 @@ function renderDash(){
   const stale = rows.map(r => ({r, d:lastCheck(r.e.code)})).filter(x => !x.d || (Date.now() - new Date(x.d).getTime()) / 864e5 > st.checkDays);
   const li = (code, name, extra) => `<li><button class="link" type="button" data-open="${esc(code)}" data-tip="${extra}">${esc(name)}</button></li>`;
   const actList = (arr, f, emptyMsg, cap = 6) => arr.length ? `<ul>${arr.slice(0, cap).map(f).join("")}${arr.length > cap ? `<li class="more">ほか${arr.length - cap}銘柄</li>` : ""}</ul>` : `<p class="none">${emptyMsg}</p>`;
-  const sec = {}; rows.forEach(({e, c}) => { const k = e.sector || "未設定"; sec[k] = (sec[k] || 0) + (c.costT || 0); });
+  const sec = {}, secIt = {}; rows.forEach(({e, c}) => { const k = e.sector || "未設定"; sec[k] = (sec[k] || 0) + (c.costT || 0); (secIt[k] = secIt[k] || []).push([e.name || e.code, c.costT || 0]); });
   const secFold = foldOther(Object.entries(sec));
-  const secData = secFold.map(([k, v], i) => ({label:k, value:v, color:CAT[i] || "var(--c8)"}));
   const secTop = new Set(secFold.slice(0, 7).map(x => x[0]));
+  const secData = secFold.map(([k, v], i) => ({label:k, value:v, color:CAT[i] || "var(--c8)", items:secIt[k] || Object.keys(secIt).filter(x => !secTop.has(x)).flatMap(x => secIt[x])}));
   const otherList = Object.entries(sec).filter(([k]) => !secTop.has(k)).sort((a, b) => b[1] - a[1]);
-  const jd = {ok:0, warn:0, bad:0}; rows.forEach(r => jd[r.s.judge] += r.c.costT || 0);
-  const judgeData = [["ok","var(--ok)"],["warn","var(--warn)"],["bad","var(--bad)"]].map(([k, col]) => ({label:JUDGE[k][2] + " " + JUDGE[k][0], value:jd[k], color:col}));
+  const jd = {ok:0, warn:0, bad:0}, jdIt = {ok:[], warn:[], bad:[]}; rows.forEach(r => { jd[r.s.judge] += r.c.costT || 0; jdIt[r.s.judge].push([r.e.name || r.e.code, r.c.costT || 0]); });
+  const judgeData = [["ok","var(--ok)"],["warn","var(--warn)"],["bad","var(--bad)"]].map(([k, col]) => ({label:JUDGE[k][2] + " " + JUDGE[k][0], value:jd[k], color:col, items:jdIt[k]}));
   const bk = {"ディフェンシブ":0, "景気敏感":0}; rows.forEach(r => bk[cycleOf(r.e)] += r.c.costT || 0);
   const bucketData = [{label:"ディフェンシブ", value:bk["ディフェンシブ"], color:"var(--c1)"}, {label:"景気敏感", value:bk["景気敏感"], color:"var(--c2)"}];
   const b = doc.bench || {};
@@ -3397,10 +3399,10 @@ connect();
 })();
 </script>
 <script>
-// お客さんの円グラフ：項目を押すと、押した所の上に小さい画面でその中の銘柄ごとの割合を出す（もう一度押すか外を押すと閉じる）
+// 円グラフ：項目を押すと、押した所の上に小さい画面でその中の銘柄ごとの割合を出す（もう一度押すか外を押すと閉じる）
 document.addEventListener("click", function(ev){ var t = ev.target; if (t.closest && t.closest(".facbd")) return;
-  var p = t.closest && t.closest(".facbox[data-bdbox] svg [data-v]"), v = p && p.getAttribute("data-v"), box = p && p.closest(".facbox"), show = null;
-  document.querySelectorAll(".facbd").forEach(function(d){ var on = !!p && d.closest(".facbox") === box && d.getAttribute("data-bd") === v && d.hidden; d.hidden = !on; if (on) show = d; });
+  var p = t.closest && t.closest("[data-bdbox] > svg [data-v]"), v = p && p.getAttribute("data-v"), box = p && p.closest("[data-bdbox]"), show = null;
+  document.querySelectorAll(".facbd").forEach(function(d){ var on = !!p && d.parentNode === box && d.getAttribute("data-bd") === v && d.hidden; d.hidden = !on; if (on) show = d; });
   if (!show) return; var br = box.getBoundingClientRect(), w = show.offsetWidth, x = ev.clientX - br.left - w / 2;
   show.style.left = Math.max(0, Math.min(x, br.width - w)) + "px"; show.style.top = Math.max(0, ev.clientY - br.top - show.offsetHeight - 10) + "px"; });
 </script>
