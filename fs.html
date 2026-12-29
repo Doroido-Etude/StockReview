@@ -158,11 +158,11 @@ const EXTRA = [
   ["j", "c6", /^退職給付に係る負債$/, 1, [["繰延税金負債", "a"]]],
   ["j", "c6", /^1年内返済予定の長期借入金$/, 1, [["リース債務", "a"], ["未払金", "a"]]],
   ["j", "c6", /^長期借入金$/, 1, [["リース債務", "a"]]],
-  ["j", "c3", /^貸倒引当金の増減額/, 1, [["賞与引当金の増減額（△は減少）", "a"]]],
-  ["j", "c3", /^退職給付に係る負債の増減額/, 1, [["退職給付に係る資産の増減額（△は増加）", "a"]]],
-  ["i", "c3", /^退職給付に係る負債の増減額/, 1, [["退職給付に係る資産の増減額（△は増加）", "a"]]],
+  ["j", "c3", /^貸倒引当金の増減額/, 1, [["賞与引当金の増減額", "a"]]],
+  ["j", "c3", /^退職給付に係る負債の増減額/, 1, [["退職給付に係る資産の増減額", "a"]]],
+  ["i", "c3", /^退職給付に係る負債の増減額/, 1, [["退職給付に係る資産の増減額", "a"]]],
   ["j", "c5", /^投資有価証券$/, 1, [["退職給付に係る資産", "a"]]],
-  ["j", "c3", /^賞与引当金の増減額/, 1, [["役員賞与引当金の増減額（△は減少）", "a"]]],
+  ["j", "c3", /^賞与引当金の増減額/, 1, [["役員賞与引当金の増減額", "a"]]],
   ["j", "c6", /^賞与引当金$/, 1, [["役員賞与引当金", "a"]]],
   ["j", "c6", /^退職給付に係る負債$/, 1, [["資産除去債務", "a"]]],
   ["i", "c5", /^その他の金融資産$/, 2, [["退職給付に係る資産", "a"]]]
@@ -201,6 +201,8 @@ function makeTpl(std){
       r5.splice(a, b - a, {n:"有形固定資産", t:"h2"}, {n:"建物及び構築物（純額）", t:"a"}, {n:"機械装置及び運搬具（純額）", t:"a"}, {n:"工具、器具及び備品（純額）", t:"a"}, {n:"土地", t:"a"}, {n:"建設仮勘定", t:"a"}, {n:"その他（純額）", t:"a"}, {n:"有形固定資産合計", t:"g", k:"b_ppe"},
         {n:"無形固定資産", t:"h2"}, pick("のれん"), {n:"ソフトウエア", t:"a"}, {n:"その他", t:"a"}, {n:"無形固定資産合計", t:"g"},
         {n:"投資その他の資産", t:"h2"}, pick("投資有価証券"), pick("退職給付に係る資産"), pick("繰延税金資産"), {n:"その他", t:"a"}, {n:"貸倒引当金", t:"a"}, {n:"投資その他の資産合計", t:"g"}); }
+    // 流動資産の貸倒引当金（△）は、決算短信ではふつう流動資産合計のすぐ上にある
+    const ca = r5.findIndex(r => r.t === "g" && r.n === "流動資産合計"); if (ca > 0 && !r5.slice(0, ca).some(r => r.n === "貸倒引当金")) r5.splice(ca, 0, {n:"貸倒引当金", t:"a"});
     // 棚卸資産は、決算短信ではふつう「商品及び製品・仕掛品・原材料及び貯蔵品」に分かれている
     const iv = r5.findIndex(r => r.n === "棚卸資産"); if (iv > 0){ const k = r5[iv].k; r5.splice(iv, 1, {n:"商品及び製品", t:"a", k}, {n:"仕掛品", t:"a", k}, {n:"原材料及び貯蔵品", t:"a", k}); }
     // 特別損失の固定資産の損は、「売却損」と「除却損」に分かれていることが多い
@@ -481,7 +483,10 @@ const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf
 let STD = (O.d && O.d.std) || O.std || "j"; if (!TPL[STD]) STD = "j";
 let UNIT = O.unit === "k" ? "k" : "m";
 const clone = x => JSON.parse(JSON.stringify(x));
-let ROWS = O.d && O.d.rows && O.d.rows.c1 ? O.d.rows : clone(TPL[STD]);
+// 決算短信の行の名前に付いている「（△は減少）」などの注意書きは、図では不要なので外す
+const cleanNm = n => String(n == null ? "" : n).replace(/[（(]\s*△は(減少|増加)\s*[）)]/g, "").trim();
+const cleanRows = R => { if (R) for (const id of Object.keys(R)) (R[id] || []).forEach(r => { if (r && typeof r.n === "string") r.n = cleanNm(r.n) || r.n; }); return R; };
+let ROWS = cleanRows(O.d && O.d.rows && O.d.rows.c1 ? O.d.rows : clone(TPL[STD]));
 // 販売金融：on（ありかなし。未設定なら行の名前から自動）、debt（金融の部門の有利子負債、億円）。ありかなしは前の決算期の図から引き継ぐ
 let FIN = (O.d && O.d.fin) || (O.prev && O.prev.d && O.prev.d.fin && O.prev.d.fin.on != null ? {on:O.prev.d.fin.on} : {});
 // 勉強ページで使う主な数字（百万円）
@@ -1117,7 +1122,7 @@ function bindRow(div){
   const id = div.dataset.id, row0 = ROWS[id][+div.dataset.i], r = () => row0, idx = () => ROWS[id].indexOf(row0);
   div.querySelectorAll("[data-a]").forEach(x => {
     const a = x.dataset.a;
-    if (a === "n") x.addEventListener("change", () => { r().n = x.value.trim() || "（名前なし）"; x.title = noteFor(r()); save(); refresh(); });
+    if (a === "n") x.addEventListener("change", () => { r().n = cleanNm(x.value) || "（名前なし）"; x.value = r().n; x.title = noteFor(r()); save(); refresh(); });
     if (a === "t") x.addEventListener("change", () => { const row = r(); row.t = x.value; if (row.t === "s" && row.v != null && absS(row)) row.v = Math.abs(row.v); if (row.t === "h" || row.t === "h2" || row.t === "r" || row.t === "g") delete row.v; if (row.t === "a" || row.t === "s" || row.t === "h" || row.t === "h2") delete row.chk; save(); build(); });
     // 打っている途中でも保存しておく（スマホで戻るボタンを押すと「入れ終わり」が来ないまま離れることがあるため）
     if (a === "v" || a === "chk") x.addEventListener("input", () => { const t = x.value.trim(), n = toNum(t), row = r();
@@ -1207,7 +1212,7 @@ document.getElementById("pasteGo").addEventListener("click", () => {
   const r = fromText(document.getElementById("pasteText").value), msg = document.getElementById("pasteMsg");
   if (!r){ msg.textContent = "読み取れませんでした。「■ ① 〜」の見出しが入っているか確かめてください"; return; }
   if (hasVal() && !confirm("今この図に入っている行と数字を、貼り付けた内容に置き換えます。よいですか？")) return;
-  STD = r.std; UNIT = r.unit === "k" ? "k" : "m"; ROWS = r.rows; save(); build();
+  STD = r.std; UNIT = r.unit === "k" ? "k" : "m"; ROWS = cleanRows(r.rows); save(); build();
   const n = Object.values(ROWS).reduce((a, rs) => a + rs.filter(x => x.v != null).length, 0);
   document.getElementById("pasteText").value = ""; document.getElementById("pasteBox").hidden = true; alertBox(`${n}行の数字を戻しました。レビュー帳に戻ると保存されます。`);
 });
@@ -1226,7 +1231,7 @@ function inherit(x){
   Object.entries(nr).forEach(([c, rs]) => rs.forEach(r => { const k = c + "|" + r.t.replace(/[as]/, "x") + "|" + nm(r.n), q = moved[k]; if (q && q.length){ const o = q.shift(); if (o.v != null && (r.t === "a" || r.t === "s")) r.v = r.t === "s" && absS(r) ? Math.abs(o.v) : o.v; if (o.chk != null) r.chk = o.chk; } }));
   Object.values(moved).forEach(q => lost += q.length);
   // 会計基準と入力の単位も引き継ぐ（中の数字は億円で持っているので、単位を変えても金額は変わらない）
-  if (x.std && TPL[x.std]) STD = x.std; if (x.unit === "k" || x.unit === "m") UNIT = x.unit; ROWS = nr; save(); build(); return lost; }
+  if (x.std && TPL[x.std]) STD = x.std; if (x.unit === "k" || x.unit === "m") UNIT = x.unit; ROWS = cleanRows(nr); save(); build(); return lost; }
 if (OTH.length){
   document.getElementById("inhWrap").hidden = false;
   document.getElementById("inhSel").innerHTML = OTH.map((x, i) => `<option value="${i}">${esc(x.fy || "（決算期なし）")}${i === 0 && O.prev ? "（前の決算期）" : ""}</option>`).join("");
