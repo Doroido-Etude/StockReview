@@ -933,10 +933,10 @@ function verdicts(id, K, C){
     if (SC){ const {share, exp, sum, nm, taxd, core} = SC, g = K.ni / exp - 1, big = Math.abs(g) > .2;
       const rowsT = [], T = (label, v, names) => { if (Math.abs(v) >= Math.abs(K.op) * .01) rowsT.push(`<tr><td>${label}</td><td class="n">${fmtS(v)}</td><td class="muted">${names}</td></tr>`); };
       T("毎年ある", sum.rec, nm.rec.slice(0, 4).join("・")); T("年による", sum.fx, nm.fx.slice(0, 4).join("・")); T("1回きり", sum.one, nm.one.slice(0, 4).join("・")); T("税金の差", taxd, "普通（30%）より少ない分");
-      const cg = K.ni / core - 1, near = Math.abs(K.ni / K.op - 1) < .2;
-      V(big ? "warn" : "ok", `<b>段差</b>：最終利益を、営業利益から税金などを引いた<b>目安</b>（図の赤い点線）と比べる。<br>目安 ＝ 営業利益 ${fmtT(K.op)} × 0.7（税金30%を引く）${share < .999 ? ` × （最終利益 ${fmtT(K.ni)} ÷ 当期純利益 ${fmtT(K.niall)}）` : ""} ＝ <b>${fmtT(exp)}</b>${share < .999 ? `<br><span class="muted small">（最終利益 ÷ 当期純利益）は、子会社のほかの株主の取り分を引く分</span>` : ""}<br>実際の最終利益 ${fmtT(K.ni)} は目安より <b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}${big && near ? `<br><span class="muted">営業利益と最終利益の金額が近いのは、本業以外のもうけと、税金・子会社のほかの株主の取り分がたまたま打ち消し合っているため。段差がないわけではない</span>` : ""}`
+      const cg = K.ni / core - 1;
+      V(big ? "warn" : "ok", `<b>段差</b>：最終利益を、営業利益から税金などを引いた<b>目安</b>（図の赤い点線）と比べる。<br>目安 ＝ 営業利益 ${fmtT(K.op)} × 0.7（税金30%を引く）${share < .999 ? ` × （最終利益 ${fmtT(K.ni)} ÷ 当期純利益 ${fmtT(K.niall)}）` : ""} ＝ <b>${fmtT(exp)}</b>${share < .999 ? `<br><span class="muted small">（最終利益 ÷ 当期純利益）は、子会社のほかの株主の取り分を引く分</span>` : ""}<br>実際の最終利益 ${fmtT(K.ni)} は目安より <b>${g >= 0 ? "+" : "−"}${Math.round(Math.abs(g) * 100)}%</b>。${big ? "2割を超えていて大きい" : "2割以内で小さい。最終利益はほぼ実力どおり"}`
         + (big && rowsT.length ? `<table class="mt"><tr><th>差の内訳（税引前）</th><th></th><th></th></tr>${rowsT.join("")}</table>`
-          + `<b>実力の目安</b>（図の緑の点線。営業利益に毎年ある分だけを足して、同じように税金などを引いた額）：${fmtT(core)}。` + (Math.abs(cg) > .2 ? `実際はこれより<b>${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多い → 来年は減りやすい" : "少ない → 来年は戻りやすい"}</b>` : "実際との差は2割以内 → 心配は小さい")
+          + `<b>実力の目安</b>（図の緑の点線）：${fmtT(core)}<br><span class="muted small">＝ （営業利益 ${fmtT(K.op)} ＋ 毎年ある本業以外の損益 ${fmtS(sum.rec)}${nm.rec.length ? `（${nm.rec.slice(0, 3).join("・")}など）` : ""}） × 0.7（税金30%を引く）${share < .999 ? " × （最終利益 ÷ 当期純利益）" : ""}。為替や売却益など、年によって変わる分と1回きりの分は入れない</span><br>` + (Math.abs(cg) > .2 ? `実際はこれより<b>${Math.round(Math.abs(cg) * 100)}%${cg >= 0 ? "多い → 来年は減りやすい" : "少ない → 来年は戻りやすい"}</b>` : "実際との差は2割以内 → 心配は小さい")
           + `<br><span class="muted small">分け方は行の名前による目安。決算短信の前期の列にも同じ行があれば、毎年ある可能性が高い</span>` : "")); }
     if (STD === "j" && has("ord", "op") && K.op){ const gap = K.ord - K.op, ok = Math.abs(gap) <= Math.abs(K.op) * .1;
       // 差が大きくても、受取配当金・持分法など毎年ある収益が中心なら、来年もぶれにくい。為替や売却益など年によって変わる分の大きさで分ける
