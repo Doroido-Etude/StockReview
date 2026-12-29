@@ -479,7 +479,8 @@ const noteFor = r => { const byK = r.k ? noteOf(r.k, STD) : ""; if (byK) return 
 const KIND_ONE = /解約返戻|保険積立金の解約|買収関連|損失引当|売却|除却|廃却|火災|地震|水害|減損|評価損|評価益|債務免除|構造改善|リストラ|事業整理|災害|訴訟|和解|補償|移転|閉鎖|清算|整理損|負ののれん|段階取得|受取保険|特別/;
 const KIND_FX = /為替|デリバティブ|投資事業組合|投資事業有限責任組合/;
 // 会社の買収（④）と、会社のお金ではない預かり金（④⑤）
-const MA_RE = /(?<!伴わない)子会社(株式)?(等)?の取得|事業(の)?譲受|事業の買収|企業結合|事業取得/;
+// 関連会社への出資（関係会社株式の取得）も、買収と同じ成長のための大きな投資として扱う
+const MA_RE = /(?<!伴わない)子会社(株式)?(等)?の取得|関係会社(株式|出資金)の(取得|払込)|関連会社(株式)?の取得|事業(の)?譲受|事業の買収|企業結合|事業取得/;
 const AZU_RE = /預り|預かり|オークション借勘定/;
 // 有利子負債：負債の部で、利息がかかる借金の行（借入金・社債・コマーシャル・ペーパー・リース債務など）
 // 国際会計基準・米国基準の「リース負債」（オペレーティング・リースを含む）は、会社の有利子負債に入れないことが多いので、最初は入れない（行ごとに入れられる）
@@ -821,7 +822,7 @@ function verdicts(id, K, C){
       const fx = (K.fcf ?? (K.ocf + K.icf)) - (runyo || 0), useL = STD === "i" && K.lease, base = useL ? fx + K.lease : fx;
       const div = K.div < 0 ? -K.div : 0, tsy0 = K.tsy ?? sumBy("c4", /自己株式/), buy = tsy0 < 0 ? -tsy0 : 0, ret = div + buy;
       const azu = sumBy("c6", AZU_RE) || 0, usable = K.cash != null ? K.cash - (K.debt || 0) - azu : null;
-      // 会社の買収：営業CFの1割以上なら大きい買収。前の年の図でも大きい買収があれば「毎年の投資」、なければ「1回きり」とみなす
+      // 会社の買収・出資：営業CFの1割以上なら大きい買収。前の年の図でも大きい買収があれば「毎年の投資」、なければ「1回きり」とみなす
       const ma = sumBy("c4", MA_RE), big = ma != null && ma < 0 && -ma >= Math.abs(K.ocf) * .1;
       let maPrev = null, pmv = 0, pocf = null; if (prevOk()){ try { const pc = prevCalc(); pocf = pc.K.ocf ?? null; pmv = (pc.out.c4 || []).reduce((t, r) => (r.t === "a" || r.t === "s") && r.val != null && MA_RE.test(r.n) ? t + r.val : t, 0); if (pocf != null) maPrev = pmv < 0 && -pmv >= Math.abs(pocf) * .1; } catch(e) {} }
       const one = big && maPrev !== true;
@@ -836,18 +837,18 @@ function verdicts(id, K, C){
       const J0 = judge(base), Jx = one ? judge(base - ma) : J0, split = one && J0.st !== "ok" && Jx.st === "ok", J = split ? Jx : J0;
       const R = (l, v, note, b) => `<tr${b ? ' class="b"' : ""}><td>${l}</td><td class="n">${v}</td><td class="muted">${note || ""}</td></tr>`;
       const rows = [R("営業CF", fmtT(K.ocf)), R(`投資CF${runyo ? "（運用を除く）" : ""}`, fmtS(K.icf - (runyo || 0)), runyo ? `定期預金や株の売り買い ${fmtS(runyo)} は、お金の置き場所を変えただけなので除く` : ""),
-        big ? R("　うち会社の買収", fmtS(ma), one ? (maPrev === false ? "前の年はしていない" : "前の年の図があると、毎年しているか確かめられる") : "前の年もしているので、毎年の投資として数える") : "",
+        big ? R("　うち会社の買収・出資", fmtS(ma), one ? (maPrev === false ? "前の年はしていない" : "前の年の図があると、毎年しているか確かめられる") : "前の年もしているので、毎年の投資として数える") : "",
         useL ? R("リース負債の返済", fmtS(K.lease), "国際会計基準では賃料の支払いがここに入る") : "", R(split ? "稼いだお金（FCF・買収を除く）" : "稼いだお金（FCF）", fmtT(split ? base - ma : base), split ? `買収を含めると ${fmtS(base)}` : one ? `買収を除くと ${fmtS(base - ma)}` : "", true),
         ret ? R(buy ? "配当＋自社株買い" : "配当", "−" + fmtT(ret), buy ? `配当 ${fmtT(div)}、自社株買い ${fmtT(buy)}` : "") : "",
         ret ? R(J.short > 0 ? "1年に足りない額" : "1年に余る額", fmtT(Math.abs(J.short)), split && J0.short > 0 ? `買収を含めると ${fmtT(J0.short)} 足りない` : "", true) : "",
         J.short > 0 && usable != null ? R("使える手元のお金", fmtT(usable), `現金 ${fmtT(K.cash)} − 有利子負債 ${fmtT(K.debt || 0)}${azu ? ` − 預かっているお金 ${fmtT(azu)}` : ""}`) : "",
         J.yrs != null ? R("手元のお金で払える年数", usable > 0 ? `約${J.yrs >= 10 ? Math.round(J.yrs) : Math.round(J.yrs * 10) / 10}年` : "0年", usable > 0 ? "足りない額を手元のお金で埋め続けた場合" : "手元に使えるお金がなく、借金で払っている", true) : ""].join("");
-      const msg = split ? `本業で稼いだお金で配当${buy ? "と自社株買い" : ""}は払えているが、会社の買収と合わせると稼いだ以上に使っていて、手元の現金が減った。来年以降、買った会社で稼げているか（営業CFが増えたか、のれんの減損がないか）を見る`
-        : one ? `${J.msg}（会社の買収を除いても足りない）` : big && !one ? `${J.msg}（毎年のように会社を買っているので、買収も含めて判定）` : J.msg;
+      const msg = split ? `本業で稼いだお金で配当${buy && Jx.short <= 0 ? "と自社株買い" : ""}は払えているが、会社の買収・出資と合わせると稼いだ以上に使っていて、手元の現金が減った。来年以降、買った会社で稼げているか（営業CFが増えたか、のれんの減損がないか）を見る`
+        : one ? `${J.msg}（会社の買収・出資を除いても足りない）` : big && !one ? `${J.msg}（毎年のように会社を買っているので、買収も含めて判定）` : J.msg;
       if (pocf != null && pmv < 0 && -pmv >= Math.abs(pocf) * .1){ const g = pocf ? (K.ocf - pocf) / Math.abs(pocf) : null, imp = sumBy("c3", /減損/);
         let pop = null, pni = null; try { const pk2 = prevCalc().K; pop = pk2.op ?? null; pni = pk2.ni ?? null; } catch(e) {}
         const og = pop > 0 && K.op != null ? (K.op - pop) / pop : null, low = pni > 0 && pocf / pni < .7, sg = v => (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%";
-        V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収で ${fmtT(-pmv)} 使った。` + (og != null ? `営業利益は ${fmtT(pop)} → ${fmtT(K.op)}（${sg(og)}）、` : "") + `営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? sg(g) : "—"}）。` + (low && g > .02 ? `ただし前の年は、営業CFが最終利益の${(pocf / pni).toFixed(2)}倍しかなく、在庫や売掛金の増加でお金が少なかった年。営業CFの増え方には、その戻りも入っているので、買収の効果は営業利益の伸びで見る。` : "") + (low && g > .02 ? "" : g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
+        V(g != null && g < -.02 ? "warn" : "na", `<b>前の年の買収のその後</b>：前の年に会社の買収・出資で ${fmtT(-pmv)} 使った。` + (og != null ? `営業利益は ${fmtT(pop)} → ${fmtT(K.op)}（${sg(og)}）、` : "") + `営業CFは ${fmtT(pocf)} → ${fmtT(K.ocf)}（${g != null ? sg(g) : "—"}）。` + (low && g > .02 ? `ただし前の年は、営業CFが最終利益の${(pocf / pni).toFixed(2)}倍しかなく、在庫や売掛金の増加でお金が少なかった年。営業CFの増え方には、その戻りも入っているので、買収の効果は営業利益の伸びで見る。` : "") + (low && g > .02 ? "" : g != null && g < -.02 ? "買った会社の分が入っても営業CFが減っている。買収がうまくいっているか、決算説明資料で確かめる" : g != null && g <= .02 ? "買った会社の分が入っても、営業CFはほぼ変わらない。買収の効果はまだ出ていない" : "買った会社の分も入って、営業CFは増えている") + (imp ? `。今年は減損 ${fmtT(imp)} がある。買った会社ののれんの減損でないか確かめる` : "")); }
       V(split ? "warn" : J.st, `<b>配当の安全性</b>：${msg}<table class="mt">${rows}</table>${has("chg") ? `<span class="muted small">現金（3か月以内の預金など）は1年で ${fmtS(K.chg)}。</span>` : ""}`, true);
     }
     { const cx = sumBy("c4", /(有形|無形)?固定資産の(取得|購入)|無形資産の(取得|購入)|ソフトウ[ェエ]アの取得|設備投資/);
@@ -856,7 +857,7 @@ function verdicts(id, K, C){
     if (has("fcf", "ocf", "icf") && K.fcf <= 0 && capex != null){
       const weak = K.ocf <= 0 || (has("ni") && K.ni > 0 && K.ocf / K.ni < .7), x = dep > 0 ? -capex / dep : null, grow = x != null && x >= 1.5;
       const ma2 = sumBy("c4", MA_RE), fb = K.fcf - (runyo || 0), maMain = ma2 != null && ma2 < 0 && -ma2 > -fb * .5, fcfx = maMain ? fb - ma2 : null;
-      V(maMain && fcfx > 0 ? "warn" : weak ? "bad" : "warn", `FCFがマイナスの理由：` + (maMain ? `一番の原因は会社の買収（${fmtT(-ma2)}）。買収を除くとFCFは ${fmtS(fcfx)}。` + (weak ? "営業CFも利益のわりに少ない。" : "") : weak ? "営業CFが弱いのが一番の原因。" : "") + (x != null ? `設備・無形資産・会社の買収への投資は ${fmtT(-capex)}で、減価償却費（${fmtT(dep)}）の<b>${x.toFixed(1)}倍</b>。` : "") + (grow ? (weak ? "成長のための投資もしているが、稼ぐお金が足りていない" : "成長のための投資の年。営業CFは十分なので、一時的なマイナスなら心配は小さい") : weak ? "投資は大きくないのにFCFがマイナス" : "投資は普通の水準。マイナスが何年も続くかを見る")); }
+      V(maMain && fcfx > 0 ? "warn" : weak ? "bad" : "warn", `FCFがマイナスの理由：` + (maMain ? `一番の原因は会社の買収・出資（${fmtT(-ma2)}）。買収を除くとFCFは ${fmtS(fcfx)}。` + (weak ? "営業CFも利益のわりに少ない。" : "") : weak ? "営業CFが弱いのが一番の原因。" : "") + (x != null ? `設備・無形資産・会社の買収・出資への投資は ${fmtT(-capex)}で、減価償却費（${fmtT(dep)}）の<b>${x.toFixed(1)}倍</b>。` : "") + (grow ? (weak ? "成長のための投資もしているが、稼ぐお金が足りていない" : "成長のための投資の年。営業CFは十分なので、一時的なマイナスなら心配は小さい") : weak ? "投資は大きくないのにFCFがマイナス" : "投資は普通の水準。マイナスが何年も続くかを見る")); }
   }
   const own = K.own != null ? K.own : has("na") ? K.na - (K.ncib || 0) : null;
   // ⑤⑥に単体（親会社だけ）の数字が入っていないか
