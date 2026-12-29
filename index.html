@@ -834,7 +834,8 @@ function cycleOfSector(sec){
   for (const [k, v] of Object.entries(map)) if (normSector(k) === n) return v;
   return DEF_DEFENSIVE.some(d => normSector(d) === n) ? "ディフェンシブ" : "景気敏感";
 }
-const cycleOf = e => cycleOfSector(e.sector);
+// 景気敏感かどうかは、自分で選んだものを優先し、選んでいなければ業種から決める
+const cycleOf = e => { const v = ((S.memos[e.code] || {}).fac || {}).cyc; return v === "景気敏感" || v === "ディフェンシブ" ? v : cycleOfSector(e.sector); };
 const cycleChip = e => `<span class="chip ${cycleOf(e) === "景気敏感" ? "ac" : "na"}">${cycleOf(e)}</span>`;
 
 function toast(msg){ const r = $("#toastRoot"); r.innerHTML = ""; const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; r.appendChild(t); setTimeout(() => t.remove(), 2400); }
@@ -1389,10 +1390,10 @@ const SECTOR_FAC = {
 const sectorOfCode = code => { if (S.watch[code] && S.watch[code].sector) return S.watch[code].sector; const d = curDoc(); if (d && d.entries && d.entries[code]) return d.entries[code].sector;
   for (const y of yearKeys().reverse()){ const en = S.years[y].entries; if (en && en[code] && en[code].sector) return en[code].sector; } return ""; };
 const facEst = code => { const sec = normSector(sectorOfCode(code)), row = Object.entries(SECTOR_FAC).find(([k]) => normSector(k) === sec); if (!row) return {};
-  return Object.fromEntries(["fx","rate","res","pol","dom"].map((k, i) => [k, row[1][i] === "-" ? "-" : row[1][i] === "+" ? "+" : row[1][i]])); };
+  return {...Object.fromEntries(["fx","rate","res","pol","dom"].map((k, i) => [k, row[1][i] === "-" ? "-" : row[1][i] === "+" ? "+" : row[1][i]])), cyc:cycleOfSector(sectorOfCode(code))}; };
 // 自分で選んだ値を優先し、選んでいない要因は業種から推定。_est に推定した要因の名前が入る
 const facOf = code => { const own = (S.memos[code] && S.memos[code].fac) || {}, est = facEst(code), out = {...own}, _est = new Set();
-  for (const k of ["fx","rate","res","pol","dom"]) if (!out[k] && est[k]){ out[k] = est[k]; _est.add(k); }
+  for (const k of ["fx","rate","res","pol","dom","cyc"]) if (!out[k] && est[k]){ out[k] = est[k]; _est.add(k); }
   out._est = _est; return out; };
 // 政策の推定は「受けやすい／受けにくい」の2択に直す
 
@@ -1405,7 +1406,9 @@ const FAC_AUTO = [
     hint:[["小型株","時価総額1,000億円未満。値動きが荒く、売買も少なめ。不景気には一緒に大きく下がりやすい"],["大型株","時価総額1兆円以上。値動きが比較的落ち着いている。その間が「中型株」"]],
     of:(e, c) => c.mcap == null ? "?" : c.mcap < 100000 ? "s" : c.mcap < 1000000 ? "m" : "l",
     opts:[["s","小型株（1,000億円未満）","var(--f-d1)"],["m","中型株（1,000億〜1兆円）","var(--f-d2)"],["l","大型株（1兆円以上）","var(--f-d3)"]]}];
-const FAC_CYCLE = {k:"cyc", l:"景気", q:"景気が良くなると？", hint:[["景気敏感","機械・化学・鉄鋼・海運・建設など。景気が良いと利益が大きく増え、悪いと大きく減る"],["ディフェンシブ","食品・医薬品・通信・電力など。景気に関係なく買われるので利益が安定"]], opts:[["景気敏感","景気敏感（得も損も大きい）","var(--f-pos)"],["ディフェンシブ","ディフェンシブ（影響は小さい）","var(--f-neu)"]]};
+const FAC_CYCLE = {k:"cyc", l:"景気", q:"景気が良くなると？", hint:[["景気敏感","機械・化学・鉄鋼・海運・建設など。景気が良いと利益が大きく増え、悪いと大きく減る"],["ディフェンシブ","食品・医薬品・通信・電力など。景気に関係なく買われるので利益が安定"]], opts:[["景気敏感","景気敏感（得も損も大きい）","var(--f-pos)","景気敏感"],["ディフェンシブ","ディフェンシブ（影響は小さい）","var(--f-neu)","ディフェンシブ"]]};
+// お客さん（最後に買う人）。複数選べる。偏りの円グラフでは、投資額を選んだ数で等分して振り分ける
+const FAC_CUST = {k:"cust", l:"お客さん", q:"最後に買うのは？（複数可）", multi:true, hint:[["消費者","食品・日用品・通信・電力・小売・住宅など、個人が買う"],["大企業","部品・素材・システム開発・物流など、大企業が買う"],["中小企業","経営コンサル・M&A仲介・求人広告など。景気が悪いと真っ先に削られやすい"],["国・自治体","公共工事・防衛・自治体のシステムなど。予算で決まる"],["金融機関","銀行・証券・保険向けのシステムなど"]], opts:[["消費者","一般の消費者","var(--f-d1)","消費者"],["大企業","大企業","var(--f-d2)","大企業"],["中小企業","中小企業","var(--f-neg)","中小企業"],["国・自治体","国・自治体","var(--f-d3)","国・自治体"],["金融機関","金融機関","var(--f-pos)","金融機関"]]};
 // 候補がポートフォリオの偏りを埋められるか（「購入の試算」の偏りの目標と同じ考え方）
 //  ・得／損で向きが決まる要因（為替）は、少ない側に入るときだけ
 //  ・金利上昇で得・資源高で得・国内中心・海外中心・大型株・配当を守る型は、目標より少ないときだけ
@@ -1428,15 +1431,15 @@ function gapsOf(e, c){
 function factorBlock(rows, T){
   const st = S.settings;
   return `<section class="block"><h2>株価を動かす要因の偏り<span class="sub">投資額・セクターが違っても同じ要因で動く銘柄はまとめて揺れる</span></h2>
-    <div class="facgrid">${[FAC_CYCLE, ...FACS, ...FAC_AUTO].map(F => {
-      const agg = {}, names = {}; rows.filter(({c}) => (c.costT || 0) > 0).forEach(({e, c}) => { const fo = F.k === "cyc" || F.auto ? null : facOf(e.code), v = F.k === "cyc" ? cycleOf(e) : F.auto ? F.of(e, c) : fo[F.k] || "?"; agg[v] = (agg[v] || 0) + (c.costT || 0); (names[v] = names[v] || []).push((e.name || e.code) + (fo && fo._est.has(F.k) ? "＊" : "")); });
+    <div class="facgrid">${[FAC_CYCLE, ...FACS, FAC_CUST, ...FAC_AUTO].map(F => {
+      const agg = {}, names = {}; rows.filter(({c}) => (c.costT || 0) > 0).forEach(({e, c}) => { if (F.multi){ const arr = [].concat(((S.memos[e.code] || {}).fac || {})[F.k] || []), vs = arr.length ? arr : ["?"]; vs.forEach(v => { agg[v] = (agg[v] || 0) + (c.costT || 0) / vs.length; (names[v] = names[v] || []).push(e.name || e.code); }); return; } const fo = F.auto ? null : facOf(e.code), v = F.k === "cyc" ? cycleOf(e) : F.auto ? F.of(e, c) : fo[F.k] || "?"; agg[v] = (agg[v] || 0) + (c.costT || 0); (names[v] = names[v] || []).push((e.name || e.code) + (fo && fo._est.has(F.k) ? "＊" : "")); });
       const data = [...F.opts.map(([v, l, col]) => ({label:l, value:agg[v] || 0, color:col, v})), {label:"未設定", value:agg["?"] || 0, color:"var(--f-na)", v:"?"}];
       const cycWarn = F.k === "cyc" && T.cost && (agg["景気敏感"] || 0) / T.cost * 100 > st.cyclicalMax;
       return `<div class="facbox"><h3>${esc(F.l)}<span class="sub">${esc(F.q)}${F.k === "cyc" ? `・景気敏感は${st.cyclicalMax}%まで` : ""}</span></h3>
         <details class="fachelp"><summary>どんな会社がどっち？</summary>${F.hint.map(([h, t]) => `<p>${F.hint.length > 1 || h !== "目安" ? `<b>${esc(h)}</b>：` : ""}${esc(t)}</p>`).join("")}</details>
         ${cycWarn ? `<p class="small" style="color:var(--bad);margin:4px 0">景気敏感が上限の${st.cyclicalMax}%を超えています</p>` : ""}${pie(data.filter(d => d.value > 0), {label:F.l + "の偏り", size:140, noLegend:true})}
         <button class="link facmore" type="button" data-facmore>銘柄を見る</button><ul class="facnames">${data.filter(d => names[d.v]).map(d => `<li><i style="background:${d.color}"></i><b>${esc(d.label)}</b> ${T.cost ? fmt(d.value / T.cost * 100) : "—"}%<span>${esc(names[d.v].join("、"))}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
-    <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。景気は業種から、バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。為替・金利・資源・政策・配当のタイプ・稼ぐ場所は、銘柄を開いた「基本情報」タブで変えられます（最初の値はClaudeの見立てです）。為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプは推定しません）。</p></section>`;
+    <p class="pnote" style="margin-top:10px">得と損の両方に分かれているほど、為替や金利が動いたときに全体の揺れが小さくなります。バリュー・グロースはPERとPBRから、規模は株価・純資産・BPSから計算した時価総額から自動で分けます（数値が足りない銘柄は「未設定」）。景気・為替・金利・資源・政策・配当のタイプ・稼ぐ場所・お客さんは、銘柄を開いた「基本情報」タブで変えられます。景気・為替・金利・資源・政策・稼ぐ場所を自分で選んでいない銘柄は業種から推定していて、名前に「＊」が付きます（配当のタイプとお客さんは推定しません）。お客さんを複数選んだ銘柄は、投資額を選んだ数で等分しています。</p></section>`;
 }
 function pie(data, opts = {}){
   const size = opts.size || 168, r = size / 2 - 2, cx = size / 2, cy = size / 2;
@@ -2756,7 +2759,7 @@ function renderDrawer(){
           <p><b>3. 途中で下がった年は？</b> 2回以上 → △、1回だけでもガクッと大きい → △、なしか小さな下げが1回 → ○</p>
           <p><b>1株配当</b>は「階段を上がるように増えている → ○、ずっと同じ → △、一度でも下がっている → ×」。<b>迷ったら△</b>（△は警戒項目にならず、本レビューで確かめられます）。数字できっちり決めたいときだけ、各行の「数字で判定」を使います。</p></details>
         <details class="fachint" style="margin-top:10px"${stageOf(e) === "hold" ? " open" : ""}><summary>株価を動かす要因（任意。選ばなければ業種から推定＝点線の枠）</summary>
-          <div class="facsel">${FACS.map(F => `<div class="field">${esc(F.l)}：${esc(F.q)}<div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}" data-v="${v}" title="${esc(l)}" aria-pressed="${(m.fac || {})[F.k] === v}"${!(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
+          <div class="facsel">${[FAC_CYCLE, ...FACS].map(F => `<div class="field">${esc(F.l)}：${esc(F.q)}<div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}"${F.multi ? ' data-multi="1"' : ""} data-v="${v}" title="${esc(l)}" aria-pressed="${F.multi ? [].concat((m.fac || {})[F.k] || []).includes(v) : (m.fac || {})[F.k] === v}"${!F.multi && !(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
           ${(gs => gs.length ? `<p class="small" style="margin:6px 0 0">この銘柄が埋められる偏り：${gs.map(g => `<span class="chip tiny ok" style="margin:0 2px">${esc(g.l)}</span>`).join("")}</p>` : "")(gapsOf(e, c))}</details>
         <label class="field" style="margin-top:10px">メモ（気になったこと・悩みどころ）<textarea class="grow" data-f="qNote" rows="1" placeholder="例：利回りは高いが、ここ3年EPSが横ばい"${S.readOnly ? " disabled" : ""}>${esc(e.qNote ?? "")}</textarea></label>
         ${(() => { const bad = qc.filter(x => x[1] === "bad").map(x => x[0]), items = [...bad, ...cuts.filter(cu => !bad.some(b => missReason(b) === missReason(cu)))]; if (!items.length) return "";
@@ -2777,11 +2780,10 @@ function renderDrawer(){
     const jh = jpx(e.code), canFill = jh && !S.readOnly && (!String(e.name ?? "").trim() || !String(e.sector ?? "").trim());
     const bizBox = `<div class="dsec"><h4>どんな会社か${canFill ? `<span class="grow" style="flex:1"></span><button class="btn sm" type="button" id="jpxFill" title="東証の上場銘柄一覧（${JPX_ASOF}時点）から、空いている欄だけ入れます">一覧から入れる：${esc(jh.name)}・${esc(jh.sector)}</button>` : ""}</h4><div class="fgrid">
         <label class="field">名称<input type="text" data-f="name" value="${esc(e.name ?? "")}"></label><label class="field">業種<select data-f="sector"${S.readOnly ? " disabled" : ""}><option value="">選んでください</option>${(() => { const cur = String(e.sector ?? "").trim(), hit = SECTORS.find(x => normSector(x) === normSector(cur));
-          return (cur && !hit ? `<option value="${esc(cur)}" selected>${esc(cur)}（今の値）</option>` : "") + SECTORS.map(x => `<option value="${esc(x)}"${hit === x ? " selected" : ""}>${esc(x)}</option>`).join(""); })()}</select></label>
-        <div class="field">${term("cycle", "景気敏感 / ディフェンシブ")}<span style="padding:5px 0">${cycleChip(e)}</span></div></div>
+          return (cur && !hit ? `<option value="${esc(cur)}" selected>${esc(cur)}（今の値）</option>` : "") + SECTORS.map(x => `<option value="${esc(x)}"${hit === x ? " selected" : ""}>${esc(x)}</option>`).join(""); })()}</select></label></div>
         <label class="field" style="margin-top:8px">何の会社か（事業内容・主な製品・強み）<textarea class="grow" data-m="biz" rows="2" placeholder="例：看護師の白衣で国内シェア約6割。病院向けの更新需要が中心"${S.readOnly ? " disabled" : ""}>${esc(m.biz ?? "")}</textarea></label>
         <div class="field" style="margin-top:10px">株価を動かす要因<span class="hint2">ダッシュボードの「株価を動かす要因の偏り」と「購入の試算」に使います。点線の枠は、選んでいないので業種から推定した値です</span></div>
-        <div class="facsel">${FACS.map(F => `<div class="field"><span title="${esc(F.hint.map(([h, t]) => h + "：" + t).join("\n"))}" style="text-decoration:underline dotted;text-underline-offset:3px;cursor:help">${esc(F.l)}：${esc(F.q)}</span><div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}" data-v="${v}" title="${esc(l)}" aria-pressed="${(m.fac || {})[F.k] === v}"${!(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
+        <div class="facsel">${[FAC_CYCLE, ...FACS, FAC_CUST].map(F => `<div class="field"><span title="${esc(F.hint.map(([h, t]) => h + "：" + t).join("\n"))}" style="text-decoration:underline dotted;text-underline-offset:3px;cursor:help">${esc(F.l)}：${esc(F.q)}</span><div class="seg" role="group">${F.opts.map(([v, l, col, sh]) => `<button type="button" data-fac="${F.k}"${F.multi ? ' data-multi="1"' : ""} data-v="${v}" title="${esc(l)}" aria-pressed="${F.multi ? [].concat((m.fac || {})[F.k] || []).includes(v) : (m.fac || {})[F.k] === v}"${!F.multi && !(m.fac || {})[F.k] && facEst(e.code)[F.k] === v ? " data-est=\"1\"" : ""}${S.readOnly ? " disabled" : ""}>${esc(sh)}</button>`).join("")}</div></div>`).join("")}</div>
         <label class="field" style="margin-top:8px">分類の理由（メモ）<input type="text" data-m="facNote" value="${esc(m.facNote ?? "")}" placeholder="例：売上の6割が海外なので円安で得"${S.readOnly ? " disabled" : ""}></label></div>`;
     const qBox = isW && e.qDate ? `<details class="hobox"><summary>📝 ${esc(e.qDate)} にざっと見たときの記録</summary>${e.qNote ? `<p class="small" style="margin:6px 0">${esc(e.qNote)}</p>` : ""}${qRec()}</div></details>` : "";
     const bp = BASIC.reduce((a, sec) => a + filled(rs[sec.id], sec.f.map(x => x[0])), 0), ball = BASIC.reduce((a, sec) => a + sec.f.length, 0);
@@ -3038,7 +3040,8 @@ function bindDrawer(){
   root.querySelectorAll("[data-rs]").forEach(inp => inp.addEventListener("input", () => {
     const [sid, k] = inp.dataset.rs.split("."); const rs = S.research[code] = S.research[code] || {}; rs[sid] = {...(rs[sid] || {}), [k]: inp.value}; saveResearch(code); }));
   root.querySelectorAll("[data-fac]").forEach(b => b.addEventListener("click", () => { const mm = S.memos[code] = {...(S.memos[code] || {})}, f = {...(mm.fac || {})};
-    if (f[b.dataset.fac] === b.dataset.v) delete f[b.dataset.fac]; else f[b.dataset.fac] = b.dataset.v; mm.fac = f; mm.updatedAt = new Date().toISOString(); saveMemo(code);
+    if (b.dataset.multi){ const arr = [].concat(f[b.dataset.fac] || []), i = arr.indexOf(b.dataset.v); if (i >= 0) arr.splice(i, 1); else arr.push(b.dataset.v); if (arr.length) f[b.dataset.fac] = arr; else delete f[b.dataset.fac]; }
+    else if (f[b.dataset.fac] === b.dataset.v) delete f[b.dataset.fac]; else f[b.dataset.fac] = b.dataset.v; mm.fac = f; mm.updatedAt = new Date().toISOString(); saveMemo(code);
     if (b.dataset.fac === "divt"){ const raw = ctxRaw(); if (raw){ raw.hasPolicy = f.divt === "keep" || f.divt === "link"; ctxSave(); } }
     render(); renderDrawer(); }));
   root.querySelectorAll("[data-m]").forEach(inp => inp.addEventListener("input", () => {
