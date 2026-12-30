@@ -273,7 +273,7 @@ body:not([data-tab="fig"]) header .lead, body:not([data-tab="fig"]) header .note
     <details open><summary>この段階で見ること・判断の目安</summary>
       <table class="t3"><thead><tr><th>見る数字</th><th>計算</th><th>判断の目安</th></tr></thead><tbody>
         <tr><td>営業CFの符号</td><td>プラスかマイナスか</td><td><span class="g-ok">プラス</span>：本業でお金が入っている<br><span class="g-bad">マイナス</span>：本業でお金が出ていっている。理由が売掛金・在庫の一時的な増加か、本業の赤字かを分けて見る</td></tr>
-        <tr><td>利益のうち現金で入った割合</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益どおりお金が入っている（減価償却費があるので普通は1倍を超える）<br><span class="g-warn">0.7〜1倍</span>：やや少ない<br><span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
+        <tr><td>利益のうち現金で入った割合</td><td>営業CF ÷ 当期純利益</td><td><span class="g-ok">1倍以上</span>：利益が実際のお金として入ってきている（減価償却費があるので普通は1倍を超える）<br><span class="g-warn">0.7〜1倍</span>：やや少ない<br><span class="g-bad">0.7倍未満</span>：見せかけの増益の疑い（レビュー帳の基準）</td></tr>
         <tr class="jonly"><td>★の項目</td><td>減価償却費・減損損失・のれん償却額など</td><td>減価償却費が大きい：設備をたくさん持つ業種。毎年の設備投資が必要なので④の投資CFとセットで見る<br>減損損失の取り消し：その年にお金は出ていない</td></tr>
         <tr class="ionly"><td>★の項目</td><td>減価償却費及び償却費・減損損失など</td><td>国際会計基準の減価償却費には、リースで借りている物（使用権資産）の分も入る。のれんは償却しないので、のれん償却額の行はない</td></tr>
         <tr><td>売上債権の増減額</td><td>売上の伸びと比べる</td><td>売上の伸び以上にマイナス（＝売掛金が増加）：代金の回収が遅れている。押し込み販売や粉飾でよく出る形。翌年に回収されたかを確認</td></tr>
@@ -623,7 +623,7 @@ const BASE = {
   e_cap:60, e_csur:70, e_re:690, e_tsy:-30, e_oci:40, e_nci:20
 };
 const P = {
-  healthy:{name:"健全な会社", desc:"本業でしっかり稼ぎ、利益どおりにお金が入り、配当も稼いだお金から払えている。借金も現金より少ない。高配当株で探したい形。", d:{}},
+  healthy:{name:"健全な会社", desc:"本業でしっかり稼ぎ、利益が実際のお金として入り、配当も稼いだお金から払えている。借金も現金より少ない。高配当株で探したい形。", d:{}},
   oneoff:{name:"特別損失で赤字", nameI:"一時的な損失で赤字", desc:"本業は健全だが、買収した会社ののれんを減損したため最終赤字。", d:{spl_imp:-200}, impair:true},
   core:{name:"本業が赤字", desc:"売上が落ち、原価や人件費をまかなえず本業から赤字。営業CFもマイナスで、配当と投資のために借金を増やしている。",
     d:{sales:900, cogs:-680, sga:-240, noi_int:1, noi_eq:0, noe_int:-8, spi_fa:0, spi_sec:0, spl_imp:-2, tax_cur:-8, tax_def:3, nci:-1,
@@ -749,7 +749,7 @@ function verdicts(V){
     : ["bad","×",`営業利益率 <b>${pct(opm)}</b>。本業が赤字。一番重い状態`]);
   out.v1.push(["na","—",`売上総利益率（粗利率） <b>${pct(V.gross / V.sales)}</b>、販管費率 <b>${pct(-V.sga / V.sales)}</b>。どちらも前年と比べて変化を見る`]);
   if (cur === "core") out.v1.push(["warn","△","売上が1割減ったのに、原価や人件費はすぐには減らないので、利益が売上以上に落ちている"]);
-  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で利益どおりお金が入っているかを確認する`]);
+  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で利益が実際のお金になっているかを確認する`]);
   const gap = V.ord - V.op;
   out.v2.push(Math.abs(gap) <= Math.max(5, Math.abs(V.op) * .1) ? ["ok","○",`経常利益 − 営業利益 = <b>${fmt(gap)}億円</b>。差が小さく、本業以外の影響は少ない`] : ["warn","△",`経常利益 − 営業利益 = <b>${fmt(gap)}億円</b>。支払利息 ${fmtT(-V.noe_int)}億円が重い`]);
   if (V.ord > 0 && -V.spl >= V.ord * .2) out.v2.push(["warn","△",`特別損失合計 <b>${fmtT(-V.spl)}億円</b>は経常利益の${Math.round(-V.spl / V.ord * 100)}%。中身は減損損失${fmtT(-V.spl_imp)}億円。1回きりかを確認し、③で現金への影響を見る`]);
@@ -759,7 +759,7 @@ function verdicts(V){
   if (V.ni < 0) out.v2.push(V.op > 0 ? ["warn","△",`最終赤字（<b>${fmtT(V.ni)}億円</b>）だが、営業利益・経常利益はプラス。原因は本業ではなく特別損失`] : ["bad","×",`最終赤字（<b>${fmtT(V.ni)}億円</b>）で、営業利益から赤字。本業の問題`]);
   else out.v2.push(["ok","○",`配当性向 = 配当金の支払額 ${-V.f_div} ÷ 親会社株主に帰属する当期純利益 ${V.ni} = <b>${Math.round(-V.f_div / V.ni * 100)}%</b>（実際は1株配当 ÷ EPSで計算。ほぼ同じ値になる）`]);
   out.v3.push(V.ocf > 0 && V.ni > 0 && V.ocf < V.ni * .3 ? ["warn","△",`営業CF <b>${fmtT(V.ocf)}億円</b>。プラスではあるが、利益に比べてごくわずか`] : V.ocf > 0 ? ["ok","○",`営業CF <b>${fmtT(V.ocf)}億円</b>。本業でお金が入っている`] : ["bad","×",`営業CF <b>${fmtT(V.ocf)}億円</b>。本業でお金が出ていっている`]);
-  if (V.ni > 0){ const r = V.ocf / V.ni; out.v3.push(r >= 1 ? ["ok","○",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。利益どおりにお金が入っている`] : r >= .7 ? ["warn","△",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。やや少ない`] : ["bad","×",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。0.7倍を大きく下回る。見せかけの増益の疑い`]); }
+  if (V.ni > 0){ const r = V.ocf / V.ni; out.v3.push(r >= 1 ? ["ok","○",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。利益が実際のお金として入ってきている`] : r >= .7 ? ["warn","△",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。やや少ない`] : ["bad","×",`営業CF ÷ 当期純利益 = <b>${r.toFixed(2)}倍</b>。0.7倍を大きく下回る。見せかけの増益の疑い`]); }
   else if (V.ocf > 0) out.v3.push(["ok","○","最終赤字なのに営業CFはプラス。赤字の原因がお金の動かない費用（減損損失）だったと分かる"]);
   if (p.impair) out.v3.push(["na","—",`②で引いた減損損失 ${fmtT(-V.spl_imp)}億円が、③の「減損損失 ★」でそのまま足し戻されている。帳簿上の損で、この年にお金は出ていない`]);
   if (p.salesUp) out.v3.push(["bad","×",`売上債権の増減額 <b>${fmt(V.c_recv)}億円</b>（売掛金が${-V.c_recv}億円増えた）が、売上の増加分（${Math.round(V.sales / (1 + p.salesUp) * p.salesUp)}億円）に近い。売ったことにして代金を回収できていない。翌年に回収されたかを必ず確認`]);
@@ -796,7 +796,7 @@ function verdictsI(V){
   out.v1.push(cm >= .10 ? ["ok","○",`コア営業利益率（一時的な損益を除く） <b>${pct(cm)}</b>。10%以上で、本業の稼ぐ力は強い`] : cm >= .05 ? ["warn","△",`コア営業利益率 <b>${pct(cm)}</b>。業種によっては普通`] : cm >= 0 ? ["warn","△",`コア営業利益率 <b>${pct(cm)}</b>。低い`] : ["bad","×",`コア営業利益率 <b>${pct(cm)}</b>。本業が赤字`]);
   out.v1.push(Math.abs(V.opi - V.core) >= Math.max(5, Math.abs(V.core) * .2) ? ["warn","△",`営業利益 ${fmtT(V.opi)}億円とコア営業利益 ${fmtT(V.core)}億円の差が大きい（<b>${fmt(V.opi - V.core)}億円</b>）。その他の費用（減損 ${fmtT(-V.spl_imp)}億円など）の中身を決算説明資料で確認`] : ["ok","○",`営業利益率 <b>${pct(opm)}</b>。コア営業利益との差は小さく、一時的な損益の影響は少ない`]);
   if (cur === "core") out.v1.push(["warn","△","売上が1割減ったのに、原価や人件費はすぐには減らないので、利益が売上以上に落ちている"]);
-  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で利益どおりお金が入っているかを確認する`]);
+  if (p.salesUp) out.v1.push(["ok","○",`売上 +${Math.round(p.salesUp * 100)}%・増益で、ここまでは好調に見える。③で利益が実際のお金になっているかを確認する`]);
   const fn = V.finc + V.fcost;
   out.v2.push(Math.abs(fn) <= Math.max(5, Math.abs(V.opi) * .1) ? ["ok","○",`金融収益 ＋ 金融費用 = <b>${fmt(fn)}億円</b>。差が小さく、利息や為替の影響は少ない`] : ["warn","△",`金融収益 ＋ 金融費用 = <b>${fmt(fn)}億円</b>。支払利息 ${fmtT(-V.noe_int)}億円が重い`]);
   if (V.prei > 0){ const tr = -V.taxi / V.prei; out.v2.push(tr >= .25 && tr <= .35 ? ["ok","○",`税率 <b>${pct(tr)}</b>。普通の水準`] : ["warn","△",`税率 <b>${pct(tr)}</b>。普通（25〜35%）から外れている`]); }

@@ -641,7 +641,7 @@ const TERMS = {
   invcf:["投資に使ったお金","投資キャッシュフロー（投資CF）。工場や設備への投資などで出ていった現金。ふつうはマイナス"],
   fcf:["自由に使えるお金","フリーキャッシュフロー（FCF）。営業CF ＋ 投資CF。配当はここから払うのが健全"],
   fcfPayout:["現金での配当性向","FCF配当性向。配当の総額 ÷ 自由に使えるお金（FCF）。100%を超えると、稼いだ現金以上に配当している"],
-  ocfRatio:["利益のうち現金で入った割合","営業CF ÷ 純利益。損益計算書の利益は「売った時点」で数えるので、代金をまだ受け取っていなくても利益になる。営業CFは実際に入ったお金。1倍以上なら利益どおりお金が入っている。1倍を大きく下回る年が続くと、売掛金や在庫が積み上がっているだけの「見せかけの増益」の疑い。配当は現金で払うので、お金が入っていないと続かない"],
+  ocfRatio:["利益のうち現金で入った割合","営業CF ÷ 純利益。損益計算書の利益は「売った時点」で数えるので、代金をまだ受け取っていなくても利益になる。営業CFは実際に入ったお金。1倍以上なら、利益が実際のお金として入ってきている。1倍を大きく下回る年が続くと、売掛金や在庫が積み上がっているだけの「見せかけの増益」の疑い。配当は現金で払うので、お金が入っていないと続かない"],
   eq:["自己資本比率","会社の資産のうち、返さなくてよいお金（純資産）の割合。高いほど倒産しにくい。40%以上が目安"],
   opm:["営業利益率","売上のうち本業の利益が何%か。高いほど稼ぐ力が強い"],
   debt:["有利子負債","利息を払う借金（借入金・社債・リース債務など）。決算書に「有利子負債」という行はなく、これらを足して出す"],
@@ -2382,7 +2382,7 @@ const G = {
   netCash:{l:"ネットキャッシュ", f:c => c.netCash, fm:oku, type:"zone", read:"現金 − 有利子負債。プラスなら実質無借金", z:v => v > 0 ? ["ok","実質無借金"] : ["warn","借金の方が多い"]},
   opcf:{l:"営業CF（本業で入ったお金）", f:c => c.opcf, fm:oku, type:"chg", read:"本業で実際に入った現金。マイナスは警戒項目", z:v => v <= 0 ? ["bad","赤字"] : null},
   fcf:{l:"自由に使えるお金（FCF）", f:c => c.fcf, fm:oku, type:"zone", read:"営業CF ＋ 投資CF。プラスなら配当の元手がある", z:v => v > 0 ? ["ok","プラス"] : ["warn","マイナス（投資が多い年）"]},
-  ocfRatio:{l:"利益のうち現金で入った割合（営業CF÷純利益）", f:c => c.ocfRatio, fm:v => fmt(v, 2) + "倍", type:"zone", read:"1倍以上なら利益どおりお金が入っている。0.7倍未満は、利益ほどお金が入っていない（見せかけの増益の疑い）",
+  ocfRatio:{l:"利益のうち現金で入った割合（営業CF÷純利益）", f:c => c.ocfRatio, fm:v => fmt(v, 2) + "倍", type:"zone", read:"1倍以上なら、利益が実際のお金として入ってきている。0.7倍未満は、利益のわりに実際に入ったお金が少ない（見せかけの増益の疑い）",
     z:v => v >= 1 ? ["ok","利益が現金で入っている"] : v >= 0.7 ? ["warn","やや弱い"] : ["bad","見せかけの増益の疑い"]},
   fcfPayout:{l:"現金での配当性向", f:c => c.fcfPayout === Infinity ? null : c.fcfPayout, fm:v => pct(v, 0), type:"zone", read:"配当金総額 ÷ FCF。100%以下なら稼いだ現金で配当を払えている",
     z:v => v <= 100 ? ["ok","現金で払えている"] : ["warn","稼いだ現金以上に配当"]},
@@ -2443,8 +2443,8 @@ function calcOut(kind, e, c, pe){
     else if (c.opcf <= 0) v = ["bad", "本業で現金が出ていっている（営業CFが赤字）"];
     else if (c.ocfRatio != null && c.ocfRatio < 0.7) v = ["warn", "見せかけの増益の疑いあり（利益ほど現金が入っていない）"];
     else if (g != null && g < -20) v = ["warn", "営業CFが大きく減った。理由をメモに"];
-    else if (c.fcfPayout === Infinity || (c.fcfPayout != null && c.fcfPayout > 100)) v = ["warn", "利益どおりお金は入っているが、配当が自由に使えるお金を上回っている"];
-    else v = ["ok", "利益どおりお金が入っている"];
+    else if (c.fcfPayout === Infinity || (c.fcfPayout != null && c.fcfPayout > 100)) v = ["warn", "利益は実際のお金として入ってきているが、配当が自由に使えるお金を上回っている"];
+    else v = ["ok", "利益が実際のお金として入ってきている"];
   } else {
     const r = c.per != null && c.peerPer ? c.per / c.peerPer : null;
     cells = cell("per") + cell("pbr", false) + cell("roe", false) + `<div class="cell"><span class="k">同業と比べたPER</span><span class="v">${r == null ? "—" : fmt(r, 2) + "倍"}</span><span class="f">自分のPER ÷ 同業のPER（${c.peerPeers ? esc(fmt(c.peerPer)) + "倍：比べる会社" + c.peerPeers.n + "社の平均" : c.peerAuto ? esc(fmt(c.peerPer)) + "倍：" + esc(peerNote(c.peerAuto)) : c.peerPer != null ? esc(fmt(c.peerPer)) + "倍：自分で入れた値" : "未入力"}）。0.85倍以下なら割安、1.15倍より上なら割高</span></div>`;
