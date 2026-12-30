@@ -2185,7 +2185,7 @@ function renderWatch(){
         <td class="l name"><div class="nmw"><span>${esc(e.name || e.code)}<small class="mono">${esc(e.code)}・${esc(e.sector || "業種未設定")}</small></span>${archBtn("watch", e.code)}</div></td>
         <td class="l">${cycleChip(e)}</td>
         <td class="num"><span class="chip ${pass === nb.length ? "ok" : pass >= nb.length - 2 ? "warn" : "na"}">${pass}/${nb.length}</span></td>
-        <td class="num">${pct(c.yld, 2)}</td><td class="num">${pct(c.payout)}</td><td class="num">${c.per == null ? "—" : fmt(c.per) + "倍"}</td>
+        <td class="num">${pct(c.nyld ?? c.yld, 2)}</td><td class="num">${pct(c.payout)}</td><td class="num">${c.per == null ? "—" : fmt(c.per) + "倍"}</td>
         <td class="num">${s.cuts.length ? "警戒項目" : s.total}</td>
         <td class="l"><span class="cellbar" style="justify-content:flex-start">${p.done}/${p.all}${miniBar(p.p, 100)}</span></td></tr>`; }).join("")}
       </tbody></table></div>` : `<div class="empty">「ざっと見る」で良さそうだった銘柄が、ここに進みます。</div>`}`;
