@@ -2370,7 +2370,7 @@ const G = {
   payout:{l:"配当性向", f:c => c.payout, fm:v => pct(v), type:"zone", read:() => `${S.settings.payoutMin}〜${S.settings.payoutMax}%なら安心。80%を超えると利益が減ったときに減配しやすい`,
     z:v => { const st = S.settings; return v >= st.payoutMin && v <= st.payoutMax ? ["ok","安心できる範囲"] : v >= 90 ? ["bad","高すぎる（減配リスク）"] : v > st.payoutMax ? ["warn","やや高め"] : ["warn","低め（増配の余地あり）"]; }},
   yoc:{l:"買値に対する利回り", f:c => c.yoc, fm:v => pct(v, 2), type:"zone", read:() => `目標${S.settings.targetYield}%以上`, z:v => v >= S.settings.targetYield ? ["ok","目標以上"] : v >= S.settings.targetYield - 1 ? ["warn","目標より少し低い"] : ["bad","目標よりかなり低い"]},
-  yld:{l:"今の株価での利回り", f:c => c.yld, fm:v => pct(v, 2), type:"none", read:"今から買う人にとっての利回り。買い増しを考えるときに見る"},
+  yld:{l:"今の株価での利回り", f:c => c.nyld ?? c.yld, fm:v => pct(v, 2), type:"none", read:"今から買う人にとっての利回り。買い増しを考えるときに見る"},
   sales:{l:"売上高", f:c => c.sales, fm:oku, type:"chg", read:"増えていれば事業が伸びている"},
   op:{l:"営業利益", f:c => c.op, fm:oku, type:"chg", read:"本業のもうけ。売上が増えても営業利益が減っていたらコスト増を疑う"},
   opm:{l:"営業利益率", f:c => c.opm, fm:v => pct(v), type:"zone", read:() => `${S.settings.opmMin}%以上なら稼ぐ力が強い`, z:v => v >= S.settings.opmMin ? ["ok","稼ぐ力が強い"] : v >= 5 ? ["warn","ふつう"] : ["bad","低い"]},
@@ -2677,7 +2677,7 @@ function renderDrawer(){
         <p class="small" style="margin:8px 0 0">「安定した配当」と「着実な成長」の両方がそろう銘柄が理想です。どちらかが×なら、理由をレビューに書いてから判断しましょう。</p></div>` : "";
   const statsH = () => `<div class="stats">
         ${isW ? "" : `<div class="stat"><div class="k">${term("ret")}</div><div class="v ${sgn(c.ret)}">${pct(c.ret, 1, true)}</div></div><div class="stat"><div class="k">年間配当</div><div class="v">${yen(c.divT)}</div></div><div class="stat"><div class="k">${term("yoc")}</div><div class="v">${pct(c.yoc, 2)}</div></div>`}
-        <div class="stat"><div class="k">${term("yld")}</div><div class="v">${pct(c.yld, 2)}</div></div>
+        <div class="stat"><div class="k">${term("yld")}</div><div class="v">${pct(c.nyld ?? c.yld, 2)}</div></div>
         <div class="stat"><div class="k">${term("payout")}</div><div class="v">${pct(c.payout)}</div></div>
         <div class="stat"><div class="k">${term("fcfPayout")}</div><div class="v ${c.fcfPayout != null && c.fcfPayout > 100 ? "neg" : ""}">${c.fcfPayout == null ? "—" : c.fcfPayout === Infinity ? "FCF赤字" : pct(c.fcfPayout, 0)}</div></div>
         <div class="stat"><div class="k">${term("per", "PER")}</div><div class="v">${c.per == null ? "—" : fmt(c.per) + "倍"}</div></div>
