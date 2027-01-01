@@ -170,7 +170,8 @@ const EXTRA = [
 const SPLIT = {i_dep:["定期預金の預入による支出", "定期預金の払戻による収入"], c_fin:["金融収益", "金融費用"]};
 const DEBT = new Set(["l_st","l_cltd","l_bond","l_lt","li_debtc","li_debtn"]);
 const BK_COST = new Set(["bk_fe","bk_feee","bk_trde","bk_othe","bk_exp","bk_oce"]);
-const isCost = (k, std) => std === "b" ? BK_COST.has(k) || /^(spl_|tax_)/.test(k) || k === "nci" : std === "i" ? ["cogs","sgai","oexp","fcost","taxi","nci"].includes(k) : ["cogs","sga","nci"].includes(k) || /^(noe_|spl_|tax_)/.test(k);
+const XK_COST = new Set(["in_ie","in_oce","in_sexp","in_iexp","in_ga","sec_fe","sec_sga"]);
+const isCost = (k, std) => std === "b" ? BK_COST.has(k) || /^(spl_|tax_)/.test(k) || k === "nci" : (std === "h" || std === "hi") ? XK_COST.has(k) || /^(spl_|tax_)/.test(k) || k === "nci" : std === "s" ? XK_COST.has(k) || ["cogs","sga","nci"].includes(k) || /^(noe_|spl_|tax_)/.test(k) : std === "i" ? ["cogs","sgai","oexp","fcost","taxi","nci"].includes(k) : ["cogs","sga","nci"].includes(k) || /^(noe_|spl_|tax_)/.test(k);
 function makeTpl(std){
   const spec = std === "i" ? G.CH_I : G.CH, out = {};
   for (const cid of Object.keys(spec)){
@@ -262,7 +263,42 @@ const TPL_B = {
       UA("賞与引当金"), UA("退職給付に係る負債"), UA("その他の引当金"), UA("繰延税金負債"), UA("支払承諾"), UR("負債合計", "l_tl"),
       UH("純資産"), UA("資本金"), UA("資本剰余金"), UA("利益剰余金"), UA("自己株式"), UG("株主資本合計"), UA("その他の包括利益累計額"), UG("（参考）自己資本", "e_own", {ref:true}), UA("新株予約権"), UA("非支配株主持分", "e_nci"), UG("純資産合計", "e_na"), UR("負債純資産合計")]
 };
-const TPL = {j:makeTpl("j"), i:makeTpl("i"), u:{...TPL_U, c4:topDeposit(TPL_U.c4.slice())}, b:TPL_B};
+// 保険（日本基準）：生命保険と損害保険の行を両方入れておく（使わない行は空のまま）
+const TPL_H = {
+  c1:[UH("保険の収益"), UA("保険料等収入"), UA("正味収入保険料"), UA("収入積立保険料"), UA("生命保険料"), UA("その他保険引受収益"), UG("保険の収益合計", "in_prem"),
+      UH("保険の費用"), US("保険金等支払金", "", BC), US("正味支払保険金", "", BC), US("損害調査費", "", BC), US("諸手数料及び集金費", "", BC), US("満期返戻金", "", BC), US("生命保険金等", "", BC), US("支払備金繰入額", "", BC), US("責任準備金等繰入額", "", BC), US("その他保険引受費用", "", BC), US("事業費", "", BC), US("営業費及び一般管理費", "", BC), UG("保険の費用合計", "in_pexp"),
+      UR("（参考）保険のもうけ", "in_uw", {ref:true}), UA("資産運用収益", "in_ii"), US("資産運用費用", "in_ie"), UA("その他経常収益", "in_oci"), US("その他経常費用", "in_oce"), UR("経常利益", "ord")],
+  c2:[{n:"経常利益", t:"c", from:"ord"}, UH("特別利益"), UA("固定資産等処分益"), UA("その他"), UG("特別利益合計"), UH("特別損失"), US("固定資産等処分損", "", BC), US("減損損失", "", BC), US("価格変動準備金繰入額", "", BC), US("その他", "", BC), UG("特別損失合計"),
+      US("契約者配当準備金繰入額", "", BC), UR("税金等調整前当期純利益", "pre"), UH("法人税等"), US("法人税及び住民税等", "tax_cur"), US("法人税等調整額", "tax_def", {pm:true}), UG("法人税等合計", "tax"),
+      UR("当期純利益", "ni_all"), US("非支配株主に帰属する当期純利益", "nci", {pm:true}), UR("親会社株主に帰属する当期純利益", "ni")],
+  c3:[{n:"税金等調整前当期純利益", t:"c", from:"pre"}, UA("減価償却費"), UA("減損損失"), UA("支払備金の増減額"), UA("責任準備金の増減額"), UA("契約者配当準備金積立利息繰入額"), UA("契約者配当準備金繰入額"), UA("貸倒引当金の増減額"), UA("価格変動準備金の増減額"),
+      UA("利息及び配当金等収入"), UA("有価証券関係損益"), UA("支払利息"), UA("為替差損益"), UA("その他"), UR("小計"), UA("利息及び配当金等の受取額"), UA("利息の支払額"), UA("契約者配当金の支払額"), UA("法人税等の支払額"), UR("営業活動によるキャッシュ・フロー", "ocf")],
+  c4:[{n:"営業活動によるキャッシュ・フロー", t:"c", from:"ocf"}, UH("投資活動"), UA("有価証券の取得による支出"), UA("有価証券の売却・償還による収入"), UA("貸付けによる支出"), UA("貸付金の回収による収入"), UA("有形固定資産の取得による支出"), UA("その他"), UG("投資活動によるキャッシュ・フロー", "icf"),
+      UH("財務活動"), UA("借入れによる収入"), UA("借入金の返済による支出"), UA("社債の発行による収入"), UA("社債の償還による支出"), UA("配当金の支払額", "f_div"), UA("自己株式の取得による支出", "f_tsy"), UA("その他"), UG("財務活動によるキャッシュ・フロー", "ffin"),
+      UA("現金及び現金同等物に係る換算差額"), UR("現金及び現金同等物の増減額", "chg"), UA("現金及び現金同等物の期首残高"), UR("現金及び現金同等物の期末残高")],
+  c5:[UA("現金及び預貯金"), UA("コールローン"), UA("買入金銭債権"), UA("金銭の信託"), UA("有価証券"), UA("貸付金"), UA("有形固定資産"), UA("無形固定資産"), UA("再保険貸"), UA("その他資産"), UA("繰延税金資産"), UA("貸倒引当金"), UR("資産合計", "b_ta")],
+  c6:[UH("保険契約準備金"), UA("支払備金"), UA("責任準備金"), UA("契約者配当準備金"), UG("保険契約準備金合計"), UA("再保険借"), UA("社債"), UA("その他負債"), UA("退職給付に係る負債"), UA("価格変動準備金"), UA("繰延税金負債"), UR("負債合計", "l_tl"),
+      UH("純資産"), UA("資本金"), UA("資本剰余金"), UA("利益剰余金"), UA("自己株式"), UG("株主資本合計"), UA("その他の包括利益累計額"), UG("（参考）自己資本", "e_own", {ref:true}), UA("新株予約権"), UA("非支配株主持分", "e_nci"), UG("純資産合計", "e_na"), UR("負債純資産合計")]
+};
+// 保険（国際会計基準）：保険収益・保険サービス費用・保険金融費用などの並び
+const TPL_HI = {
+  c1:[UA("保険収益", "in_rev"), US("保険サービス費用", "in_sexp"), UA("再保険損益"), UR("（参考）保険サービス損益", "in_uw", {ref:true}),
+      UH("金融損益"), UA("金利収益"), UA("その他の投資損益"), US("投資経費", "in_iexp"), UA("保険金融費用（純額）"), UA("再保険金融収益（純額）"), UG("金融損益", "in_fin"), UR("（参考）保険と運用のもうけ", "in_core", {ref:true})],
+  c2:[{n:"（参考）保険と運用のもうけ", t:"c", from:"in_core"}, UA("その他の営業収益"), US("一般管理費", "in_ga"), UA("その他の金融費用"), UA("その他の収益"), UA("その他の費用"), UA("持分法による投資損益"), UR("税引前利益", "pre"),
+      US("法人所得税費用", "tax", BC), UR("当期利益", "ni_all"), US("非支配持分に帰属する当期利益", "nci", {pm:true}), UR("親会社の所有者に帰属する当期利益", "ni")],
+  c3:[{n:"税引前利益", t:"c", from:"pre"}, UA("減価償却費及び償却費"), UA("減損損失"), UA("投資損益"), UA("その他の金融費用"), UA("持分法による投資損益"), UA("保険契約負債の増減"), UA("再保険契約資産の増減"), UA("退職給付に係る負債の増減"), UA("引当金の増減"), UA("その他"), UR("小計"),
+      UA("利息の受取額"), UA("配当金の受取額"), UA("利息の支払額"), UA("法人所得税等の支払額"), UR("営業活動によるキャッシュ・フロー", "ocf")],
+  c4:[{n:"営業活動によるキャッシュ・フロー", t:"c", from:"ocf"}, UH("投資活動"), UA("投資有価証券の取得による支出"), UA("投資有価証券の売却・償還による収入"), UA("預貯金の純増減額"), UA("貸付けによる支出"), UA("貸付金の回収による収入"), UA("有形固定資産の取得による支出"), UA("無形資産の取得による支出"), UA("子会社の取得による支出"), UA("その他"), UG("投資活動によるキャッシュ・フロー", "icf"),
+      UH("財務活動"), UA("借入れによる収入"), UA("借入金の返済による支出"), UA("社債の発行による収入"), UA("社債の償還による支出"), UA("自己株式の取得による支出", "f_tsy"), UA("配当金の支払額", "f_div"), UA("非支配持分への配当金の支払額"), UA("その他"), UG("財務活動によるキャッシュ・フロー", "ffin"),
+      UA("現金及び現金同等物に係る換算差額"), UR("現金及び現金同等物の増減額", "chg"), UA("現金及び現金同等物の期首残高"), UR("現金及び現金同等物の期末残高")],
+  c5:[UA("現金及び現金同等物"), UA("デリバティブ資産"), UA("投資有価証券"), UA("貸付金等"), UA("再保険契約資産"), UA("保険契約資産"), UA("持分法で会計処理されている投資"), UA("有形固定資産"), UA("のれん及び無形資産"), UA("退職給付に係る資産"), UA("繰延税金資産"), UA("その他の資産"), UR("資産合計", "b_ta")],
+  c6:[UA("レポ取引及び他の類似の担保付借入"), UA("デリバティブ負債"), UA("保険契約負債"), UA("再保険契約負債"), UA("社債及び借入金"), UA("退職給付に係る負債"), UA("未払法人所得税等"), UA("繰延税金負債"), UA("引当金"), UA("その他の負債"), UR("負債合計", "l_tl"),
+      UH("資本"), UA("資本金"), UA("資本剰余金"), UA("利益剰余金"), UA("自己株式"), UA("その他の資本の構成要素"), UG("親会社の所有者に帰属する持分合計", "e_own"), UA("非支配持分", "e_nci"), UG("資本合計", "e_na"), UR("負債及び資本合計")]
+};
+// 証券（日本基準）：①だけ証券会社の並び（受入手数料・トレーディング損益・金融収益 − 金融費用 ＝ 純営業収益）。②〜⑥は事業会社と同じ
+const TPL_S = (() => { const j = makeTpl("j"); return {...JSON.parse(JSON.stringify(j)),
+  c1:[UH("営業収益"), UA("受入手数料", "sec_fee"), UA("トレーディング損益", "sec_trd"), UA("金融収益", "sec_fi"), UA("その他の営業収益"), UG("営業収益合計"), US("金融費用", "sec_fe"), UR("純営業収益", "sec_net"), US("販売費・一般管理費", "sec_sga"), UR("営業利益", "op")]}; })();
+const TPL = {j:makeTpl("j"), i:makeTpl("i"), u:{...TPL_U, c4:topDeposit(TPL_U.c4.slice())}, b:TPL_B, h:TPL_H, hi:TPL_HI, s:TPL_S, f:makeTpl("j")};
 const CARDS = [
   ["c1", {j:"① 売上〜営業利益：本業で稼ぐ力はあるか", i:"① 売上〜営業利益：本業で稼ぐ力はあるか"},
     {j:"売上から、作る費用と売る費用を引いて、どれだけ残るかを見ます。営業利益率が高いほど本業が強い会社です（10%以上なら強い）。", i:"売上から、作る費用と売る費用を引いて、どれだけ残るかを見ます。営業利益率が高いほど本業が強い会社です（10%以上なら強い）。国際会計基準では一時的な損益も「その他の収益・その他の費用」として営業利益の中に入るので、その大きさも見ます。"},
@@ -291,7 +327,20 @@ const CARDS = [
     c4:["④ 投資・財務CF（銀行では判定しない）", "配当の支払額を入れておくと、②で配当性向の目安が出ます。", "「連結キャッシュ・フロー計算書」の投資活動・財務活動"],
     c5:["⑤ 資産：預かったお金を何に使っているか", "貸出金と有価証券が資産の中心です。", "「連結貸借対照表」の資産の部（流動・固定の区分はない）"],
     c6:["⑥ 負債・純資産：つぶれにくいか", "預金が負債の中心です。つぶれにくさは、決算説明資料の規制上の自己資本比率で見ます。", "「連結貸借対照表」の負債の部・純資産の部"]};
-  CARDS.forEach(c => { const b = CB[c[0]]; if (b){ c[1].b = b[0]; c[2].b = b[1]; c[3].b = b[2]; } }); }
+  CARDS.forEach(c => { const b = CB[c[0]]; if (b){ c[1].b = b[0]; c[2].b = b[1]; c[3].b = b[2]; } });
+  const CH = {
+    c1:["① 稼ぎ方：保険と運用でどれだけ稼いでいるか", "保険料から保険金・積み立て・経費を引いた保険のもうけと、集めたお金の運用のもうけで稼ぎます。運用のもうけは株価・金利・為替で大きく動きます。", "「連結損益計算書」の経常収益・経常費用（保険の収益と費用を組にして入れる）"],
+    c2:["② 経常利益〜最終利益：最終利益は信じていい数字か", "会計上の最終利益は、運用の損益で大きく動きます。配当の基準には、会社が決めた修正利益を使うことが多いので、それと比べます。", "「連結損益計算書」の特別損益から下"],
+    c3:["③ 営業CF（保険では判定しない）", "保険料の受け取りと保険金の支払いのほか、運用に回すお金の出し入れも入ります。数字の記録だけにします。", "「連結キャッシュ・フロー計算書」の営業活動"],
+    c4:["④ 投資・財務CF（保険では判定しない）", "配当の支払額を入れておくと、②で配当性向の目安が出ます。", "「連結キャッシュ・フロー計算書」の投資活動・財務活動"],
+    c5:["⑤ 資産：集めたお金を何で運用しているか", "有価証券と貸付金が資産の中心です。", "「連結貸借対照表」の資産の部（流動・固定の区分はない）"],
+    c6:["⑥ 負債・純資産：つぶれにくいか", "負債の中心は、将来の保険金の支払いに備えた責任準備金です。つぶれにくさは、決算説明資料の規制上の比率で見ます。", "「連結貸借対照表」の負債の部・純資産の部"]};
+  const CHI = {c1:["① 稼ぎ方：保険と運用でどれだけ稼いでいるか", "保険収益から保険サービス費用を引いた保険サービス損益と、運用から保険金融費用を引いた金融損益で稼ぎます。", "「連結損益計算書」の上の部分"],
+    c2:["② 保険と運用のもうけ〜最終利益：最終利益は信じていい数字か", CH.c2[1], "「連結損益計算書」の下の部分"], c3:[CH.c3[0], CH.c3[1], CH.c3[2]], c4:CH.c4, c5:["⑤ 資産：集めたお金を何で運用しているか", "投資有価証券が資産の中心です。", "「連結財政状態計算書」の資産"], c6:["⑥ 負債・資本：つぶれにくいか", "負債の中心は保険契約負債です。つぶれにくさは、決算説明資料の規制上の比率で見ます。", "「連結財政状態計算書」の負債・資本"]};
+  const CS = {c1:["① 稼ぎ方〜営業利益：何で稼ぎ、どれだけ残っているか", "手数料・売り買い・金利で稼いだ分から金融費用を引いたものが純営業収益（証券会社の売上にあたる）で、経費を引いたものが営業利益です。相場で大きく動くので、何年か並べて見ます。", "「連結損益計算書」の上の部分"],
+    c3:["③ 営業CF（証券では判定しない）", "お客さんから預かったお金や、売り買いのためのお金の出し入れが入ります。数字の記録だけにします。", "「連結キャッシュ・フロー計算書」の営業活動"], c4:["④ 投資・財務CF（証券では判定しない）", "配当の支払額を入れておくと、②で配当性向の目安が出ます。", "「連結キャッシュ・フロー計算書」の投資活動・財務活動"],
+    c6:["⑥ 負債・純資産：つぶれにくいか", "お客さんから預かったお金が負債に載るので、自己資本比率は低く出ます。つぶれにくさは、決算説明資料の自己資本規制比率で見ます。", "「連結貸借対照表」の負債の部・純資産の部"]};
+  CARDS.forEach(c => { [["h", CH], ["hi", CHI], ["s", CS]].forEach(([k, M]) => { const b = M[c[0]]; if (b){ c[1][k] = b[0]; c[2][k] = b[1]; c[3][k] = b[2]; } }); }); }
 // 行の名前から意味を出す（足した行や、名前を書き換えた行にも説明が出るように）
 const NAME_NOTE = [
   [/^有価証券の取得/, "1年以内に満期になる債券などを買ったお金。お金の置き場所を変えただけ"],
@@ -799,11 +848,95 @@ const BANK_NOTE = [
   [/^その他負債/, "上に入らない負債（デリバティブの時価・未払の利息など）", /c6/],
   [/^貸倒引当金/, "貸出などのうち、返ってこないと見込んだ分。マイナスで載る", /c5/],
 ];
+const XNOTE = {
+  h:[[/^保険料等収入/, "お客さんから受け取った保険料（生命保険）", /c1/], [/^正味収入保険料/, "受け取った保険料から、再保険に出した分を引いたもの（損害保険）", /c1/], [/^収入積立保険料/, "満期に返す積立型の保険で受け取った、積み立ての分", /c1/],
+      [/^保険金等支払金/, "保険金・年金・給付金・解約返戻金など、お客さんに払ったお金", /c1/], [/^正味支払保険金/, "事故などで払った保険金から、再保険で戻る分を引いたもの", /c1/], [/^損害調査費/, "事故の調査にかかった費用", /c1/], [/^諸手数料及び集金費/, "代理店に払う手数料など", /c1/],
+      [/^支払備金繰入額/, "起きた事故のうち、まだ払っていない保険金の見込みの積み増し", /c1/], [/^責任準備金等?繰入額/, "将来の保険金の支払いに備えた積み立ての積み増し。お金は出ていないが、費用になる", /c1/], [/^事業費/, "保険の販売と会社の運営にかかった費用（人件費・代理店手数料など）", /c1/],
+      [/^資産運用収益/, "集めた保険料を運用して得た利息・配当・売却益など", /c1/], [/^資産運用費用/, "運用での売却損・評価損・為替差損など", /c1/], [/^その他経常収益/, "上に入らない経常的な収益", /c1/], [/^その他経常費用/, "上に入らない経常的な費用", /c1/],
+      [/^契約者配当準備金繰入額/, "契約者に配当として返すための積み立て（生命保険）。株主の配当ではない", /c2/], [/^価格変動準備金繰入額/, "持っている株などの値下がりに備えて、法律で積む準備金", /c2/],
+      [/^有価証券$/, "持っている国債・社債・株など。集めた保険料の運用の中心", /c5/], [/^貸付金$/, "企業などへの貸し出しと、契約者への貸し付け", /c5/], [/^再保険貸/, "再保険の相手から受け取る予定のお金", /c5/], [/^再保険借/, "再保険の相手に払う予定のお金", /c6/],
+      [/^支払備金/, "起きた事故のうち、まだ払っていない保険金の見込み", /c6/], [/^責任準備金/, "将来の保険金の支払いに備えて積み立てているお金。保険会社の負債の中心", /c6/], [/^契約者配当準備金/, "契約者に配当として返すために積み立てているお金", /c6/], [/^価格変動準備金/, "株などの値下がりに備えて、法律で積んでいる準備金", /c6/]],
+  hi:[[/^保険収益/, "その年に提供した保険の分として、受け取る保険料を割り振った収益", /c1/], [/^保険サービス費用/, "その年に起きた保険金の支払いと、保険の経費", /c1/], [/^再保険損益/, "再保険に出した分の損益", /c1/], [/^（参考）保険サービス損益/, "保険の引き受けで稼いだもうけ", /c1/],
+      [/^金利収益/, "持っている債券や貸付金の利息", /c1/], [/^その他の投資損益/, "株の配当・売却益・評価損益など", /c1/], [/^投資経費/, "運用にかかった費用", /c1/], [/^保険金融費用/, "契約者に約束した利回りの分など、保険の負債につく利息にあたる費用", /c1/], [/^再保険金融収益/, "再保険の資産につく利息にあたる収益", /c1/],
+      [/^金融損益/, "運用のもうけから保険金融費用を引いたもの。運用で稼いだ分", /c1/], [/^（参考）保険と運用のもうけ/, "保険サービス損益と金融損益の合計", /c1|c2/], [/^一般管理費/, "保険サービス費用に入らない会社の運営費", /c2/],
+      [/^保険契約負債/, "将来の保険金の支払いに備えた負債。保険会社の負債の中心", /c6/], [/^再保険契約(資産|負債)/, "再保険に出した契約の資産（負債）", /c5|c6/], [/^保険契約資産/, "保険契約のうち、資産になっている分", /c5/]],
+  s:[[/^受入手数料/, "株の売買の仲介・投資信託の販売・企業の資金集めの手伝いなどで受け取った手数料", /c1/], [/^トレーディング損益/, "自分のお金で株・債券・デリバティブを売り買いしたもうけ", /c1/], [/^金融収益/, "お客さんへの貸し付け（信用取引）や、持っている債券の利息", /c1/],
+      [/^金融費用/, "借りたお金の利息など", /c1/], [/^純営業収益/, "営業収益から金融費用を引いたもの。証券会社の売上にあたる", /c1/], [/^販売費・一般管理費/, "人件費・システム費・店舗の費用など", /c1/]]
+};
 const isBankFS = () => STD === "b" || (ROWS.c6 || []).some(r => /^預金$/.test(r.n || "")) && (ROWS.c5 || []).some(r => /^貸出金/.test(r.n || ""));
 const noteFor = (r, head, id) => { const n = r.n || "";
+  if (XNOTE[STD]){ const x = XNOTE[STD].find(([re, , ids]) => re.test(n) && id && ids.test(id)); if (x) return x[1]; }
   if (isBankFS()){ const bk = BANK_NOTE.find(([re, , ids]) => re.test(n) && id && ids.test(id)); if (bk) return bk[1]; }
   const sp = SPEC_NOTE.find(([re, , ids, hd]) => re.test(n) && (!ids || (id && ids.test(id))) && (!hd || (head && hd.test(head)))); if (sp) return sp[1];
   const byK = r.k ? noteOf(r.k, STD) : ""; if (byK) return byK; const m = NAME_NOTE.find(([re]) => re.test(n)); return m ? m[1] : ""; };
+// 手で入れる欄（決算説明資料から）。f:保存する名前、pct:%の数字
+const bkInp = (f, lab, ph, pctv) => `<br><label class="finl">${lab} <input data-bk="${f}"${pctv ? ' data-pct="1"' : ""} inputmode="decimal" value="${BK[f] != null ? esc(pctv ? String(BK[f]) : fmtT(BK[f])) : ""}" placeholder="${ph}"> ${pctv ? "%" : uName()}</label>`;
+// その他金融業：事業会社の判定をもとに、借入金・自己資本比率・キャッシュ・フローの判定を、その他金融業向けに変える
+// 借りて貸す会社（リース・信販・消費者金融）は、貸し出しが増えるほど営業CFがマイナスになるので、③④を判定しない
+function finVerdicts(id, K, list, u, sumBy){
+  const mk = (st, h, pin) => [st, st === "ok" ? "○" : st === "warn" ? "△" : st === "bad" ? "×" : "—", h, pin];
+  const lend = BK.lend, sw = `<span class="seg" style="margin:4px 0;display:inline-flex"><button type="button" data-lend="1" aria-pressed="${lend === true}">借りて貸す会社（リース・信販・消費者金融）</button><button type="button" data-lend="0" aria-pressed="${lend === false}">保証など</button></span>`;
+  let L = list;
+  if (id === "c3"){ if (lend) L = []; L = [mk("na", (lend ? "借りて貸す会社は、貸し出しやリースの設備が増えるほど営業CFがマイナスになる。稼ぐ力とは関係ないので判定しない" : lend === false ? "保証などの会社は、事業会社と同じように営業CFで判定する" : "会社の種類を選ぶ。借りて貸す会社なら、③④の判定は出さない") + "<br>" + sw, true), ...L]; }
+  if (id === "c4" && lend) L = [mk("na", "③と同じ理由で、FCFと配当の安全性は判定しない。配当の余裕は②の配当性向の目安で見る")];
+  if (id === "c2"){ const bad = sumBy("c1", /貸倒|与信関係費用/) ?? sumBy("c2", /貸倒引当金繰入|貸倒損失|与信関係費用/);
+    if (bad != null && K.sales > 0) L = [...L, mk("na", `貸倒の費用 ${u(Math.abs(bad))} ÷ 売上 ${u(K.sales)} = <b>${pct(Math.abs(bad) / K.sales)}</b>。景気が悪くなると増える。前の年と比べて増えていないかを見る`)]; }
+  if (id === "c5") L = L.filter(v => !/− 有利子負債/.test(v[2]));
+  if (id === "c6"){ L = L.filter(v => !(/自己資本比率(<\/span>)? =/.test(v[2]) && /基準/.test(v[2])));
+    if (K.debt != null && K.own > 0){ const r = K.debt / K.own; let pr = null; if (prevOk()){ try { const pk = prevCalc().K; if (pk.debt != null && pk.own > 0) pr = pk.debt / pk.own; } catch(e) {} }
+      const up = pr != null && r > pr * 1.1;
+      L = [mk(pr == null ? "na" : up ? "warn" : "ok", `借入の倍率 = 有利子負債 ${u(K.debt)} ÷ 自己資本 ${u(K.own)} = <b>${r.toFixed(2)}倍</b>` + (pr == null ? "。前の年の図があると、増えていないかを見る" : `（前の年 ${pr.toFixed(2)}倍）。` + (up ? "1割以上増えた。貸し出しを増やしているなら自然だが、利益の伸びより速く借入が増えていないか見る" : "大きくは増えていない")) + "<br><span class=\"muted small\">借りて貸すのが商売なので、倍率が高いこと自体は普通</span>"), ...L]; }
+    if (K.own > 0 && K.ta > 0) L = [...L, mk("na", `自己資本比率 = ${u(K.own)} ÷ ${u(K.ta)} = ${pct(K.own / K.ta)}。借りて貸す会社はもともと低くなるので、その他金融業では判定に使わない`)]; }
+  return L;
+}
+// 保険の判定
+function insVerdicts(id, K, V, u, sumBy){
+  const hi = STD === "hi";
+  if (id === "c1"){
+    const uw = K.in_uw, inv = hi ? K.in_fin : (K.in_ii != null || K.in_ie != null ? (K.in_ii || 0) + (K.in_ie || 0) : null);
+    if (uw != null && inv != null && uw + inv !== 0){ const t = Math.abs(uw) + Math.abs(inv);
+      V("na", `稼ぎ方：保険のもうけ ${u(uw)}（<b>${pct(Math.abs(uw) / t)}</b>）・運用のもうけ ${u(inv)}（<b>${pct(Math.abs(inv) / t)}</b>）。運用のもうけは株価・金利・為替で大きく動く`); }
+    const cr = BK.cr, inp = bkInp("cr", "コンバインド・レシオ", "損害保険のみ", true) + ` <span class="muted small">決算説明資料の「コンバインド・レシオ」（損害率＋事業費率）</span>`;
+    if (cr != null) V(cr <= 95 ? "ok" : cr <= 100 ? "warn" : "bad", `コンバインド・レシオ <b>${cr}%</b>（95%以下で○、100%超で×）。` + (cr <= 95 ? "受け取った保険料の範囲で保険金と経費をまかなえ、保険で稼げている" : cr <= 100 ? "保険の引き受けはほぼ収支とんとん。災害の多い年は赤字になる" : "保険金と経費が保険料を上回り、保険の引き受けで損をしている") + inp, true);
+    else V("na", "損害保険会社は、決算説明資料のコンバインド・レシオを入れると、保険の引き受けで稼げているかを判定する" + inp, true);
+  }
+  if (id === "c2"){
+    const adj = BK.adj, inp = bkInp("adj", "修正利益", "決算説明資料から") + ` <span class="muted small">会社が配当の基準にしている利益（修正利益・修正純利益など）</span>`;
+    if (adj != null && K.ni != null) V("na", `修正利益 ${u(adj)} ÷ 会計上の最終利益 ${u(K.ni)} = <b>${K.ni ? (adj / K.ni).toFixed(2) + "倍" : "—"}</b>。会計上の利益は運用の損益で大きく動くので、配当の余裕は修正利益で見る` + inp, true);
+    else V("na", "保険会社の会計上の最終利益は、株価・金利・為替で大きく動く。決算説明資料の修正利益を入れると、配当性向を修正利益で見る" + inp, true);
+    if (K.pre > 0 && K.tax != null){ const r = -K.tax / K.pre; V(r >= .2 && r <= .35 ? "ok" : "warn", `税率 <b>${pct(r)}</b>。` + (r >= .2 && r <= .35 ? "普通の水準" : "普通（20〜35%）から外れている。税金の調整で最終利益がゆがんでいないか見る")); }
+    const base = adj != null && adj > 0 ? adj : K.ni;
+    if (K.div != null && base > 0){ const r = -K.div / base; V(r <= .7 ? "ok" : "warn", `配当金の支払額 ${u(-K.div)} ÷ ${adj != null && adj > 0 ? "修正利益" : "最終利益"} ${u(base)} = <b>${pct(r)}</b>（配当性向の目安）。` + (r <= .7 ? "利益の範囲で配当している" : "利益の多くを配当に回している") + `<br><span class="muted small">支払額は、前の年の期末配当と今年の中間配当を払った額</span>`); }
+  }
+  if (id === "c3") V("na", "保険会社の営業CFには、保険料と保険金のほか、運用に回すお金の出し入れも入る。稼ぐ力とはそのまま結びつかないので判定しない");
+  if (id === "c4") V("na", "③と同じ理由で、FCFと配当の安全性は判定しない。配当の余裕は②の配当性向の目安で見る");
+  if (id === "c5"){ const sec = sumBy("c5", /^(投資)?有価証券$/); if (sec > 0 && K.ta > 0) V("na", `資産の <b>${pct(sec / K.ta)}</b> が有価証券。株価や金利が動くと、資産の価値が大きく動く`); }
+  if (id === "c6"){
+    const e = BK.esr, inp = bkInp("esr", "経済価値ベースのソルベンシー比率", "決算説明資料から", true) + ` <span class="muted small">決算説明資料の「ESR」など</span>`;
+    if (e != null) V(e >= 150 ? "ok" : e >= 100 ? "warn" : "bad", `経済価値ベースのソルベンシー比率 <b>${e}%</b>（150%以上で○、100%未満で×）。` + (e >= 150 ? "つぶれにくい。配当や自社株買いに回す余裕もある" : e >= 100 ? "規制の最低限は満たしているが余裕は小さい" : "低い。配当を減らして資本を積む必要が出ることがある") + inp, true);
+    else V("na", "つぶれにくさは、決算説明資料の経済価値ベースのソルベンシー比率で見る。入れると判定する" + inp, true);
+    if (K.ni != null && K.own > 0){ const r = K.ni / K.own; V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ${u(K.ni)} ÷ 自己資本 ${u(K.own)} = <b>${pct(r)}</b>（8%以上で○）。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金を増やす効率が低い" : "赤字で株主のお金が減っている")); }
+    if (K.own > 0 && K.ta > 0) V("na", `図の自己資本比率 = ${u(K.own)} ÷ ${u(K.ta)} = ${pct(K.own / K.ta)}。保険会社は将来の保険金に備えた負債が大きいので、もともと低い。判定には使わない`);
+  }
+}
+// 証券の判定（②は事業会社と同じ）
+function secVerdicts(id, K, V, u, sumBy){
+  if (id === "c1"){
+    if (K.sec_net > 0 && K.op != null){ const r = K.op / K.sec_net;
+      V(r >= .3 ? "ok" : r >= .1 ? "warn" : "bad", `営業利益率 = 営業利益 ${u(K.op)} ÷ 純営業収益 ${u(K.sec_net)} = <b>${pct(r)}</b>（30%以上で○、10%未満で×）。` + (r >= .3 ? "経費に対して稼ぐ力が強い" : r >= .1 ? "経費が重い。相場が悪い年は赤字に近づく" : "経費をまかなえていない")); }
+    if (K.sec_net > 0){ const f = K.sec_fee || 0, t = K.sec_trd || 0, m = (K.sec_fi || 0) + (K.sec_fe || 0);
+      V("na", `稼ぎ方：手数料 <b>${pct(f / K.sec_net)}</b>・売り買い <b>${pct(t / K.sec_net)}</b>・金利（金融収益 − 金融費用） <b>${pct(m / K.sec_net)}</b>。売り買いの割合が高いほど、相場で利益が大きく動く。1年ではなく何年か並べて見る`); }
+  }
+  if (id === "c3") V("na", "証券会社の営業CFには、お客さんから預かったお金や売り買いのためのお金の出し入れが入る。稼ぐ力とは関係ないので判定しない");
+  if (id === "c4") V("na", "③と同じ理由で、FCFと配当の安全性は判定しない。配当の余裕は②の配当性向の目安で見る");
+  if (id === "c6"){
+    const c = BK.car, inp = bkInp("car", "自己資本規制比率", "決算説明資料から", true);
+    if (c != null) V(c >= 200 ? "ok" : c >= 120 ? "warn" : "bad", `自己資本規制比率 <b>${c}%</b>（200%以上で○、120%未満で×）。` + (c >= 200 ? "つぶれにくい" : c >= 120 ? "規制の最低限は満たしているが余裕は小さい" : "規制の最低限を下回っている") + inp, true);
+    else V("na", "つぶれにくさは、決算説明資料の自己資本規制比率で見る。入れると判定する" + inp, true);
+    if (K.ni != null && K.own > 0){ const r = K.ni / K.own; V(r >= .08 ? "ok" : r >= 0 ? "warn" : "bad", `ROE = 最終利益 ${u(K.ni)} ÷ 自己資本 ${u(K.own)} = <b>${pct(r)}</b>（8%以上で○）。` + (r >= .08 ? "株主のお金を効率よく増やせている" : r >= 0 ? "株主のお金を増やす効率が低い" : "赤字で株主のお金が減っている")); }
+    if (K.own > 0 && K.ta > 0) V("na", `図の自己資本比率 = ${u(K.own)} ÷ ${u(K.ta)} = ${pct(K.own / K.ta)}。お客さんから預かったお金が負債に載るので、もともと低い。判定には使わない`);
+  }
+}
 // 銀行の判定。経費率・貸し倒れの費用・その年だけの益・規制上の自己資本比率など
 function bankVerdicts(id, K, V, u, sumBy){
   const p2 = v => (v * 100).toFixed(2) + "%";
@@ -864,7 +997,9 @@ const ALIAS = {sgai:"sga", opi:"op", prei:"pre", taxi:"tax", nii:"ni", ocfi:"ocf
   b_cash:"cash", bi_cash:"cash", b_recv:"recv", bi_recv:"recv", b_inv:"inv", b_gw:"gw", bi_gw:"gw", b_ca:"ca", bi_ca:"ca", b_ta:"ta", bi_ta:"ta",
   l_cl:"cl", li_cl:"cl", e_na:"na", ei_na:"na", e_nci:"ncib", ei_nci:"ncib", e_own:"own", ei_own:"own", ni_all:"niall", nialli:"niall"};
 
-let STD = (O.d && O.d.std) || (/銀行/.test(O.sector || "") ? "b" : O.std) || "j"; if (!TPL[STD]) STD = "j";
+// 銀行・保険・証券は、業種から専用のひな形を選ぶ（証券は日本基準の会社だけ）
+const kindStd = () => { const sc = O.sector || ""; return /銀行/.test(sc) ? "b" : /保険/.test(sc) ? (O.std === "i" ? "hi" : "h") : /証券/.test(sc) && (!O.std || O.std === "j") ? "s" : /その他金融/.test(sc) && (!O.std || O.std === "j") ? "f" : null; };
+let STD = (O.d && O.d.std) || kindStd() || O.std || "j"; if (!TPL[STD]) STD = "j";
 let UNIT = O.unit === "k" ? "k" : "m";
 const clone = x => JSON.parse(JSON.stringify(x));
 // 決算短信の行の名前に付いている「（△は減少）」などの注意書きは、図では不要なので外す
@@ -1087,9 +1222,12 @@ let NI_MODE = "act";
 // 判定の「問題なし」のまとまりを開いたまま、ボタンで判定を描き直しても閉じないよう覚えておく
 const REST_OPEN = new Set();
 document.addEventListener("toggle", ev => { const d = ev.target; if (!d.matches || !d.matches("details.vrest") || !d.dataset.vid) return; if (d.open) REST_OPEN.add(d.dataset.vid); else REST_OPEN.delete(d.dataset.vid); }, true);
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-lend]"); if (!b) return; BK = {...BK, lend:b.dataset.lend === "1"}; save(); refresh(); });
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-nim]"); if (!b) return; NI_MODE = b.dataset.nim; refresh(); });
+document.addEventListener("change", ev => { const f = ev.target && ev.target.dataset && ev.target.dataset.bk; if (!f) return; const v = toNum(ev.target.value); BK = {...BK};
+  if (v == null) delete BK[f]; else BK[f] = ev.target.dataset.pct ? v : fromU(v); save(); setTimeout(() => refresh()); });
 document.addEventListener("change", ev => { const id = ev.target && ev.target.id; if (id !== "bkCredit" && id !== "bkCet1") return; const v = toNum(ev.target.value); BK = {...BK};
-  if (id === "bkCredit"){ if (v == null) delete BK.credit; else BK.credit = fromU(v); } else { if (v == null) delete BK.cet1; else BK.cet1 = v; } save(); refresh(); });
+  if (id === "bkCredit"){ if (v == null) delete BK.credit; else BK.credit = fromU(v); } else { if (v == null) delete BK.cet1; else BK.cet1 = v; } save(); setTimeout(() => refresh()); });
 document.addEventListener("change", ev => { if (!ev.target || ev.target.id !== "finDebt") return; const v = toNum(ev.target.value); FIN = {...FIN}; if (v == null || !(v > 0)) delete FIN.debt; else FIN.debt = fromU(v); save(); refresh(); });
 // 判定文の中の言葉：カーソルを当てる（スマホは押す）と、式と意味を出す
 const TERM = {
@@ -1143,6 +1281,10 @@ function verdicts(id, K, C){
   const o = [], has = (...ks) => ks.every(k => K[k] != null), V = (s, h, pin) => o.push([s, s === "ok" ? "○" : s === "warn" ? "△" : s === "bad" ? "×" : "—", h, pin]);
   const u = v => `${fmtT(v)}${uName()}`;
   if (STD === "b"){ bankVerdicts(id, K, V, u, sumBy); return o; }
+  if (STD === "h" || STD === "hi"){ insVerdicts(id, K, V, u, sumBy); return o; }
+  if (STD === "s" && id !== "c2"){ secVerdicts(id, K, V, u, sumBy); return o; }
+  if (STD === "s"){ STD = "j"; try { return verdicts(id, K, C); } finally { STD = "s"; } }
+  if (STD === "f"){ let r; STD = "j"; try { r = verdicts(id, K, C); } finally { STD = "f"; } return finVerdicts(id, K, r, u, sumBy); }
   const taxOdd = has("pre", "tax") && K.pre > 0 && (-K.tax / K.pre < .25 || -K.tax / K.pre > .35);
   // 最終利益を使う判定（配当性向・ROE）は、実際の最終利益か、ふだんの年の最終利益（その年だけの損益を除いた額）かをボタンで切り替える
   const SCn = stepCalc(K, C), canCore = !!(SCn && SCn.core > 0), useCore = canCore && NI_MODE === "core", NIv = useCore ? SCn.core : K.ni;
@@ -1346,8 +1488,9 @@ function build(){
     document.getElementById("perSel").addEventListener("change", ev => switchPeriod(ev.target.value));
   } else sub.textContent = O.fy ? `決算期：${O.fy}` : "どの決算期の数字かは、レビュー帳で入れておくと分かりやすくなります";
   const seg = (box, items, curv, fn) => { const b = document.getElementById(box); b.replaceChildren(...items.map(([k, l]) => { const x = document.createElement("button"); x.type = "button"; x.textContent = l; x.setAttribute("aria-pressed", String(k === curv)); x.addEventListener("click", () => fn(k)); return x; })); };
-  seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"],["u","米国基準"],["b","銀行"]], STD, k => { if (k === STD) return;
-    if (k === "b" && hasVal()){ if (confirm("行の並びを銀行用に変えます。入れた数字は、同じ名前の行に移します。よいですか？")) toBank(); return; }
+  seg("stdseg", [["j","日本基準"],["i","国際会計基準（IFRS）"],["u","米国基準"],["b","銀行"],["h","保険"],["hi","保険（IFRS）"],["s","証券"],["f","その他金融"]], STD, k => { if (k === STD) return;
+    if ((k === "f" && STD === "j") || (k === "j" && STD === "f")){ STD = k; save(); build(); return; }
+    if (XLAB[k] && hasVal()){ if (confirm(`行の並びを${XLAB[k]}用に変えます。入れた数字は、同じ名前の行に移します。よいですか？`)) toKind(k); return; }
     if (hasVal() && !confirm("会計基準を切り替えると、行の並びがその会計基準の形に変わり、入れた数字は消えます。切り替えますか？")) return;
     STD = k; ROWS = clone(TPL[STD]); save(); build(); });
   seg("unitseg", [["k","千円"],["m","百万円"]], UNIT, k => {
@@ -1376,12 +1519,38 @@ function build(){
   document.querySelectorAll("[data-reset]").forEach(b => b.addEventListener("click", () => { const id = b.dataset.reset, t = CARDS.find(c => c[0] === id)[1][STD] || CARDS.find(c => c[0] === id)[1].j;
     if (!confirm(`「${t}」に入れた数字と、足したり直したりした行を全部消して、最初の並びに戻します。ほかの図はそのままです。よいですか？`)) return;
     ROWS[id] = clone(TPL[STD][id]); save(); build(); }));
-  if (/銀行/.test(O.sector || "") && STD !== "b"){ document.getElementById("cards").insertAdjacentHTML("afterbegin", `<section class="card" id="card-tobank"><p style="margin:0">銀行の決算短信は、銀行用の並びで入れると、経費率や貸し倒れの費用などで判定できます。 <button type="button" class="btn sm" id="toBank">銀行用の並びに変える</button></p><p class="small muted" style="margin:4px 0 0">入れた数字は、同じ名前の行に移します。</p></section>`);
-    document.getElementById("toBank").addEventListener("click", () => { if (!hasVal() || confirm("行の並びを銀行用に変えます。入れた数字は、同じ名前の行に移します。よいですか？")) { if (hasVal()) toBank(); else { STD = "b"; ROWS = clone(TPL.b); save(); build(); } } }); }
+  { const want = kindStd(); if (want && STD !== want){ document.getElementById("cards").insertAdjacentHTML("afterbegin", `<section class="card" id="card-tokind"><p style="margin:0">${want === "f" ? "その他金融業の決算短信は、その他金融用の判定にすると、借入金やキャッシュ・フローをその他金融業に合った形で判定します。" : `${XLAB[want]}の決算短信は、${XLAB[want]}用の並びで入れると、${XLAB[want]}に合った判定ができます。`} <button type="button" class="btn sm" id="toKind">${XLAB[want]}用${want === "f" ? "" : "の並び"}に変える</button></p><p class="small muted" style="margin:4px 0 0">${want === "f" ? "行の並びと数字はそのままです。" : "入れた数字は、同じ名前の行に移します。"}</p></section>`);
+    document.getElementById("toKind").addEventListener("click", () => { if (!hasVal()){ STD = want; ROWS = clone(TPL[want]); save(); build(); } else if (confirm(`行の並びを${XLAB[want]}用に変えます。入れた数字は、同じ名前の行に移します。よいですか？`)) toKind(want); }); } }
   refresh(C);
   if (!first) scrollTo(0, sy);
 }
 // 日本基準などで入れた銀行の図を、銀行のひな形に移す（数字は同じ名前の行へ。①②は名前で探し、③④はそのまま、⑤⑥は流動・固定の区分を外す）
+const XLAB = {b:"銀行", h:"保険", hi:"保険", s:"証券", f:"その他金融"};
+function toKind(k){
+  if (k === "b") return toBank();
+  if (k === "f" && STD === "j"){ STD = "f"; save(); build(); return; }
+  const C = calcAll(), nm = x => String(x || "").replace(/[\s　]/g, "").replace(/合計$/, "").replace(/（純額）$/, ""), T = clone(TPL[k]), used = new Set(), isV = r => r.t === "a" || r.t === "s";
+  const P = ["c1", "c2"].flatMap(id => (C.out[id] || []).map((r, i) => ({id, i, r, src:ROWS[id][i], head:headIn(ROWS[id], ROWS[id][i])})));
+  ["c1", "c2"].forEach(id => T[id].forEach(t => {
+    if (t.t === "c" || t.t === "h" || t.t === "h2") return;
+    const th = headIn(T[id], t), sec = /^(特別利益|特別損失|法人税等)$/.test(th) ? th : null;
+    const hit = P.find(p => !used.has(p.id + p.i) && isV(p.r) === isV(t) && (isV(t) || /^[gr]$/.test(p.r.t)) && nm(p.r.n) === nm(t.n) && (!sec || (p.head || "").replace(/合計$/, "") === sec)); if (!hit) return; used.add(hit.id + hit.i);
+    if (isV(t)){ if (hit.r.val != null){ t.v = t.t === "s" ? -hit.r.val : hit.r.val; t._m = 1; } } else if (hit.src.chk != null) t.chk = hit.src.chk; }));
+  // 名前が合わなかった数字の行は、同じ名前の見出しの中（なければ②の最初の段階の合計の前）に「足す」の行として入れる
+  P.filter(p => isV(p.r) && p.r.val != null && !used.has(p.id + p.i)).forEach(p => {
+    // 見出しと同じ名前の「足す・引く」の行があれば、その行の内訳とみなして合計する（その行に数字が入っていれば、内訳は使わない）
+    const tot = ["c1", "c2"].map(c => T[c].find(r => isV(r) && nm(r.n) === nm(p.head))).find(Boolean);
+    if (tot){ if (!tot._m){ tot.v = (tot.v || 0) + (tot.t === "s" ? -p.r.val : p.r.val); tot._s = 1; } return; }
+    let id = null, at = -1; for (const c of ["c1", "c2"]){ const h = T[c].findIndex(r => (r.t === "h" || r.t === "h2") && nm(r.n) === nm(p.head)); if (h >= 0){ id = c; at = T[c].findIndex((r, i) => i > h && (r.t === "g" || r.t === "r" || r.t === "h")); if (at < 0) at = T[c].length; break; } }
+    if (!id){ for (const x of ["c1", "c2"]){ const i = T[x].findIndex(r => r.t === "r" && r.k === "ord"); if (i >= 0){ id = x; at = i; break; } }
+      if (!id){ id = p.id; at = T[id].findIndex(r => r.t === "r"); if (at < 0) at = T[id].length; } }
+    T[id].splice(at, 0, {n:p.r.n, t:"a", v:p.r.val}); });
+  ["c1", "c2"].forEach(c => T[c].forEach(r => { delete r._m; delete r._s; }));
+  T.c3 = clone(ROWS.c3); T.c4 = clone(ROWS.c4);
+  if (k !== "s"){ const flat = rs => clone(rs).filter(r => !((r.t === "h" || r.t === "h2") && /^(流動|固定|非流動)(資産|負債)$/.test(r.n)) && !(r.t === "g" && /^(流動|固定|非流動)(資産|負債)合計$/.test(r.n))).map(r => r.t === "h2" ? {...r, t:"h"} : r); T.c5 = flat(ROWS.c5); T.c6 = flat(ROWS.c6); }
+  else { T.c5 = clone(ROWS.c5); T.c6 = clone(ROWS.c6); }
+  STD = k; ROWS = cleanRows(T); save(); build();
+}
 function toBank(){
   const C = calcAll(), nm = s => String(s || "").replace(/[\s　]/g, "").replace(/合計$/, ""), T = clone(TPL.b), used = new Set();
   const P = ["c1", "c2"].flatMap(id => (C.out[id] || []).map((r, i) => ({id, i, r, src:ROWS[id][i], head:headIn(ROWS[id], ROWS[id][i])})));
@@ -1603,7 +1772,7 @@ function startDrag(ev, div, id, from){
 }
 // 入れた数字・合計・判定を文字にしてコピー（Claudeに見せる用）
 function asText(){
-  const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : STD === "u" ? "米国基準" : STD === "b" ? "日本基準（銀行）" : "日本基準"}　単位：${uName()}`];
+  const C = calcAll(), L = [`${O.name || O.code} 決算短信の図${O.fy ? "（" + O.fy + "）" : ""}　会計基準：${STD === "i" ? "国際会計基準" : STD === "u" ? "米国基準" : STD === "b" ? "日本基準（銀行）" : STD === "h" ? "日本基準（保険）" : STD === "hi" ? "国際会計基準（保険）" : STD === "s" ? "日本基準（証券）" : STD === "f" ? "日本基準（その他金融）" : "日本基準"}　単位：${uName()}`];
   if (prevOk()){ const a = mets(prevCalc()), b = mets(calcAll()); L.push("", `■ 前の決算期（${O.prev.fy || ""}）と比べる`);
     b.forEach((m, i) => { if (m[2] == null && a[i][2] == null) return; const f = v => v == null ? "—" : m[0] === "gap" ? (v >= 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%" : m[4] === "pct" ? pct(v) : m[4] === "day" ? Math.round(v) + "日" : m[4] === "x" ? v.toFixed(2) + "倍" : fmtT(v); L.push(`${m[1]}：${f(a[i][2])} → ${f(m[2])}`); }); }
   for (const [id, t] of CARDS){
@@ -1623,7 +1792,7 @@ function asText(){
 // 「数字と判定をコピー」の文字から行と数字を戻す
 function fromText(txt){
   const L = txt.replace(/\r/g, "").split("\n"), head = L.find(l => /決算短信の図/.test(l)) || "";
-  const std = /銀行/.test(head) ? "b" : /米国基準/.test(head) ? "u" : /国際会計基準/.test(head) ? "i" : /日本基準/.test(head) ? "j" : STD, unit = /単位：億円/.test(head) ? "o" : /単位：千円/.test(head) ? "k" : "m", k = UMUL[unit];
+  const std = /銀行/.test(head) ? "b" : /保険/.test(head) ? (/国際/.test(head) ? "hi" : "h") : /証券/.test(head) ? "s" : /その他金融/.test(head) ? "f" : /米国基準/.test(head) ? "u" : /国際会計基準/.test(head) ? "i" : /日本基準/.test(head) ? "j" : STD, unit = /単位：億円/.test(head) ? "o" : /単位：千円/.test(head) ? "k" : "m", k = UMUL[unit];
   const num = t => { const x = String(t).replace(/[,，]/g, "").replace(/^[△▲−-]/, "-"); return isFinite(+x) ? +x / k : null; };
   const tpl = TPL[std], out = {}; let cid = null, n = 0;
   for (const raw of L){
